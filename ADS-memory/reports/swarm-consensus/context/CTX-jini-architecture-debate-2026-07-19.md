@@ -43,7 +43,7 @@ nouns + typed DI tokens, NOT a structural union / NOT a reflection DI container)
 register providers/tools/packs against. The one-line story per the locked plan: "Jini is a
 headless daemon that runs coding agents, exposes tools + providers, and streams protocol
 events over CLI/HTTP/MCP/sidecar." OD is meant to become one consumer among several
-(Open-Marketing, Tovu-Runner, Zana are named future/aspirational consumers), each living in
+(a second consumer, the runner host, the desktop host are named future/aspirational consumers), each living in
 its own repo and consuming published `@jini/*` packages — never vice versa.
 
 **Locked package set (§3 of extraction-plan.md, 14 packages):** `protocol, core, daemon,
@@ -76,7 +76,7 @@ brands, marketplace, conversations.
    patch touches a path that was delegated into `@jini/*` without the equivalent fix landing
    there too.
 5. `chat-core` (framework-free) is the reusable frontend center, not `chat-react` — because a
-   named future consumer (Tovu-Runner) ships a Vue shell, not React.
+   named future consumer (the runner host) ships a Vue shell, not React.
 6. Automation (the AI-Dev-Shop pipeline tooling + a not-yet-built `project-runner` execution
    engine) is explicitly a separate repo/concern from the engine, with a hard "vocabulary
    firewall" — engine and automation must never share domain types by name, because OD's
@@ -97,7 +97,7 @@ that OD's real packaging model was already broken for tarball consumption (a `de
 source export that isn't in `files`) and mandated compiled ESM + `.d.ts` + no source exports +
 peer-dep React + a local-registry/yalc/verdaccio packed-package dev loop. C8 mandates lockstep
 versioning across all ~14 packages through the unstable period. C9 mandates the headless
-engine ship before any React work, because Tovu-Runner and "bolt.diy" both embed a daemon and
+engine ship before any React work, because the runner host and "bolt.diy" both embed a daemon and
 build their own UI.
 
 ## Current State (verified today, 2026-07-19, not from the docs — from direct repo inspection)

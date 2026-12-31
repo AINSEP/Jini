@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
 // shadcn/ui guidance moved out of ui-ux-design into its own plugin (owner, 2026-11-19): React and
 // Tailwind app work loads it on its own. The skill tree moved unchanged, with its license and notice.
@@ -47,6 +48,9 @@ test('shadcn keeps its coding-tool list and tells every host to discover tools f
 
 test('no shipped text names one host or its tools', async () => {
   for (const file of (await shippedFiles()).filter(name => name.endsWith('.md'))) {
-    assert.doesNotMatch(await read(file), /\bTovu\b|agent_plugin_|search_tools|describe_tool/, file);
+    assertNoConsumerNames(await read(file), file);
+    assert.doesNotMatch(await read(file), /agent_plugin_/, file);
+    assert.doesNotMatch(await read(file), /search_tools/, file);
+    assert.doesNotMatch(await read(file), /describe_tool/, file);
   }
 });

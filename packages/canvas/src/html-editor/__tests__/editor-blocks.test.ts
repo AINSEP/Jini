@@ -16,7 +16,7 @@ describe('scriptblocks detector — trimmed 2026-10-11 contract', () => {
     expect(tags('<!-- <b data-kui></b> --><style>/* data-kui */</style><script>"<b data-kui>"</script><p class="data-kui" data-ku data-reveal data-slide-in>data-kui</p><div role="tablist" class="workflow faq-list"></div>')).toEqual([]);
   });
   it('leaves Kuinetic text effects editable; unknown non-phrasing content and opt-in stay locked', () => {
-    expect(tags('<h1 data-kui="text-reveal-down">Tovu <em>CMS</em></h1><p data-kui="fade-up">lede<br>x</p><a data-kui="magnetic" href="/d">Go <span>→</span></a><b data-kui="count-up to:6">6</b><dd data-kui="fade-up">x</dd><img data-kui="zoom-in" src="/a.png">')).toEqual([]);
+    expect(tags('<h1 data-kui="text-reveal-down">Acme <em>CMS</em></h1><p data-kui="fade-up">lede<br>x</p><a data-kui="magnetic" href="/d">Go <span>→</span></a><b data-kui="count-up to:6">6</b><dd data-kui="fade-up">x</dd><img data-kui="zoom-in" src="/a.png">')).toEqual([]);
     expect(tags('<ul data-kui-stagger="45ms"><li data-kui="fade-right">a</li></ul><div data-kui="pin-section"><h2>t</h2></div><p data-kui><canvas></canvas></p><li data-kui><div>x</div></li><h2 data-kui data-editor="block">t</h2>')).toEqual(['div', 'p', 'li', 'h2']);
   });
   it.each([

@@ -139,7 +139,7 @@ it("published fetch binds the host render and ports, and only decorates recogniz
   await expect(f.run("fetch_published_page", { path: "/feed" })).rejects.toBe(outage);
 });
 
-// Moved from Tovu's tool-registrations.unit.test.ts with the contributor assembly.
+// Moved from the CMS host's tool-registrations.unit.test.ts with the contributor assembly.
 it("site inspection: the contributor registers under its own domain key", () => {
   const contributions = createContributionRegistry({ keyOf: ({ contribution }: { contribution: ToolContributor<InspectionDeps, unknown> }) => contribution.domain });
   const tools = bindSiteInspectionTools({ resolveDeps: ({ routeDeps }: { routeDeps: InspectionDeps }) => routeDeps,

@@ -14,7 +14,7 @@ import type { GitBackupController } from "../hooks/use-git-backup.hooks.js";
 /**
  * @file Characterization of the moved Import & Export screen under the Jini test kit: the tabs, the
  * host-injected Sites tabs and hooks, the Other tab's cards, and its dictionary. The real Sites tabs
- * and the host's `useSitesSectionAvailable` stay tested in Tovu's `ImportExport.unit.test.tsx`.
+ * and the host's `useSitesSectionAvailable` stay tested in the CMS host's `ImportExport.unit.test.tsx`.
  */
 
 type ImportExportProps = Parameters<typeof ImportExport>[0];

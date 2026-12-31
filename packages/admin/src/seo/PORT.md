@@ -22,7 +22,7 @@ The existing `core/ports/seo.ts` AdminSeoPort is the sole production API contrac
 
 - Module `seo`, page `settings`, path `/seo`, permission `admin.seo.manage`.
 - Ordered query ids `defaults`, `sitemap`, `entries`; default/fallback `defaults`. Tab clicks call the module onTabChange({ tab }); the host keeps `?tab=` and replacement history.
-- Preserve source DOM, CSS classes (including `tovu-domain-dialog`), data attributes, handles, ARIA labels, English strings and all loading/empty/error/pending states. CSS stays host-owned; the native Dialog and TabBar are imported from their existing Jini owners.
+- Preserve source DOM, CSS classes (including the domain-dialog class, now `jini-domain-dialog`), data attributes, handles, ARIA labels, English strings and all loading/empty/error/pending states. CSS stays host-owned; the native Dialog and TabBar are imported from their existing Jini owners.
 - All seven defaults remain mounted inside one uncontrolled FormData form; the image field alone is controlled and rebases on accepted settings reads/writes. Blank optional defaults become null. Untouched entry keys are omitted; emptied text/URL overrides become null; false remains false.
 - PUT resolves to authoritative effective metadata. Trailing analysis is best-effort and does not delay clearing saving. A later save's analysis supersedes an older response.
 - Disabled sitemap never requests XML; it is a terminal disabled state. Raw view uses exact response text; parsing/filtering use native DOMParser and the source rules. Refetch happens only after successful regenerate; older refetch settlements are ignored. Native Dialog owns modality and cancellation.

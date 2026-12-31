@@ -4,7 +4,7 @@ import pages from '../cloudflare-pages.mjs';
 import workers from '../cloudflare-workers.mjs';
 import { fixture, credential, json } from '../../lib/__tests__/fixture.mjs';
 
-// Moved from Tovu's shared content/agent-plugins/__tests__/hosting-public-urls.test.mjs (its
+// Moved from the CMS host's shared content/agent-plugins/__tests__/hosting-public-urls.test.mjs (its
 // Cloudflare case); the other hosting plugins took their own cases with them.
 test('Cloudflare hosting variants resolve their own Pages and account-scoped Workers addresses without writes', async () => {
   const f = fixture({ respond: ({ url, init }) => {

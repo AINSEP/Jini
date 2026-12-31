@@ -242,7 +242,7 @@ describe('guarded upstream fetch contract', () => {
     const revocationEndpoint = `${issuer}/revoke`;
     const fetchFn = vi.fn<OAuthFetch>(async ({ url }, init) => {
       if (String(url) === revocationEndpoint) {
-        // Model Tovu's string-only port: accepting URLSearchParams here would hide an ABI regression.
+        // Model the CMS host's string-only port: accepting URLSearchParams here would hide an ABI regression.
         if (typeof init?.body !== 'string') throw new TypeError('OAuth request body must be a string');
         return new Response(null);
       }

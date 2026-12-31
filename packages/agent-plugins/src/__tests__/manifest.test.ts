@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { isMcpManifest, isPluginManifest, PLUGIN_SKILLS_DIRNAME } from '../manifest.js';
 import { parseAgentPluginManifest } from '../lifecycle/manifest.js';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
 describe('isPluginManifest', () => {
   it('accepts a manifest with a non-empty name', () => {
@@ -109,7 +110,8 @@ describe('slide-design plugin', () => {
 
   it('keeps its text consumer-neutral', () => {
     for (const text of [skill, ...references.map(name => readFileSync(join(skillRoot, 'references', name), 'utf8'))]) {
-      expect(text).not.toMatch(/tovu|\boria\b/i);
+      assertNoConsumerNames(text);
+      expect(text).not.toMatch(/\boria\b/i);
     }
   });
 

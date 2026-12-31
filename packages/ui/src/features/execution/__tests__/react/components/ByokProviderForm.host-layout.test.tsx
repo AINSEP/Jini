@@ -4,7 +4,7 @@ import { ByokProviderForm } from '../../../react/components/ByokProviderForm.js'
 import type { ByokConfig, ProviderPreset } from '@jini-ai/core/contracts/execution';
 
 /**
- * @file The two opt-in host layout props added for Tovu's Visitor AI key step (2026-10-09):
+ * @file The two opt-in host layout props added for the CMS host's Visitor AI key step (2026-10-09):
  * `apiKeyActions` (host buttons in a row under the key input, outside any label) and `collapseAdvanced`
  * (Base URL + Max tokens behind an "Advanced" disclosure after Model). Both default off, so
  * every existing mount keeps its layout; `ByokProviderForm.layout.test.tsx` covers that default.

@@ -1,4 +1,4 @@
-// Moved from Tovu's apps/website/src/features/agent-plugins/__tests__/unit/bundled-deploy-s3-compatible.unit.test.ts (types stripped), then with the plugin into Jini
+// Moved from the CMS host's apps/website/src/features/agent-plugins/__tests__/unit/bundled-deploy-s3-compatible.unit.test.ts (types stripped), then with the plugin into Jini
 // (2026-11-02): the host kit is now `../../__tests__/fake-deploy-host-kit.mjs`, a test double over the same devops helpers.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -16,7 +16,7 @@ import { installNetworkGuard } from "../../__tests__/vitest-compat.mjs";
  * @file The bundled `s3-compatible` plugin's module
  * (`targets/s3-compatible.mjs`).
  *
- * MOVED, not re-authored, from Tovu core's
+ * MOVED, not re-authored, from the CMS host core's
  * `features/deployments/static-publish/__tests__/s3-compatible-target.unit.test.ts`: every case below
  * the "Moved" marker is that file's, unchanged except that `S3CompatibleDeployTarget` and
  * `toDeployLinkStatus` now come from the plugin module bound to a host kit (whose SigV4 client calls
@@ -27,7 +27,7 @@ import { installNetworkGuard } from "../../__tests__/vitest-compat.mjs";
  * host's `aws4fetch` call shape (one signed `Request`, SigV4-shaped `Authorization` with the real
  * credential scope) but has no built-in retries and a placeholder signature. The `aws4fetch` notes
  * below explain status choices made against the real signer; they stay valid without its retries.
- * Real signature verification is the host signer's test (Tovu: its s3-compatible overlay).
+ * Real signature verification is the host signer's test (the CMS host: its s3-compatible overlay).
  */
 
 installNetworkGuard();
@@ -292,14 +292,14 @@ test("toDeployLinkStatus: an unreachable check with no (or any other) status fal
 
 test("CRITICAL: publish deletes a previously-published key that is no longer part of the export, while an unrelated bucket object is left alone", async () => {
   // Simulates a small slice of real S3 semantics: a bucket that already holds an object this target
-  // never wrote ('unrelated/human-uploaded.txt'), plus a manifest recording what Tovu published LAST
+  // never wrote ('unrelated/human-uploaded.txt'), plus a manifest recording what the CMS host published LAST
   // time — including 'secret-announcement/index.html', a page that has since been unpublished (removed
-  // from this export), WITH the etag Tovu itself recorded observing when it wrote that key. Proves the
+  // from this export), WITH the etag the CMS host itself recorded observing when it wrote that key. Proves the
   // actual mechanism: the stale key's LIVE etag is verified (a HEAD call) to still match before the
   // stale key gets a real DELETE call; the unrelated key never does.
   const SECRET_ETAG = '"secret-announcement-etag"';
   const bucket = new Map([
-    ["unrelated/human-uploaded.txt", "not Tovu's — must never be touched"],
+    ["unrelated/human-uploaded.txt", "not the publisher's — must never be touched"],
     ["secret-announcement/index.html", "<html>old secret page</html>"],
     [MANAGED_MANIFEST_KEY, JSON.stringify({ version: 2, keys: [{ key: "secret-announcement/index.html", etag: SECRET_ETAG }] })],
   ]);
@@ -337,7 +337,7 @@ test("CRITICAL: publish deletes a previously-published key that is no longer par
 
     assert.deepEqual(deletedKeys, ["secret-announcement/index.html"], "the removed, previously-managed, etag-VERIFIED page must be explicitly deleted");
     assert.equal(bucket.has("unrelated/human-uploaded.txt"), true, "an object this target never wrote must never be deleted");
-    assert.equal(bucket.get("unrelated/human-uploaded.txt"), "not Tovu's — must never be touched", "the unrelated object's content must be untouched, not merely its key");
+    assert.equal(bucket.get("unrelated/human-uploaded.txt"), "not the publisher's — must never be touched", "the unrelated object's content must be untouched, not merely its key");
   } finally {
     globalThis.fetch = original;
   }
@@ -471,11 +471,11 @@ test("CRITICAL (ownership-trust defect): a LEGACY (pre-provenance) manifest entr
 });
 
 test("CRITICAL (ownership-trust defect): a v2 manifest entry whose recorded etag no longer matches the LIVE object (something else wrote to that key since) does NOT authorize deletion", async () => {
-  const TOVU_ETAG = '"tovu-original-etag"';
+  const HOST_ETAG = '"host-original-etag"';
   const LIVE_ETAG = '"someone-else-wrote-this-etag"';
   const bucket = new Map([
-    ["about.html", "content that changed after Tovu last published it"],
-    [MANAGED_MANIFEST_KEY, JSON.stringify({ version: 2, keys: [{ key: "about.html", etag: TOVU_ETAG }] })],
+    ["about.html", "content that changed after the host last published it"],
+    [MANAGED_MANIFEST_KEY, JSON.stringify({ version: 2, keys: [{ key: "about.html", etag: HOST_ETAG }] })],
   ]);
   const deletedKeys = [];
   const original = globalThis.fetch;
@@ -487,7 +487,7 @@ test("CRITICAL (ownership-trust defect): a v2 manifest entry whose recorded etag
       return body !== undefined ? new Response(body, { status: 200 }) : new Response("Not Found", { status: 404 });
     }
     if (method === "HEAD" && key === "about.html") {
-      // The live verification check — reports the CURRENT etag, which no longer matches what Tovu
+      // The live verification check — reports the CURRENT etag, which no longer matches what the CMS host
       // itself recorded writing.
       return new Response("", { status: 200, headers: { etag: LIVE_ETAG } });
     }
@@ -507,7 +507,7 @@ test("CRITICAL (ownership-trust defect): a v2 manifest entry whose recorded etag
     const target = new S3CompatibleDeployTarget(CONFIG);
     const result = await target.publish({ files: [{ file: "index.html", data: "x" }], projectName: "demo" });
     assert.deepEqual(deletedKeys, [], "diverged content (an etag mismatch) must never be auto-deleted");
-    assert.equal(bucket.has("about.html"), true, "content that changed since Tovu wrote it must survive the publish");
+    assert.equal(bucket.has("about.html"), true, "content that changed since the host wrote it must survive the publish");
     assert.match(result.statusMessage ?? "", /about\.html/, "the diverged key must be reported to the caller, not silently dropped");
   } finally {
     globalThis.fetch = original;

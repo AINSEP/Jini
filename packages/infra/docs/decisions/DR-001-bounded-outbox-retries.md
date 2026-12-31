@@ -24,8 +24,8 @@ The [worker JSDoc](../../src/events/outbox/worker.ts), [drainer JSDoc](../../src
 
 ## Historical: opt-in fenced delivery and independent pump (2026-10-25)
 
-Retired after both repository trees confirmed no running consumers. See the
-[w2-120 cut log](../../../../development/cut-log/w2-120.md) for the removed contracts and tests.
+Retired (w2-120), with its contracts and tests, after both repository trees confirmed no running
+consumers.
 The legacy worker's retry, lease, timeout and optional claim-token protections remain active.
 
 `FencedOutboxPort` and `processFencedOutbox` add a separate, explicitly selected contract without

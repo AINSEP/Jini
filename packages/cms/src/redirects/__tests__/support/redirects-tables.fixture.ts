@@ -3,7 +3,7 @@ import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { StorageDialect } from "@jini-ai/core/contracts/storage";
 
 /**
- * DDL copied from Tovu apps/website/src/platform/db/drizzle/0004_known_silver_surfer.sql:8-43
+ * DDL copied from the CMS host's apps/website/src/platform/db/drizzle/0004_known_silver_surfer.sql:8-43
  * and platform/db/migrations/0000_legacy_baseline.postgres.ts:58-59,156-158.
  * No later SQLite migration changes these tables. Hits remain in-memory; no hit table is used.
  */

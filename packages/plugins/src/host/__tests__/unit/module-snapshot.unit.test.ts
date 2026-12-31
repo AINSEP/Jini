@@ -19,7 +19,7 @@ const digest = (text: string) => `sha256-${createHash("sha256").update(text).dig
 
 /** `<tmp>/plugins/installed/acme` with a manifest and one server entry; snapshots go to `<tmp>/plugins-runtime`. */
 function installed(t: TestContext) {
-  const tmp = mkdtempSync(path.join(tmpdir(), "tovu-module-snapshot-"));
+  const tmp = mkdtempSync(path.join(tmpdir(), "host-module-snapshot-"));
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
   const pluginRoot = path.join(tmp, "plugins", "installed", "acme");
   mkdirSync(path.join(pluginRoot, "server"), { recursive: true });

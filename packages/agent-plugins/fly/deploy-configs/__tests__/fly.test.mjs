@@ -3,9 +3,9 @@ import test from "node:test";
 
 import generator from "../fly.mjs";
 
-// The fly.toml generator against a fake host kit. Moved from Tovu
+// The fly.toml generator against a fake host kit. Moved from the CMS host
 // (content/agent-plugins/fly/deploy-configs/__tests__/fly.test.mjs); the production-workflow parity
-// case stays with Tovu's overlay, which owns that workflow.
+// case stays with the CMS host's overlay, which owns that workflow.
 
 class FakeValidationError extends Error {}
 

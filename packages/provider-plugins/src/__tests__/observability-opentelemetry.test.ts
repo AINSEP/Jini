@@ -1,7 +1,7 @@
 /**
- * The OpenTelemetry provider plugin against the real SDK. Ported from Tovu
+ * The OpenTelemetry provider plugin against the real SDK. Ported from the CMS host
  * `apps/website/src/platform/observability/__tests__/unit/{otel,otel-surfaces,otel-default-pipeline}.unit.test.ts`
- * when the adapter left Tovu core (2026-10-25). Proves the adapter builds real spans through the
+ * when the adapter left the CMS host core (2026-10-25). Proves the adapter builds real spans through the
  * port's own vocabulary (`trackRequest`/`end`), never asserting against OTel-specific call shapes from
  * the outside. Uses `InMemorySpanExporter` + `SimpleSpanProcessor` (OTel's own standard testing pair —
  * synchronous export on `span.end()`) via the `spanProcessors` test seam. Wire-level cases and the
@@ -99,8 +99,8 @@ const createOpenTelemetryProvider: typeof openTelemetryProvider = (required, opt
 
 const TEST_CONFIG: ObservabilityConfigEnabled = {
   enabled: true,
-  serviceName: "tovu-test",
-  tracerName: "tovu.observability",
+  serviceName: "acme-test",
+  tracerName: "acme.observability",
   endpoint: "http://collector.test/v1/traces",
 };
 const CONFIG = TEST_CONFIG;
@@ -229,8 +229,8 @@ test("end() exports exactly one span per trackRequest() call", () => {
 
   assert.equal(exporter.getFinishedSpans().length, 1);
   const [span] = finished(exporter);
-  assert.equal(span!.resource.attributes["service.name"], "tovu-test");
-  assert.equal(span.instrumentationScope.name, "tovu.observability");
+  assert.equal(span!.resource.attributes["service.name"], "acme-test");
+  assert.equal(span.instrumentationScope.name, "acme.observability");
 });
 test("the exported span's name combines the method and the FINAL route pattern from end(), not the raw path known at trackRequest() time", () => {
   const { port, exporter } = createPortUnderTest();
@@ -299,7 +299,7 @@ test("without test processors the SDK factories build a real OTLP exporter and a
   const { exporterFactory, tracerProviderFactory } = createOtelFactories({});
   const exporter = exporterFactory.create({ endpoint: "http://127.0.0.1:9/v1/traces" });
   assert.ok(exporter instanceof OTLPExporterBase);
-  const tracer = tracerProviderFactory.create({ serviceName: "tovu-default", exporter }).getTracer({ name: "tovu.test" });
+  const tracer = tracerProviderFactory.create({ serviceName: "acme-default", exporter }).getTracer({ name: "acme.test" });
   const span = tracer.startSpan({ name: "unended", kind: "internal", attributes: {} });
   assert.equal(typeof span.end, "function", "a provider built on the OTLP batch processor hands out live spans");
   await exporter.shutdown();
@@ -447,7 +447,7 @@ test("the plugin factory exports through the default OTLP batch pipeline with it
   const address = collector.address();
   assert.ok(address && typeof address === "object");
   const { port, dispose } = createOpenTelemetryProvider({
-    serviceName: "tovu-default-pipeline-test", tracerName: "tovu.observability",
+    serviceName: "acme-default-pipeline-test", tracerName: "acme.observability",
     tracesEndpoint: `http://127.0.0.1:${address.port}/configured-traces`, headers: { authorization: "Basic b3duZXI6dG9rZW4=" },
   });
   port.trackRequest({ method: "POST", path: "/posts/42" }).end({ statusCode: 201, routePattern: "/posts/:id" });
@@ -463,11 +463,11 @@ test("the plugin factory exports through the default OTLP batch pipeline with it
   assert.equal(payload.resourceSpans.length, 1);
   const [resourceSpans] = payload.resourceSpans;
   const service = resourceSpans.resource.attributes.find((attribute: { key: string }) => attribute.key === "service.name");
-  assert.deepEqual(service.value, { stringValue: "tovu-default-pipeline-test" });
+  assert.deepEqual(service.value, { stringValue: "acme-default-pipeline-test" });
   assert.equal(resourceSpans.resource.attributes.some((attribute: { key: string }) => attribute.key === "env.leak"), false, "OTEL_RESOURCE_ATTRIBUTES was ignored");
   assert.equal(resourceSpans.scopeSpans.length, 1);
   const [scope] = resourceSpans.scopeSpans;
-  assert.equal(scope.scope.name, "tovu.observability");
+  assert.equal(scope.scope.name, "acme.observability");
   assert.equal(scope.spans.length, 1);
   const [span] = scope.spans;
   assert.equal(span.name, "POST /posts/:id");
@@ -631,15 +631,15 @@ test("a settings card supplies no tracer name: the service name is the tracer na
 
 test("site attribution: every exported span's resource carries the host's attributes; service.name stays the host's service", async () => {
   const exporter = new InMemorySpanExporter();
-  const resource = createOpenTelemetryProvider({ serviceName: "tovu", endpoint: "http://127.0.0.1:9",
-    attribution: { attributes: { "tovu.site.id": "site-123", "tovu.site.slug": "blog", "deployment.environment": "local", "tovu.project.id": "proj-9", "service.name": "spoofed", "service.version": "tovu@1.2.3+abcdef0" } } },
+  const resource = createOpenTelemetryProvider({ serviceName: "acme", endpoint: "http://127.0.0.1:9",
+    attribution: { attributes: { "acme.site.id": "site-123", "acme.site.slug": "blog", "deployment.environment": "local", "acme.project.id": "proj-9", "service.name": "spoofed", "service.version": "acme@1.2.3+abcdef0" } } },
   { spanProcessors: [new SimpleSpanProcessor(exporter)] });
   resource.port.trackRequest({ method: "GET", path: "/" }).end({ statusCode: 200, routePattern: "/" });
   resource.port.trackOperation({ name: "site.publish" }).end({ outcome: "published", failed: false });
   const spans = exporter.getFinishedSpans();
   assert.equal(spans.length, 2);
   for (const span of spans) {
-    assert.deepEqual({ ...span.resource.attributes }, { "service.name": "tovu", "tovu.site.id": "site-123", "tovu.site.slug": "blog", "deployment.environment": "local", "tovu.project.id": "proj-9", "service.version": "tovu@1.2.3+abcdef0" });
+    assert.deepEqual({ ...span.resource.attributes }, { "service.name": "acme", "acme.site.id": "site-123", "acme.site.slug": "blog", "deployment.environment": "local", "acme.project.id": "proj-9", "service.version": "acme@1.2.3+abcdef0" });
   }
   await resource.dispose({});
 });

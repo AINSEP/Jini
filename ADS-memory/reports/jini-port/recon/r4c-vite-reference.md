@@ -132,7 +132,7 @@ CI keeps it proven.
 
 ---
 
-## 3. Consumer wiring template (Zana / Open-Marketing / Tovu-Runner)
+## 3. Consumer wiring template (desktop host / second consumer / runner host)
 
 Framework-honest: each product is its own Vite (or Next, or Remix) app; the
 engine is framework-agnostic React, so the host chooses the framework. Mounting
@@ -142,7 +142,7 @@ free."
 ### MUST implement (required)
 | Port | What the product supplies | OD analogue it replaces |
 |---|---|---|
-| `ChatTransport` | `startRun/reattachRun/stopRun/fetchRunStatus` against the product's own backend (Zana's API, Tovu-Runner's daemon, Open-Marketing's job service) | `providers/daemon.ts` |
+| `ChatTransport` | `startRun/reattachRun/stopRun/fetchRunStatus` against the product's own backend (the desktop host's API, the runner host's daemon, a second consumer's job service) | `providers/daemon.ts` |
 | `ProjectContextValue` | its notion of "workspace/files/urls" (or a null stub if fileless) | `Project`/`ProjectFile` + `providers/registry` url helpers |
 
 ### SHOULD implement (recommended, else defaults)
@@ -150,7 +150,7 @@ free."
 |---|---|---|
 | `ModelAgentPickerSlot` | product's model/agent list | no picker (single implicit agent) |
 | tool registry (`registerToolRenderer`) | product-specific tool cards | generic tool card ladder |
-| `RendererRegistry` | product artifact kinds (e.g. Open-Marketing "campaign", Tovu "run-report") | markdown/html/svg/react built-ins |
+| `RendererRegistry` | product artifact kinds (e.g. A second consumer "campaign", the CMS host "run-report") | markdown/html/svg/react built-ins |
 | `AnalyticsAdapter` / `I18nAdapter` | product telemetry + strings | no-op / key passthrough |
 
 ### OPTIONAL
@@ -180,7 +180,7 @@ build a bespoke layout instead of accepting the default two-pane.
 ## 4. Migration note: Next host → Vite reference host
 
 **Today:** OD ships a Next 16 App-Router host (`next dev --turbopack`, `next
-build`); Tovu-Runner reuses OD by swapping `apps/web/src` under that same Next
+build`); the runner host reuses OD by swapping `apps/web/src` under that same Next
 shell. Verified Next-bound surfaces vs clean:
 
 ### Clean (moves to Vite with no code change)
@@ -222,7 +222,7 @@ The r4b engine-boundary lint forbids `next/*` in `@jini/*` (rule 2: no host/
 product/framework imports beyond `react`/`react-dom`/peers). So the engine can
 never regain Next coupling; each host — Next, Vite, Remix — supplies its own
 shell (routing, document head, fonts) and mounts the same framework-neutral
-components. Tovu-Runner stops swapping `apps/web/src` under a borrowed Next shell
+components. The runner host stops swapping `apps/web/src` under a borrowed Next shell
 and instead depends on published `@jini/*` from its own Vite app.
 
 **Bottom line:** the migration is *additive* (a new Vite shell + a reference

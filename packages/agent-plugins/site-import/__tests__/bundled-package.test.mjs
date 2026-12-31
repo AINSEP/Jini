@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-// Moved from Tovu (content/agent-plugins/site-import/__tests__), where it packed through Tovu's
-// lifecycle wrapper, plus the text-only pins of Tovu's bundled-site-import-package unit test. The
+// Moved from the CMS host (content/agent-plugins/site-import/__tests__), where it packed through the CMS host's
+// lifecycle wrapper, plus the text-only pins of the CMS host's bundled-site-import-package unit test. The
 // tool-name drift guard needs the host's tool table, so it stays with the host's overlay tests.
 const root = path.resolve(import.meta.dirname, '..');
 const skillDir = path.join(root, 'skills/site-import');
@@ -46,7 +47,7 @@ test('every reference file is pointed at by SKILL.md, and none is orphaned', asy
 });
 
 // Open bug (plan v2 §12): references were read through `fs_read_file` root `repo`, which hosts
-// refuse to site agents (Tovu site-file-request.ts:40). References now ride the plugin payload and
+// refuse to site agents (the CMS host's site-file-request.ts:40). References now ride the plugin payload and
 // are read with the plugin tool's own `file` argument.
 test('references are read through the plugin tool file argument, never a repository root', async () => {
   for (const { name, text } of await readSkillAndReferences()) {
@@ -62,15 +63,19 @@ test('design and theme hand-offs name the capability a host plugin provides, not
   assert.match(skill, /host's plugin that provides\s+`theme-authoring`/);
   assert.match(theme, /provides\s+`theme-authoring`/);
   for (const { name, text } of await readSkillAndReferences()) {
-    assert.doesNotMatch(text, /agent_plugin_|tovu-theme|ui_ux_design/, name);
+    assertNoConsumerNames(text, name);
+    assert.doesNotMatch(text, /agent_plugin_/, name);
+    assert.doesNotMatch(text, /ui_ux_design/, name);
   }
 });
 
 test('host-only routing and product words live in the host overlay, not in the plugin', async () => {
   const manifest = JSON.parse(await readFile(path.join(root, 'plugin.json'), 'utf8'));
-  assert.doesNotMatch(`${manifest.description} ${manifest.extensions.jini.summary}`, /\bTovu\b/);
+  assertNoConsumerNames(`${manifest.description} ${manifest.extensions.jini.summary}`);
   for (const { name, text } of await readSkillAndReferences()) {
-    assert.doesNotMatch(text, /\bTovu\b|\.tovu\.zip|\/_share\/|site_import_backup/, name);
+    assertNoConsumerNames(text, name);
+    assert.doesNotMatch(text, /\/_share\//, name);
+    assert.doesNotMatch(text, /site_import_backup/, name);
   }
   assert.match(await readSkill(), /\*\*Follow the host guidance first\.\*\*/);
 });

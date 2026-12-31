@@ -508,8 +508,8 @@ test("embedMarkerTarget: an unknown type resolves only by id", () => {
 
 test("embedMarkerSnippet: builds the data-embed-config wrapper div, byte-for-byte the same shape collectionEmbedSnippet always produced", () => {
   assert.equal(
-    embedMarkerSnippet("collection", "id", "tovu_feature"),
-    '<div data-embed-config=\'{"type":"collection","id":"tovu_feature"}\'></div>'
+    embedMarkerSnippet("collection", "id", "host_feature"),
+    '<div data-embed-config=\'{"type":"collection","id":"host_feature"}\'></div>'
   );
 });
 

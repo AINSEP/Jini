@@ -102,7 +102,7 @@ test("C27: a snapshot package-safety rejection is reported as INTEGRITY_FAILED",
 });
 
 test("CIC U-001-ORD1 (ESCALATE_SECURITY): a tampered plugin's code is NEVER import()-ed — integrity is checked before step (3)", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "tovu-loader-tampered-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "host-loader-tampered-"));
   try {
     const entryContents = "export default { setup() {} };\n";
     const entryPath = await writeFixtureEntry(dir, entryContents);
@@ -134,7 +134,7 @@ test("CIC U-001-ORD1 (ESCALATE_SECURITY): a tampered plugin's code is NEVER impo
 });
 
 test("CIC U-001-ORD1 (ESCALATE_SECURITY): an sdkRange-incompatible plugin's code is NEVER import()-ed — sdkRange is checked before step (3)", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "tovu-loader-incompatible-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "host-loader-incompatible-"));
   try {
     const entryContents = "export default { setup() {} };\n";
     const entryPath = await writeFixtureEntry(dir, entryContents);
@@ -169,7 +169,7 @@ test("CIC U-001-ORD1 (ESCALATE_SECURITY): an sdkRange-incompatible plugin's code
 });
 
 test("AC-03/INV-04: integrity verification runs BEFORE the sdkRange check — a plugin that fails BOTH is reported as INTEGRITY_FAILED, not SDK_RANGE_UNSATISFIED (BR-01's fixed step order)", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "tovu-loader-both-fail-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "host-loader-both-fail-"));
   try {
     const entryContents = "export default { setup() {} };\n";
     const entryPath = await writeFixtureEntry(dir, entryContents);
@@ -199,7 +199,7 @@ test("AC-03/INV-04: integrity verification runs BEFORE the sdkRange check — a 
 });
 
 test("AC-03: a valid, compatible plugin whose bytes match their integrity hash and whose sdkRange is satisfied IS imported and reports loaded:true", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "tovu-loader-happy-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "host-loader-happy-"));
   try {
     const entryContents = "export default { setup() {} };\n";
     const entryPath = await writeFixtureEntry(dir, entryContents);
@@ -235,7 +235,7 @@ test("AC-03: a valid, compatible plugin whose bytes match their integrity hash a
 });
 
 test("REQ-03/AC-12: a plugin whose entry file is missing on disk fails CODE_ENTRY_MISSING, not a raw filesystem error", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "tovu-loader-missing-entry-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "host-loader-missing-entry-"));
   try {
     const missingEntryPath = path.join(dir, "server", "index.mjs"); // never written
     const result = await loadPlugin(
@@ -316,7 +316,7 @@ test("REQ-03 step (4): a setup failure is returned to the enable caller instead 
 });
 
 test("BR-01 (1): a SITE plugin whose integrity map does not cover its entry file is INTEGRITY_FAILED and never import()-ed — an empty map must not pass vacuously", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "tovu-loader-uncovered-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "host-loader-uncovered-"));
   try {
     const entryPath = await writeFixtureEntry(dir, "export default { setup() {} };\n");
     const integrities: ReadonlyArray<Readonly<Record<string, string>>> = [{}, { "server/other.mjs": sha256("x") }];
@@ -372,7 +372,7 @@ for (const rejectSetup of [false, true]) {
 }
 
 test("a tampered secondary packaged module prevents importing its verified entry", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "tovu-loader-secondary-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "host-loader-secondary-"));
   try {
     const entryContents = "import './secondary.mjs'; export default { definition: { setup() {} } };\n";
     const entryPath = await writeFixtureEntry(dir, entryContents);

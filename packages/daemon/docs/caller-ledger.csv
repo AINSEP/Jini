@@ -7675,7 +7675,7 @@ B,create,desktop/src/project-registry.ts,1,syntactic call-shape candidates; may 
 B,create,desktop/src/project-storage.ts,3,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,create,desktop/src/project-supervisor.ts,4,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,create,desktop/src/renderer/components/CreateProjectForm.tsx,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
-B,create,desktop/src/renderer/data/zanaClient.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
+B,create,desktop/src/renderer/data/hostClient.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,create,desktop/src/renderer/types.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,delete,admin/src/components/Select/Select.tsx,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,delete,admin/src/features/collections/hooks/use-term-picker.hooks.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
@@ -7840,7 +7840,7 @@ B,list,desktop/src/project-supervisor.ts,3,syntactic call-shape candidates; may 
 B,list,desktop/src/renderer/App.hooks.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,list,desktop/src/renderer/App.tsx,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,list,desktop/src/renderer/components/ProjectsGrid.tsx,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
-B,list,desktop/src/renderer/data/zanaClient.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
+B,list,desktop/src/renderer/data/hostClient.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,list,desktop/src/renderer/types.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,onConfirm,admin/src/features/settings/ExternalMcpSettingsPanel.tsx,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,read,admin/src/lib/api.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
@@ -7919,7 +7919,7 @@ B,start,desktop/src/project-supervisor.ts,2,syntactic call-shape candidates; may
 B,start,desktop/src/renderer/App.hooks.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,start,desktop/src/renderer/components/CreateProjectForm.hooks.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,start,desktop/src/renderer/components/CreateProjectForm.tsx,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
-B,start,desktop/src/renderer/data/zanaClient.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
+B,start,desktop/src/renderer/data/hostClient.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,start,desktop/src/renderer/types.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,stop,admin/src/features/voice-input/hooks/mic-capture.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,stop,desktop/__tests__/project-lifecycle.test.ts,2,syntactic call-shape candidates; may include declarations/comments or unrelated methods
@@ -7930,7 +7930,7 @@ B,stop,desktop/src/daemon-supervisor.ts,3,syntactic call-shape candidates; may i
 B,stop,desktop/src/main.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,stop,desktop/src/project-registry.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,stop,desktop/src/project-supervisor.ts,2,syntactic call-shape candidates; may include declarations/comments or unrelated methods
-B,stop,desktop/src/renderer/data/zanaClient.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
+B,stop,desktop/src/renderer/data/hostClient.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,stop,desktop/src/renderer/types.ts,1,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,stop,server/src/main.ts,6,syntactic call-shape candidates; may include declarations/comments or unrelated methods
 B,stop,server/src/sandbox-routes.ts,3,syntactic call-shape candidates; may include declarations/comments or unrelated methods

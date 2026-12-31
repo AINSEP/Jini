@@ -47,7 +47,7 @@ describe('per-run MCP isolation claims', () => {
     }
   });
 
-  // Tovu stress run 2 (2026-12-10): with no claim, personal MCP OFF (the safe setting) could never run
+  // CMS host stress run 2 (2026-12-10): with no claim, personal MCP OFF (the safe setting) could never run
   // Claude Code, although its argv already isolates. The claim is back on the shared predicate.
   it('the Claude definition claims per-run isolation: off runs isolated, unset asks first, on loads its own', () => {
     const claude = AGENT_DEFS.find(def => def.id === 'claude')!;

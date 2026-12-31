@@ -9,4 +9,3 @@ Use the interpreter's injected clock for action timestamps instead of a per-acti
 Remove the unused plugin catalog side-effect alias and inherit Core's risk vocabulary.
 
 Existing message schemas, parser diagnostics, renderer behavior, and approval exports remain.
-See development/cut-log/w2-136.md for the full removal inventory and restoration paths.

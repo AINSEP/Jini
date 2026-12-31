@@ -95,9 +95,9 @@ test('legacy translation cannot hide malformed grants or a malformed declared ex
 });
 
 // REGRESSION: fails if plugin.json is parsed under the default identity namespace instead of the
-// supplied extensionNamespace — a malformed, unrelated `tovu` extension then hides valid host metadata.
+// supplied extensionNamespace — a malformed, unrelated `oldhost` extension then hides valid host metadata.
 test('an unrelated malformed identity extension cannot suppress the supplied namespace metadata', () => {
-  const pluginManifest = { $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'fixture', extensions: { tovu: 'not-an-object', 'org.example.host': { mcpServers: { remote: { defaultTools: { read: ['inspect'] } } } } } };
+  const pluginManifest = { $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'fixture', extensions: { oldhost: 'not-an-object', 'org.example.host': { mcpServers: { remote: { defaultTools: { read: ['inspect'] } } } } } };
   const parsed = parseAgentPluginMcpConfig({ value, extensionNamespace: 'org.example.host' }, { pluginManifest });
   if (!parsed.ok) throw new Error(parsed.errors.join('; '));
   expect((parsed.config.servers.remote as RemoteMcpServerConfig).defaultTools).toEqual({ write: [], read: ['inspect'] });
@@ -106,12 +106,12 @@ test('an unrelated malformed identity extension cannot suppress the supplied nam
 
 test('projects declared companion names from the selected namespace', () => {
   const base = { $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'fixture' };
-  const extensions = { jini: { companions: ['ui-ux-design', 'slide-design', 'ui-ux-design'] }, tovu: { companions: ['legacy'] }, other: { companions: 7 } };
+  const extensions = { jini: { companions: ['ui-ux-design', 'slide-design', 'ui-ux-design'] }, oldhost: { companions: ['legacy'] }, other: { companions: 7 } };
   const canonical = parseAgentPluginManifest({ value: { ...base, extensions } });
   // R03: legacy metadata is read only under the host's declared read policy, never by default.
-  const hostReadPolicy = { legacyIdentity: { namespace: 'tovu', warning: 'legacy plugin metadata key' } };
-  const legacy = parseAgentPluginManifest({ value: { ...base, extensions: { tovu: extensions.tovu, other: extensions.other } } }, hostReadPolicy);
-  const unbound = parseAgentPluginManifest({ value: { ...base, extensions: { tovu: extensions.tovu, other: extensions.other } } });
+  const hostReadPolicy = { legacyIdentity: { namespace: 'oldhost', warning: 'legacy plugin metadata key' } };
+  const legacy = parseAgentPluginManifest({ value: { ...base, extensions: { oldhost: extensions.oldhost, other: extensions.other } } }, hostReadPolicy);
+  const unbound = parseAgentPluginManifest({ value: { ...base, extensions: { oldhost: extensions.oldhost, other: extensions.other } } });
   const custom = parseAgentPluginManifest({ value: { ...base, extensions } }, { identityNamespace: 'other' });
   const absent = parseAgentPluginManifest({ value: base });
   expect(canonical.ok && canonical.manifest.companions, 'canonical names retain declaration order and remove duplicates').toEqual(['ui-ux-design', 'slide-design']);

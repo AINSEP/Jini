@@ -3,7 +3,7 @@ import { RoutineService } from '../scheduler.js';
 import type { Routine, RoutineDurablePersistence, RoutineRun, RoutineRunHandlerStart } from '../types.js';
 
 /**
- * @file Two processes (two Tovu windows / profiles) share one routine sidecar on a laptop that sleeps
+ * @file Two processes (two desktop-app windows / profiles) share one routine sidecar on a laptop that sleeps
  * longer than the 90 s lease TTL. Vitest's `setSystemTime` moves wall time without firing timers,
  * which is exactly a suspend: Node timers run on monotonic time, so each one keeps its remaining delay.
  * The injected monotonic clock is wall time minus the total time slept.

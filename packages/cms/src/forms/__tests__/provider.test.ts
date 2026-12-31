@@ -29,14 +29,14 @@ import { InMemoryFormDefinitionRepo } from '../repo.memory.js';
 import { InMemoryChangeSetRepo } from './change-set.fixture.js';
 import { createContactFormResolver } from '../../widgets/resolvers/contact-form.js';
 
-const hooks = { form: 'data-tovu-form', field: 'data-tovu-field', success: 'data-tovu-form-success', error: 'data-tovu-form-error' };
+const hooks = { form: 'data-host-form', field: 'data-host-field', success: 'data-host-form-success', error: 'data-host-form-error' };
 const external = { kind: 'post' as const, action: 'https://formspree.io/f/abc123', external: true, capabilities: { answers: 'Formspree', validation: 'Formspree', spamProtection: 'Formspree' } };
 test('Builder and HTML collection render native external actions without built-in interception hooks', () => {
   for (const html of [undefined, '<label>Question<input name="email"></label><button>Send</button>']) {
     const rendered = renderFormCollection({ slug: 'contact', fields: [{ id: 'email', type: 'email', required: true, label: 'Email' }], hooks, plan: external }, html ? { html } : {});
     expect(rendered).toContain('method="post" action="https://formspree.io/f/abc123"');
     expect(rendered).toContain('name="email"');
-    expect(rendered).not.toMatch(/data-tovu-form=|data-form-slug|name="_hp"|\/forms\/contact\/submit/);
+    expect(rendered).not.toMatch(/data-host-form=|data-form-slug|name="_hp"|\/forms\/contact\/submit/);
   }
   expect(renderFormCollection({ slug: 'contact', fields: [], hooks, plan: { kind: 'unavailable', code: 'provider_unavailable', message: 'Formspree is unavailable <script>' } })).toContain('Formspree is unavailable &lt;script&gt;');
 });

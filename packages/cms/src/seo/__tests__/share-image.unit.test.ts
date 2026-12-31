@@ -1,4 +1,4 @@
-/** Owner brief: tovu.dev link previews, 2026-10-09; exercises the actual evaluator/head producer. */
+/** Owner brief: CMS host link previews, 2026-10-09; exercises the actual evaluator/head producer. */
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { getEntryMeta, type GetEntryMetaDeps } from "../seo.js";

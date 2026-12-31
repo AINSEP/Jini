@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Contract between provider-authored inert resources and the browser assets Tovu serves.
+/** Contract between provider-authored inert resources and the browser assets the CMS host serves.
  * CONSENT_CLIENT_SOURCE=1 tests its production source entry when rebuilding is prohibited. */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

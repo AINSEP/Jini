@@ -7,7 +7,7 @@
  * A package's surface = for every `package.json` `exports` subpath: the subpath itself, plus (for
  * subpaths that resolve to a `.d.ts`) every exported symbol with its kind and a hash of its
  * comment-stripped declaration text. A symbol whose own declaration changes shows as `changed`;
- * a change inside a type it merely *references* by name is not seen (see cloud-results notes).
+ * a change inside a type it merely *references* by name is not seen.
  */
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";

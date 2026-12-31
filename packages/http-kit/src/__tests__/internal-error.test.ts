@@ -4,7 +4,7 @@ import { reportRouteInternalError } from '../internal-error.js';
 import * as HttpBarrel from '../index.js';
 
 // A host-specific token shape Jini's default policy does not know: only the host's injected
-// options can redact it. Tovu's real key shape is a public prefix plus a secret run.
+// options can redact it. The CMS host's real key shape is a public prefix plus a secret run.
 const HOST_SECRET = 'S'.repeat(32);
 const HOST_KEY = `hostkey_0123456789ab.${HOST_SECRET}`;
 const HOST_OPTIONS = { extraPatterns: [{ name: 'host_key', regex: /(?<=hostkey_[0-9a-f]{12}\.)[A-Za-z0-9_-]{20,}/g }] };

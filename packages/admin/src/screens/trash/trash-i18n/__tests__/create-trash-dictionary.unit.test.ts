@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTrashDictionary } from "../create-trash-dictionary.js";
+import { assertNoConsumerNames } from "../../../../../../../scripts/lib/assert-no-consumer-names.mjs";
 
 // Hard-coded from the host's single-file dictionary as it was BEFORE it was split (neutral rows only; the one
 // row that names the product is composed back in through `productEntries`): the split must not drop or add a
@@ -45,6 +46,6 @@ describe("createTrashDictionary", () => {
 
   it("ships no product-identity copy", () => {
     const { dictionary } = createTrashDictionary({ commonDictionary: common });
-    expect(JSON.stringify(dictionary)).not.toMatch(/tovu/i);
+    assertNoConsumerNames(JSON.stringify(dictionary), "trash dictionary");
   });
 });

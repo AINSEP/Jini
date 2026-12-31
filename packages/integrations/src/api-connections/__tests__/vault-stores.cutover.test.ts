@@ -11,12 +11,12 @@ import type { ApiConnectionAttempt, ApiConnectionRecord } from '../types.js';
 import { createApiConnectionVaultRecordStore, createApiConnectionVaultTokenStore, rebindApiConnectionArchive, type ApiConnectionArchiveEntry, type ApiConnectionVaultPolicy } from '../vault-stores.js';
 
 const policy: ApiConnectionVaultPolicy = {
-  scope: ({ workspaceId }) => ({ workspaceId, kind: 'api-connection', ownerKey: 'tovu', principalId: null, binding: null }),
+  scope: ({ workspaceId }) => ({ workspaceId, kind: 'api-connection', ownerKey: 'acme', principalId: null, binding: null }),
   recordFormat: 'api-connection-record', attemptFormat: 'api-connection-attempt', pluginStateFormat: 'agent-plugin-state',
   hashState: ({ state }) => createHash('sha256').update(state).digest('hex'),
   recordLabel: ({ key }) => `API connection ${key}`,
   attemptLabel: ({ attempt }) => `API connection sign-in ${attempt.key} ${createHash('sha256').update(attempt.state).digest('hex').slice(0, 16)}`,
-  isOwnerReference: ({ id }) => ['plugin-state:tovu-key-references:', 'plugin-state:tovu-shared-oauth-binding:', 'plugin-state:tovu-shared-oauth:'].some(prefix => id.startsWith(prefix)),
+  isOwnerReference: ({ id }) => ['plugin-state:acme-key-references:', 'plugin-state:acme-shared-oauth-binding:', 'plugin-state:acme-shared-oauth:'].some(prefix => id.startsWith(prefix)),
   omittedNotice: ({ count }) => `${count} unsupported API connection(s) were left out.`,
 };
 
@@ -31,7 +31,7 @@ function pair(): ApiConnectionArchiveEntry[] {
   const owner = { workspaceId: 'source', pluginId: 'plugin', connectionId: 'connection', clientId: 'client' };
   const key = deriveApiConnectionKey(owner);
   const record: ApiConnectionRecord = { ...owner, key, status: 'connected', revision: 8, generation: 4, account: null, grantedScopes: ['read'], staged: { account: { accountId: 'staged-owner', displayName: 'Pending' }, grantedScopes: ['write'], actorId: 'source-authority', generation: 4, expiresAt: 'later' }, revocationFailure: null, updatedAt: 'now' };
-  const base = { kind: 'api-connection', ownerKey: 'tovu', binding: null, provider: null, isDefault: false };
+  const base = { kind: 'api-connection', ownerKey: 'acme', binding: null, provider: null, isDefault: false };
   return [
     { ...base, id: `record:${key}`, label: `API connection ${key}`, meta: { credentialFormat: policy.recordFormat }, payload: { record: { ...record } as unknown as VaultMeta } },
     { ...base, id: key, label: key, meta: { credentialFormat: 'oauth-token-set' }, payload: buildTokenPayload({ key, owner, generation: 4, tokens: { accessToken: 'access-secret', refreshToken: 'refresh-secret', tokenType: 'Bearer', scopes: ['read'], expiresAt: null } }) },
@@ -65,7 +65,7 @@ test('rebind omits shared, staged and incomplete rows without identity in diagno
   const [record, token] = pair();
   assert.ok(record && token);
   const rows: ApiConnectionArchiveEntry[] = [record,
-    { ...token, id: `${token.id}#staged` }, { ...token, id: 'plugin-state:tovu-shared-oauth:private-id' },
+    { ...token, id: `${token.id}#staged` }, { ...token, id: 'plugin-state:acme-shared-oauth:private-id' },
     { ...token, id: 'attempt:private-state', meta: { credentialFormat: policy.attemptFormat } }];
   const result = rebindApiConnectionArchive({ entries: rows, workspaceId: 'receiver', policy });
   assert.deepEqual(result.entries, []);
@@ -211,7 +211,7 @@ test('archive omits records with missing identity, invalid generation or scopes,
 });
 
 test('plugin settings rows travel unchanged; a settings-format row outside the plugin-state prefix is omitted', () => {
-  const base = { kind: 'api-connection', ownerKey: 'tovu', binding: null, provider: null, isDefault: false, payload: { value: 'x' } };
+  const base = { kind: 'api-connection', ownerKey: 'acme', binding: null, provider: null, isDefault: false, payload: { value: 'x' } };
   const settings = { ...base, id: 'plugin-state:plugin:theme', label: 'theme', meta: { credentialFormat: policy.pluginStateFormat } };
   const stray = { ...base, id: 'stray-settings', label: 'stray', meta: { credentialFormat: policy.pluginStateFormat } };
   const foreign = { ...base, kind: 'other-kind', id: 'foreign', label: 'foreign', meta: {} };

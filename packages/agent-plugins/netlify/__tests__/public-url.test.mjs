@@ -4,7 +4,7 @@ import test from "node:test";
 import netlify from "../targets/netlify.mjs";
 import { createFakeDeployHostKit } from "../../__tests__/fake-deploy-host-kit.mjs";
 
-// Split out of Tovu's content/agent-plugins/__tests__/hosting-public-urls.test.mjs (2026-11-02), which
+// Split out of the CMS host's content/agent-plugins/__tests__/hosting-public-urls.test.mjs (2026-11-02), which
 // imported five plugins at once; the host kit is now the fake one.
 
 test("Netlify resolves its existing site through the same site owner used by publishing", async () => {

@@ -30,7 +30,7 @@ Call `forms({}, { t, locale, headerActions, slots: { RecipientLabel }, clipboard
 
 One React folder level contains pages/components/hooks. TSX owns declarative rendering only; row shaping, event handlers and focus-ref binding live in hooks. Controller stores own the six draft/confirmation/pagination sections; the editor's atomic seed/mode transition and the attribute draft's validation live headlessly. Core createControllerStore and useController own disposal/attachment, and installed fetch-query owns requests, mutations and cache invalidation. They are called, not reimplemented. In-flight pagination keeps the existing generation and same-tick lock; background reads do not overwrite edits.
 
-The host must retain imports of native-domain-dialogs.css and form-field-attrs.css in its surviving thin forms adapter. CSS class bytes, including `tovu-domain-dialog`, are retained under the explicit C0 DOM contract. No host styles or imports enter the package. The current editor has no PublishSectionButton, so adding one there would change its DOM; headerActions is used exactly at the existing list location.
+The host must retain imports of native-domain-dialogs.css and form-field-attrs.css in its surviving thin forms adapter. CSS class bytes, including the domain-dialog class (now `jini-domain-dialog`), are retained under the explicit C0 DOM contract. No host styles or imports enter the package. The current editor has no PublishSectionButton, so adding one there would change its DOM; headerActions is used exactly at the existing list location.
 
 ## Tests and verification
 

@@ -12,7 +12,7 @@ class TimelineValidationError extends Error {
   constructor(message: string) { super(message); this.name = 'TimelineValidationError'; }
 }
 
-// The host binding (Tovu's database-recovery module): the ledger's `ToolInputError` or the read
+// The host binding (the CMS host's database-recovery module): the ledger's `ToolInputError` or the read
 // model's `TimelineValidationError` (matched by name) is a validation error.
 const hostValidationPredicate: DatabaseTimelineRouteDeps['isTimelineValidationError'] = ({ err }) =>
   err instanceof ToolInputError || (err instanceof Error && err.name === 'TimelineValidationError');

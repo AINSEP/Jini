@@ -1,6 +1,6 @@
 # Coverage exceptions — Jini, 2026-11-28 (integ/merge-30)
 
-Only three EXCEPTION kinds are allowed: barrel / type-only files, other-OS paths, deterministic sort tie-breakers. REFACTOR = code that cannot run (listed, not tested; bug-fix run 2 deletes or reworks it). BUG = failing test written (see cloud-results/merge-30-MJ.md bug table).
+Only three EXCEPTION kinds are allowed: barrel / type-only files, other-OS paths, deterministic sort tie-breakers. REFACTOR = code that cannot run (listed, not tested; bug-fix run 2 deletes or reworks it). BUG = failing test written (listed in the table below).
 
 path:line | kind | reason | proposed change (REFACTOR)
 ---|---|---|---

@@ -4,7 +4,7 @@ AG-UI 1.0 is the default assistant-client and chat-pane wire protocol. `@ag-ui/c
 ships as a regular dependency. The adapter uses official event schemas; the default agent uses
 fetch and validates SSE events. Hosts can inject fetch or override `createAgent` for an SDK.
 Hosts still own the HTTP endpoint, authentication and encoder. No HTTP framework is required.
-See [host setup](../../../README.md#default-ag-ui-transport) and Tovu's
+See [host setup](../../../README.md#default-ag-ui-transport) and the CMS host's
 `apps/website/src/server/runtime/composition/modules/assistant-ag-ui.ts` for reference composition.
 
 - `/core/ag-ui` projects and drains daemon events. The optional pause hook sees the card's own

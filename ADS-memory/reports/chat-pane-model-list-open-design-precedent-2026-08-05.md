@@ -3,7 +3,7 @@
 **Date:** 2026-08-05
 **Agent:** Programmer
 **Scope:** Read-only recon against `/Users/la/Programming/OSS-Repos/open-design` (reference repo,
-not modified, not built, not committed to). No code changed in Jini or Tovu.
+not modified, not built, not committed to). No code changed in Jini or the CMS host.
 **Tooling:** `codebase-memory-mcp` — already indexed (`Users-la-Programming-OSS-Repos-open-design`,
 289k nodes, `status: ready`, `head_sha == base_sha`, no reindex needed) — `search_graph`,
 `search_code`, `get_code_snippet`, `trace_path`. No indexing run in anyone else's session.
@@ -54,8 +54,8 @@ picker.
 URL builder and the header builder — there's no fallback, no ambient/env-sourced key, no reuse of
 an installed CLI's own auth anywhere in this function or its callers. **The user must have typed an
 API key into OD's own settings UI for that specific provider connection.** That's exactly the BYOK
-shape already in Jini/Tovu (a user-supplied key, stored and used only for that mode) and already
-ruled out for the *Local CLI* path in the prior investigation — Tovu's Local CLI execution mode
+shape already in Jini/the CMS host (a user-supplied key, stored and used only for that mode) and already
+ruled out for the *Local CLI* path in the prior investigation — the CMS host's Local CLI execution mode
 carries no such credential by design.
 
 ## 3. Is there a credential-free mechanism worth adopting? Checked, found none

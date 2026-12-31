@@ -24,5 +24,4 @@ their options. A full queue rejects with `WorkerCapacityError`; a signal aborted
 rejects with `WorkerCapacityCancelledError`. The signal does not stop a started worker, and the
 timeout starts when the worker starts.
 
-The unused E2B workspace adapter and its provider-only core were retired. Their source,
-behavior and restoration commands are recorded in [the cut log](../../development/cut-log/w2-139.md).
+The unused E2B workspace adapter and its provider-only core were retired (w2-139).

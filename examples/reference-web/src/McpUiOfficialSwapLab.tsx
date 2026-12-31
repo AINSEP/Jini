@@ -7,17 +7,17 @@ import { buildConfirmationSurface, buildFormSurface } from '@jini-ai/ui/mcp-ui/s
  *
  * Real-browser verification for the 2026-08-18 swap from the hand-rolled `McpUiHost`/`useMcpUiHost`
  * to the official `@mcp-ui/client` `AppRenderer` — see `@jini-ai/ui`'s `useMcpUiHost.ts` module doc
- * for the full picture. This page exercises the same protocol path as Tovu's two real production
+ * for the full picture. This page exercises the same protocol path as the CMS host's two real production
  * callers, end to end, against a REAL sandbox proxy page (`public/sandbox_proxy.html`) served by
  * this app's own dev server — not a mock, not jsdom:
  *
- * 1. A confirmation surface shaped exactly like Tovu's `content_post_delete` (danger-styled affirm
+ * 1. A confirmation surface shaped exactly like the CMS host's `content_post_delete` (danger-styled affirm
  *    button, a cancel, a warning) — `buildConfirmationSurface`, completely unmodified by this swap.
- * 2. A form surface shaped exactly like Tovu's `assistant_demo_choices` dev tool (an enum field
+ * 2. A form surface shaped exactly like the CMS host's `assistant_demo_choices` dev tool (an enum field
  *    presented as radios, plus a multi-enum checklist) — `buildFormSurface`, also unmodified.
  *
  * Both resources render through the SAME `McpUiHost` this page imports from `@jini-ai/ui/mcp-ui` —
- * the real one, backed by `AppRenderer` — with a mock `onToolCall` shaped like Tovu's actual
+ * the real one, backed by `AppRenderer` — with a mock `onToolCall` shaped like the CMS host's actual
  * `/api/admin/v1/mcp-ui/tool-calls` redemption route (`{ delivered: true }`, per
  * `packages/ui/src/features/mcp-ui/surfaces/outcome.ts`'s own documented wire shape for that
  * endpoint), so this proves the full round trip: server-generated HTML → real sandboxed iframe →
@@ -33,7 +33,7 @@ export function McpUiOfficialSwapLab() {
   const confirmResource = buildConfirmationSurface({
     uri: 'ui://lab/content-post-delete/demo-1',
     title: 'Delete this post?',
-    description: 'This mirrors Tovu\'s real content_post_delete confirmation surface.',
+    description: 'This mirrors the CMS host\'s real content_post_delete confirmation surface.',
     details: [{ label: 'Post', value: '"Q3 roadmap" (id: post_42)' }],
     warning: 'This cannot be undone.',
     danger: true,
@@ -44,7 +44,7 @@ export function McpUiOfficialSwapLab() {
   const formResource = buildFormSurface({
     uri: 'ui://lab/assistant-demo-choices/demo-1',
     title: 'assistant_demo_choices',
-    description: 'A radio group and a checklist — the exact shape Tovu\'s real assistant_demo_choices dev tool renders.',
+    description: 'A radio group and a checklist — the exact shape the CMS host\'s real assistant_demo_choices dev tool renders.',
     fields: [
       {
         kind: 'enum',

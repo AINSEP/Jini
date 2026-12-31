@@ -60,7 +60,7 @@ describe("migrateCommercePayments with an injected runner", () => {
       onBackupError: () => undefined,
       onBackupComplete: async () => undefined,
       schema: "payments",
-      appName: "tovu",
+      appName: "acme",
       atomicity: "batch",
       historyCheck: "ordered-prefix",
       clock: { nowMs: () => 1_700_000_000_000 },

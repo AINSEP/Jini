@@ -591,12 +591,12 @@ Serve the stream using the framework-neutral helpers implemented in `core/ag-ui`
    each projected frame through the writer. Emit run boundaries and close open messages before
    the terminal frame. Use `server/ag-ui/resume` for one-use confirmation resume rights.
 
-Reference host: **Tovu**,
+Reference host: **the CMS host**,
 `apps/website/src/server/runtime/composition/modules/assistant-ag-ui.ts`. Its composition shows
 where HTTP, identity, daemon acceptance and response lifetime belong; those remain outside Jini.
 
 The process-local admission guard in `src/server/turn-dedupe.ts` was extracted from
-Tovu's `visitor-turn-dedupe.ts`. Consumer provenance lives here so the reusable source
+the CMS host's `visitor-turn-dedupe.ts`. Consumer provenance lives here so the reusable source
 remains neutral; hosts still own validation and scope policy.
 
 For one release, `{ transport: 'gen-ui' }` in `AssistantTransportOptions` explicitly selects the

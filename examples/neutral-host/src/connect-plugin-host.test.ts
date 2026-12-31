@@ -1,10 +1,11 @@
 /** A9: a second host wires the moved plugin host (`@jini-ai/agent-plugins/connect/plugin-host`) with
- * in-memory ports only — its own namespace, actor ids, paths and copy, no Tovu env — and the real
+ * in-memory ports only — its own namespace, actor ids, paths and copy, no first-host env — and the real
  * moved provisioning/federation bodies. Pins the grant-port order: resolve → provision → failure
  * warning → grant (failed servers skipped), and that every product string comes from host input. */
 import { expect, it } from 'vitest';
 import { createPluginHost, type PluginHostDeps } from '@jini-ai/agent-plugins/connect/plugin-host';
 import { planAgentPluginMcpFederation } from '@jini-ai/agent-plugins/connect';
+import { assertNoConsumerNames } from '../../../scripts/lib/assert-no-consumer-names.mjs';
 
 type Step = { step: string; detail?: unknown };
 
@@ -65,7 +66,8 @@ it('moved plugin host provisions with the real bodies, warns, then grants with t
   // The warning carries fixed words plus the error class; the original text ('acme store full') goes to the host's sink.
   expect(String(steps[4]!.detail)).toContain("MCP provisioning for server 'beta' failed");
   expect(String(steps[4]!.detail)).not.toContain('acme store full');
-  expect(JSON.stringify(steps)).not.toMatch(/tovu|Tovu|plugins_set_enabled|system:/);
+  assertNoConsumerNames(JSON.stringify(steps), 'host steps');
+  expect(JSON.stringify(steps)).not.toMatch(/plugins_set_enabled|system:/);
 });
 
 it('attributes declined access to the host actor and plans the SSE server with its declared transport', async () => {

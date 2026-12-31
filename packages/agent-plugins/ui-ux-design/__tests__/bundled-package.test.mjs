@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-// Moved from Tovu (content/agent-plugins/ui-ux-design/__tests__), where it packed through Tovu's
-// lifecycle wrapper and pinned Tovu's chat rules in the skill text. The shared copy now carries the
-// owner-approved host-neutral wording (w1, 2026-11-02); Tovu's chat rules and its "Bash" removal are
-// pinned by Tovu's overlay tests at the point where the model receives the guidance.
+// Moved from the CMS host (content/agent-plugins/ui-ux-design/__tests__), where it packed through the CMS host's
+// lifecycle wrapper and pinned the CMS host's chat rules in the skill text. The shared copy now carries the
+// owner-approved host-neutral wording (w1, 2026-11-02); the CMS host's chat rules and its "Bash" removal are
+// pinned by the CMS host's overlay tests at the point where the model receives the guidance.
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file) => readFile(path.join(root, file), 'utf8');
 const flat = (text) => text.replace(/\s+/g, ' ');
@@ -89,7 +90,8 @@ test('the design skill carries the shared tool-use wording, not one host\'s chat
   const skill = flat(await read('skills/ui-ux-design/SKILL.md'));
   assert.ok(skill.includes('## Tool use and context Load this skill and the references needed for the task through the current host\'s guidance reader. Discover available editing, media and screenshot tools before using them. Follow the host\'s tool permissions. CLI examples apply only to an authorized coding checkout. If a capability is missing, explain the limitation instead of inventing a tool. Use supplied specs and design notes as context; this skill does not require a particular repository or framework.'), 'retains host permissions and capability limits');
   assert.ok(skill.includes('- Read any supplied feature spec, current product UI constraints and architecture decisions before making visual decisions; state assumptions where context is missing.'));
-  assert.doesNotMatch(skill, /Read the active spec|## Tovu tool use/);
+  assertNoConsumerNames(skill);
+  assert.doesNotMatch(skill, /Read the active spec/);
 });
 
 test('web-compliance declares its name and description', async () => {
@@ -98,7 +100,10 @@ test('web-compliance declares its name and description', async () => {
 
 test('no shipped text names one host or its tools', async () => {
   for (const file of (await shippedFiles()).filter(name => name.endsWith('.md'))) {
-    assert.doesNotMatch(await read(file), /\bTovu\b|agent_plugin_ui_ux_design|search_tools|describe_tool/, file);
+    assertNoConsumerNames(await read(file), file);
+    assert.doesNotMatch(await read(file), /agent_plugin_ui_ux_design/, file);
+    assert.doesNotMatch(await read(file), /search_tools/, file);
+    assert.doesNotMatch(await read(file), /describe_tool/, file);
   }
 });
 

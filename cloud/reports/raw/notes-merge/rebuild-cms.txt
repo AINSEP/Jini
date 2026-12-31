@@ -1,5 +1,0 @@
-
-> @jini-ai/cms@0.7.0 build /home/user/Jini/packages/cms
-> tsc -p tsconfig.json
-
-exit=0

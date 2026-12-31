@@ -73,7 +73,7 @@ export async function buildAc11FixtureInstallDir(): Promise<{
   installDir: string;
   builtIns: readonly BuiltInPluginSource[];
 }> {
-  const root = await mkdtemp(path.join(tmpdir(), "tovu-plugin-ac11-"));
+  const root = await mkdtemp(path.join(tmpdir(), "host-plugin-ac11-"));
   const pluginsDir = path.join(root, "plugins");
 
   for (const manifest of [VALID_SITE_PLUGIN_MANIFEST, INVALID_SITE_PLUGIN_MANIFEST]) {

@@ -15,6 +15,6 @@ spec_mode: reverse_spec
 | `null` | Persisted manifest is corrupt/stale; record absent | Treat as no usable manifest/record |
 | Native serialization/codec/port exception | Cyclic/BigInt metadata, byte decoding or injected callback failure | Correct input; do not assume successful mutation |
 
-The error constructors and details are listed in `api.spec.md`. The store supplies no HTTP mapping, automatic retry or publication workflow. Retired guard errors are recorded in [w2-042](../../../../development/cut-log/w2-042.md).
+The error constructors and details are listed in `api.spec.md`. The store supplies no HTTP mapping, automatic retry or publication workflow. Unused guard errors were retired (w2-042).
 
 Evidence: `src/store.ts`, `src/manifest.ts` and retained source tests, read without execution.

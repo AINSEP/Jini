@@ -1,6 +1,6 @@
 import './dom-setup.js';
 /**
- * Owner report 2026-12-14: the Open Marketing assistant always sets `axes`, and often charts two
+ * Owner report 2026-12-14: the marketing host assistant always sets `axes`, and often charts two
  * series (spend + clicks). The provider declined both (the host fell back to a data table). These
  * mount through the provider's browser entry, as the host does.
  */

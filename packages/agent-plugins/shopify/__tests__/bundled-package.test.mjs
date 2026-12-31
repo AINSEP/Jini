@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
 // Plugin-local content pins; the shared standalone suite covers packing and real installation.
 // Host tools, collection markers and routing limitations are tested in the consumer's overlay.
@@ -21,7 +22,7 @@ test('the plugin ships exactly its manifest, empty MCP config, skill and four re
   assert.equal(manifest.extensions.jini.id, 'jini/shopify');
   assert.deepEqual(manifest.extensions.jini.provides, ['commerce:shopify']);
   assert.deepEqual(JSON.parse(await readFile(path.join(root, 'mcp.json'), 'utf8')).mcpServers, {});
-  assert.doesNotMatch(`${manifest.description} ${manifest.extensions.jini.summary}`, /\bTovu\b/);
+  assertNoConsumerNames(`${manifest.description} ${manifest.extensions.jini.summary}`);
 });
 
 test('the portable skill delegates host contracts and loads every reference through its plugin tool', async () => {
@@ -32,7 +33,16 @@ test('the portable skill delegates host contracts and loads every reference thro
   for (const name of referenceNames) assert.ok(skill.includes(`references/${name}.md`), name);
   for (const file of [skillFile, ...referenceFiles]) {
     const text = await readFile(path.join(root, file), 'utf8');
-    assert.doesNotMatch(text, /\bTovu\b|collections_entry_|collections_content_type_define|web_fetch_page|assistant_ask_choice|agent_plugin_|data-embed-config|ext\.site|splitCollectionMarkerInner|contracts\/core\//, file);
+    assertNoConsumerNames(text, file);
+    assert.doesNotMatch(text, /collections_entry_/, file);
+    assert.doesNotMatch(text, /collections_content_type_define/, file);
+    assert.doesNotMatch(text, /web_fetch_page/, file);
+    assert.doesNotMatch(text, /assistant_ask_choice/, file);
+    assert.doesNotMatch(text, /agent_plugin_/, file);
+    assert.doesNotMatch(text, /data-embed-config/, file);
+    assert.doesNotMatch(text, /ext\.site/, file);
+    assert.doesNotMatch(text, /splitCollectionMarkerInner/, file);
+    assert.doesNotMatch(text, /contracts\/core\//, file);
   }
 });
 

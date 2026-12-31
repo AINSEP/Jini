@@ -11,7 +11,7 @@ import { createFormsTables } from "../sql/index.js";
 import { createReferenceTables, referenceTables as tables } from "./support/forms-tables.reference.js";
 
 /**
- * @file `createFormsTables` builds the same schema as the independent Tovu DDL copy in
+ * @file `createFormsTables` builds the same schema as the independent CMS host DDL copy in
  * `support/forms-tables.reference.ts`: tables, columns (order, type, nullability, default),
  * indexes (name, uniqueness, columns, partial predicate) and constraints (primary and foreign
  * keys with their actions, and NOT NULL where the catalog records it), on SQLite and on PGlite (Postgres). Each side is built on its own

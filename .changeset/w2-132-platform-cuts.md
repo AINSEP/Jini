@@ -10,5 +10,4 @@ Remove unused internal wiring exports and the test-send plan's unread `chosen` f
 Existing prepared plans with that extra field remain accepted. Consolidate duplicate
 mail and process helpers without changing their validation or failure policies.
 
-See `development/cut-log/w2-132.md` for the per-symbol removal inventory and retained
-Tovu compatibility surfaces. This is a breaking surface reduction for the 0.x line.
+Compatibility surfaces that the CMS host uses are retained. This is a breaking surface reduction for the 0.x line.

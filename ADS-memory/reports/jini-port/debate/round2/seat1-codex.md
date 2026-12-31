@@ -30,7 +30,7 @@ The four frozen round-1 submissions:
 
 (Full directory: `/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/round1/`)
 
-Verified repo facts (confirmed by the coordinator, treat as ground truth): Jini is a full OD copy on branch `integrated` — the author's most-decomposed daemon trunk (server.ts 2,631 lines vs 8,635 on the OD checkout; a `server/` folder with bootstrap/core/events/marketplace/runtime-env; per-agent `runtimes/defs/`). Jini's `apps/web/src` is a broken symlink to `/Users/la/Desktop/Programming/Tovu/web/src`; the real tree is in `src.orig/`. Sibling dirs `Tovu` and `Tovu-Runner` exist. OD is Apache-2.0. Jini `.git` is 481MB. Jini's git remotes still point at OD. The user has confirmed: **Jini must be a general-purpose engine for many future projects with NO OD tilt; OD and Tovu are just consumers; OD product specifics live under `foundry/integrations/open-design/`.**
+Verified repo facts (confirmed by the coordinator, treat as ground truth): Jini is a full OD copy on branch `integrated` — the author's most-decomposed daemon trunk (server.ts 2,631 lines vs 8,635 on the OD checkout; a `server/` folder with bootstrap/core/events/marketplace/runtime-env; per-agent `runtimes/defs/`). Jini's `apps/web/src` is a broken symlink to `/Users/la/Desktop/Programming/<cms-host>/web/src`; the real tree is in `src.orig/`. Sibling dirs the CMS host and the runner host exist. OD is Apache-2.0. Jini `.git` is 481MB. Jini's git remotes still point at OD. The user has confirmed: **Jini must be a general-purpose engine for many future projects with NO OD tilt; OD and the CMS host are just consumers; OD product specifics live under `foundry/integrations/open-design/`.**
 
 ## YOUR SEAT
 
@@ -62,13 +62,13 @@ exec
 
 The user has clarified the single most important requirement, and it overrides any round-1 assumption to the contrary:
 
-**Jini is a GENERAL-PURPOSE reusable engine intended for MANY future projects — not for Open Design, and not for "Open Design + Tovu" specifically. The engine core must have NO Open Design tilt.**
+**Jini is a GENERAL-PURPOSE reusable engine intended for MANY future projects — not for Open Design, and not for "Open Design + CMS host" specifically. The engine core must have NO Open Design tilt.**
 
 Concretely:
 
 1. **No OD tilt in the core.** Nothing Open-Design-specific may live in the engine packages. The core is designed to be adopted by arbitrary future products that are not yet known.
 2. **Open Design is just the first consumer.** All OD-specific behavior — design systems, brands, design templates, figma, deploy, critique, marketplace, media pipeline, OD analytics, OD route shapes, OD data-root semantics — lives under `foundry/integrations/open-design/` (adapter + product data), NOT in the engine.
-3. **Tovu (and any other current app) is another consumer, not a co-designer of the core.** Do NOT shape the core around the specific needs of OD or Tovu. The "two-consumer rule" is fine as an anti-over-abstraction check, but the target is genuine multi-project reusability, not a bespoke OD/Tovu shared core.
+3. **The CMS host (and any other current app) is another consumer, not a co-designer of the core.** Do NOT shape the core around the specific needs of OD or the CMS host. The "two-consumer rule" is fine as an anti-over-abstraction check, but the target is genuine multi-project reusability, not a bespoke OD/CMS host shared core.
 4. **This re-weights the evaluation.** Reusability and boundary-clarity (a second, third, Nth unrelated product can adopt the engine without importing product assumptions) now dominate. Any recommendation that gets the engine "born inside" the OD monorepo, or that treats OD product structure as the engine's natural shape, is disfavored unless it can show the core stays product-agnostic.
 
 Every seat must now RE-EVALUATE its round-1 recommendation under this constraint: keep it, amend it, or change strategy — and say explicitly what changes and why.
@@ -87,7 +87,7 @@ Choose a **package-first strangler extraction**: keep current upstream Open Desi
 
 - Open Design is at commit `f65eea0343014bd8dad179dd4701c5eb02e18df4` on `refactor/web-memory-slice`. Against the locally available `origin/main`, it is 36 commits ahead and 52 behind; it is one commit behind the fork branch.
 - Open Design has untracked `ADS-project-knowledge/`, `apps/web/coverage/`, and the porting-plan document. It also has one stash from `refactor/web-chat-composer-slice`.
-- Jini is at commit `478a85577aff5aff6d98e3aed8214fafc5003af5` on `integrated`; both remotes still point to Open Design. Its web source is represented as hundreds of deletions plus `apps/web/src -> /Users/la/Desktop/Programming/Tovu/web/src`, currently a broken symlink, and `apps/web/src.orig/`.
+- Jini is at commit `478a85577aff5aff6d98e3aed8214fafc5003af5` on `integrated`; both remotes still point to Open Design. Its web source is represented as hundreds of deletions plus `apps/web/src -> /Users/la/Desktop/Programming/<cms-host>/web/src`, currently a broken symlink, and `apps/web/src.orig/`.
 - Open Design’s working checkout is about 5.5 GB, including a 1.6 GB `.git`. A normal vendored copy is therefore unsuitable, even though a clean partial clone would be much smaller.
 - The current composition roots remain exceptionally large and untyped: [server.ts](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/server.ts:1) is 8,635 lines and begins with `@ts-nocheck`; [cli.ts](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/cli.ts) is 10,071 lines. `ChatPane`, `ChatComposer`, and `App` are 4,342, 5,608, and 2,677 lines respectively.
 - Good seams already exist: [server-context.ts](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/server-context.ts), domain route registrars, [runtime definitions](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/runtimes/defs), pure contracts, `platform`, `sidecar`, and `components`.
@@ -346,12 +346,12 @@ exec
 
 ## 1. Executive Recommendation
 
-**Adopt strategy 2 executed with strategy 3's discipline: keep Jini as the existing full copy of Open Design and progressively invert it — but with a hard package-first rule (all new engine code lives in `packages/jini-*` behind machine-enforced import boundaries), an explicit deletion schedule for OD product content, and the in-tree OD apps demoted to "reference consumer" whose only job is to prove every extraction against real behavior.** Consistent with three verified facts: (1) Jini already *is* a copy — the `integrated` branch carrying the most-decomposed daemon in existence (server.ts 2,631 lines vs 8,635 on the OD checkout, 12 capability barrels, per-agent `runtimes/defs/`), work that exists nowhere upstream; (2) the user does not control upstream merge cadence — decomposition PRs are maintainer-gated, so strangler extraction *inside* upstream OD is structurally blocked; (3) a second consumer (Tovu) is already trying to mount the engine — the broken `apps/web/src → Tovu/web/src` symlink is direct evidence. Failure mode ("OD with renamed symbols") neutralized by: an import-boundary guard (same pattern as existing `check-web-slice-boundaries.ts`), an `examples/minimal-host` app that must run chat+artifacts+runtimes with zero `apps/`/`adapters/open-design/` imports, and phased deletion of OD product trees so the copy shrinks monotonically. Would change my mind: proof the user has commit rights on nexu-io/open-design.
+**Adopt strategy 2 executed with strategy 3's discipline: keep Jini as the existing full copy of Open Design and progressively invert it — but with a hard package-first rule (all new engine code lives in `packages/jini-*` behind machine-enforced import boundaries), an explicit deletion schedule for OD product content, and the in-tree OD apps demoted to "reference consumer" whose only job is to prove every extraction against real behavior.** Consistent with three verified facts: (1) Jini already *is* a copy — the `integrated` branch carrying the most-decomposed daemon in existence (server.ts 2,631 lines vs 8,635 on the OD checkout, 12 capability barrels, per-agent `runtimes/defs/`), work that exists nowhere upstream; (2) the user does not control upstream merge cadence — decomposition PRs are maintainer-gated, so strangler extraction *inside* upstream OD is structurally blocked; (3) a second consumer (the CMS host) is already trying to mount the engine — the broken `apps/web/src → <cms-host>/web/src` symlink is direct evidence. Failure mode ("OD with renamed symbols") neutralized by: an import-boundary guard (same pattern as existing `check-web-slice-boundaries.ts`), an `examples/minimal-host` app that must run chat+artifacts+runtimes with zero `apps/`/`adapters/open-design/` imports, and phased deletion of OD product trees so the copy shrinks monotonically. Would change my mind: proof the user has commit rights on nexu-io/open-design.
 
 ## 2. Repository Topology
 One repo, one pnpm monorepo, publishable packages, own GitHub repo, **git history preserved** (Apache-2.0 makes this clean; 481MB .git fine; cloud agents `--filter=blob:none`). Rename remotes `origin→od-upstream`, `fork→od-fork`; add new `origin`.
 Key trees: `AI-Dev-Shop/` (vendored, top-level), `project-runner/`, `packages/{contracts,platform,sidecar,sidecar-proto,daemon-core,agent-runtimes,artifacts,chat-react,components}`, `adapters/open-design/{daemon,web,compat-tests,source-map.md}`, `apps/{daemon,web}` (reference consumers, shrink-only), `examples/minimal-host` (zero-OD-import proof), `mocks/` (kept — engine test infra), `reports/cloud-context/`, `references/` (gitignored, sparse-clone on demand).
-Deleted (scheduled): design-templates/, design-systems/, story/, clipper/, figma-plugin/, charts/, marketing/landing, CHANGELOG/TRANSLATIONS/RELEASE-NOTES, src.orig after restore, Tovu symlink.
+Deleted (scheduled): design-templates/, design-systems/, story/, clipper/, figma-plugin/, charts/, marketing/landing, CHANGELOG/TRANSLATIONS/RELEASE-NOTES, src.orig after restore, the CMS host symlink.
 
 ## 3. Package Boundaries
 `@jini/contracts` (pure TS DTOs/SSE unions) → `@jini/platform` → `@jini/sidecar[-proto]` → `@jini/daemon-core` (HTTP kernel, run lifecycle, ports RunStore/ProjectStore/ArtifactStore/CredentialVault, `createJiniDaemon`) → `@jini/agent-runtimes` (RuntimeAgentDef registry, 25+ defs, stream parsers, capability flags, CLI discovery) → `@jini/artifacts` (headless parser/registry/question-form) → `@jini/chat-react` (headless hooks + presentational components + ChatRuntimeAdapter + slots) → `@jini/components`. `adapters/open-design` may import packages but packages may NEVER import apps/adapters (new `check-engine-boundaries.ts` in `pnpm guard`).
@@ -384,11 +384,11 @@ Committed `reports/cloud-context/`: MANIFEST.json (repo/branch/commit/generatedA
 3. Daemon core (kernel+run lifecycle+agent-runtimes+discovery) → **mock replay parity** OD-vs-Jini → reference daemon re-inlines.
 4. Chat UI (hooks+chat-react+adapters/web; minimal-host) → minimal-host zero-OD boot guard-enforced → per-package revert.
 5. OD adoption+sync loop (publish, OD fork consumes artifacts, weekly sync) → OD fork green → OD pins previous commit.
-6. Second consumer+shrink (Tovu adopts chat-react, deletion completes) → Tovu renders Jini chat → per-commit revertible.
+6. Second consumer+shrink (the CMS host adopts chat-react, deletion completes) → the CMS host renders Jini chat → per-commit revertible.
 Daemon extraction order: adopt trunk barrels → contracts split → http kernel/bootstrap → run lifecycle → runtime defs/parsers → CLI discovery → persistence ports around db.ts → artifact services → generic project/workspace (data-root to adapter) → skills loader generic (catalogue to adapter).
 
 ## 12. Testing/Compat
-Contract = @jini/contracts (semver; additive minor, breaking major w/ deprecation ≥1 minor). Three detectors: contract snapshot tests, mock replay parity (25+ runtimes free), characterization suites. Reusability evidence = minimal-host (guard-enforced zero OD imports) + Tovu adoption = falsifiable "not renamed symbols" test.
+Contract = @jini/contracts (semver; additive minor, breaking major w/ deprecation ≥1 minor). Three detectors: contract snapshot tests, mock replay parity (25+ runtimes free), characterization suites. Reusability evidence = minimal-host (guard-enforced zero OD imports) + CMS host adoption = falsifiable "not renamed symbols" test.
 
 ## 13. Security/Recovery/Observability/Cost
 Security: single-data-root discipline as core port, credentials in per-CLI homes/CredentialVault (never in registry/ledger), subprocess in agent-runtimes w/ stamp model. Recovery: crash→lease expiry→reclaim w/ supersession; malformed stream→parser fail-fast + trace captured as new fixture; partial migration→moves are import-relocations first so rollback = git revert at phase tag; upstream API change→replay parity red before users. Observability: sessions record attempts/outcomes/spend; `jini report` aggregates. Cost: strong models only for seam/contract/parser design + phase reviews; Sonnet-class for mechanical/graph/summarization; Haiku too inaccurate (repo history); re-audit only on real prior problem; graph refresh only >50-commit drift scoped to changed dirs.
@@ -397,21 +397,21 @@ Security: single-data-root discipline as core port, credentials in per-CLI homes
 No committed reference checkout — Jini's preserved git history IS the reference (upstream reachable via od-upstream); sync-od materializes gitignored sparse partial clone on demand. Submodule rejected (moving target, poor cloud ergonomics); subtree rejected (history already provides). Provenance: preserved history + adapters/open-design/source-map.md + Apache-2.0 LICENSE + NOTICE crediting nexu-io. 5.5GB is local artifacts; honest = .git 481MB, source tens of MB.
 
 ## 15. Not-Yet-Generic
-design systems, templates, brands, marketplace, deploy, figma, critique/finalize, media, OD analytics, packaged desktop/updater, landing/story, 18-locale i18n, memory semantics. Rule: nothing adapter→core until TWO real consumers (Tovu = second vote). Two-consumer rule = anti-over-abstraction governor.
+design systems, templates, brands, marketplace, deploy, figma, critique/finalize, media, OD analytics, packaged desktop/updater, landing/story, 18-locale i18n, memory semantics. Rule: nothing adapter→core until TWO real consumers (the CMS host = second vote). Two-consumer rule = anti-over-abstraction governor.
 
 ## 16. Effort/Critical Path
 Phases 0–2: 1–2 wk; Phase 3: 3–5 wk; Phase 4: 4–6 wk (8–10 if branches don't harvest); Phases 5–6: 2–4 wk partly parallel. ~3–4 months elapsed, ~60–90 bounded tasks, human ~2–4h/wk. Critical path: restore → contracts split → daemon-core kernel → **replay parity harness (keystone)** → chat hooks → chat-react → minimal-host.
 
 ## 17. Why This Could Be Wrong
-1. integrated trunk is a bad baseline (front-runs unmerged PRs; if upstream refactors differently, sync cost permanent). 2. Copy gravity wins (agents keep fixing OD instead of extracting). 3. Single-consumer abstraction (if Tovu stalls, seams speculative). 4. Replay parity over-promises (covers stream shapes, not fs/data-root side effects). 5. 52-behind gap compounds during phases 0–2.
+1. integrated trunk is a bad baseline (front-runs unmerged PRs; if upstream refactors differently, sync cost permanent). 2. Copy gravity wins (agents keep fixing OD instead of extracting). 3. Single-consumer abstraction (if the CMS host stalls, seams speculative). 4. Replay parity over-promises (covers stream shapes, not fs/data-root side effects). 5. 52-behind gap compounds during phases 0–2.
 
 ## 18. Blind Spots
 - Missing option: **upstreaming the engine itself** into nexu-io OD (slower/gated but eliminates two-implementation drift).
-- Unasked question: **what is Tovu concretely?** Adapter surface should be shaped by the second consumer's real requirements; brief never asks.
-- Likely-wrong framing: that Jini must maximize *generic* reusability — evidence suggests the user needs ONE second product (Tovu) running soon; designing for N slows the only consumer that exists.
+- Unasked question: **what is the CMS host concretely?** Adapter surface should be shaped by the second consumer's real requirements; brief never asks.
+- Likely-wrong framing: that Jini must maximize *generic* reusability — evidence suggests the user needs ONE second product (the CMS host) running soon; designing for N slows the only consumer that exists.
 
 ## 19. Decisions Requiring Approval
-1. Create GitHub repo, rename remotes, keep full OD history (vs squash). 2. Restore src from src.orig + delete Tovu symlink. 3. Confirm `integrated` as daemon baseline. 4. Harvest local ChatPane/ChatComposer branches. 5. Approve product-tree deletion list+schedule. 6. `@jini/*` naming + Apache-2.0+NOTICE. 7. AI-Dev-Shop sync mode (vendored vs submodule). 8. Model-budget defaults + lease TTL. 9. Confirm Tovu as second consumer + its requirements. 10. Weekly sync cadence + triage checkpoints.
+1. Create GitHub repo, rename remotes, keep full OD history (vs squash). 2. Restore src from src.orig + delete the CMS host symlink. 3. Confirm `integrated` as daemon baseline. 4. Harvest local ChatPane/ChatComposer branches. 5. Approve product-tree deletion list+schedule. 6. `@jini/*` naming + Apache-2.0+NOTICE. 7. AI-Dev-Shop sync mode (vendored vs submodule). 8. Model-budget defaults + lease TTL. 9. Confirm the CMS host as second consumer + its requirements. 10. Weekly sync cadence + triage checkpoints.
 
 ## First 10 Tasks
 1. `JIN-001-restore-web-src` — src.orig→src, remove symlink | web typecheck+test.
@@ -426,10 +426,10 @@ Phases 0–2: 1–2 wk; Phase 3: 3–5 wk; Phase 4: 4–6 wk (8–10 if branches
 10. `JIN-010-replay-parity-harness` — trace replay + normalized stream snapshots | green on 3 traces (claude/codex/ACP).
 
 ## Assumptions
-User controls leonaburime-ucla but not nexu-io merge rights (inferred). ChatPane/ChatComposer branches still exist in OD checkout (from notes; verify). Tovu is the intended second consumer (inferred from symlink). src.orig faithful pre-symlink copy. Apache-2.0+NOTICE acceptable to distribution intent.
+User controls leonaburime-ucla but not nexu-io merge rights (inferred). ChatPane/ChatComposer branches still exist in OD checkout (from notes; verify). The CMS host is the intended second consumer (inferred from symlink). src.orig faithful pre-symlink copy. Apache-2.0+NOTICE acceptable to distribution intent.
 
 ## Top 5 Risks
-1. Upstream drift compounds → stand up sync-od Phase 1, weekly triage. 2. Two drifting daemons → replay parity in every task. 3. Fork ossification/copy gravity → shrink-only apps/, deletion tranches, boundary guard, minimal-host. 4. Frontend harvest conflicts (biggest uncertainty) → decision gate after JIN-001, worktree attempt, re-derive if over budget. 5. Speculative abstraction w/ one consumer → two-consumer rule, Tovu requirements as approval item.
+1. Upstream drift compounds → stand up sync-od Phase 1, weekly triage. 2. Two drifting daemons → replay parity in every task. 3. Fork ossification/copy gravity → shrink-only apps/, deletion tranches, boundary guard, minimal-host. 4. Frontend harvest conflicts (biggest uncertainty) → decision gate after JIN-001, worktree attempt, re-derive if over budget. 5. Speculative abstraction w/ one consumer → two-consumer rule, the CMS host requirements as approval item.
 
 exec
 /bin/bash -lc "wc -l \"/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/round1/seat2-agy-clean.md\" && sed -n '1,260p' \"/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/round1/seat2-agy-clean.md\"" in /Users/la/Desktop/Programming/OSS-Repos/open-design
@@ -757,12 +757,12 @@ exec
 
 ## 1. Executive Recommendation
 
-**Adopt strategy 2 executed with strategy 3's discipline: keep Jini as the existing full copy of Open Design and progressively invert it — but with a hard package-first rule (all new engine code lives in `packages/jini-*` behind machine-enforced import boundaries), an explicit deletion schedule for OD product content, and the in-tree OD apps demoted to "reference consumer" whose only job is to prove every extraction against real behavior.** Consistent with three verified facts: (1) Jini already *is* a copy — the `integrated` branch carrying the most-decomposed daemon in existence (server.ts 2,631 lines vs 8,635 on the OD checkout, 12 capability barrels, per-agent `runtimes/defs/`), work that exists nowhere upstream; (2) the user does not control upstream merge cadence — decomposition PRs are maintainer-gated, so strangler extraction *inside* upstream OD is structurally blocked; (3) a second consumer (Tovu) is already trying to mount the engine — the broken `apps/web/src → Tovu/web/src` symlink is direct evidence. Failure mode ("OD with renamed symbols") neutralized by: an import-boundary guard (same pattern as existing `check-web-slice-boundaries.ts`), an `examples/minimal-host` app that must run chat+artifacts+runtimes with zero `apps/`/`adapters/open-design/` imports, and phased deletion of OD product trees so the copy shrinks monotonically. Would change my mind: proof the user has commit rights on nexu-io/open-design.
+**Adopt strategy 2 executed with strategy 3's discipline: keep Jini as the existing full copy of Open Design and progressively invert it — but with a hard package-first rule (all new engine code lives in `packages/jini-*` behind machine-enforced import boundaries), an explicit deletion schedule for OD product content, and the in-tree OD apps demoted to "reference consumer" whose only job is to prove every extraction against real behavior.** Consistent with three verified facts: (1) Jini already *is* a copy — the `integrated` branch carrying the most-decomposed daemon in existence (server.ts 2,631 lines vs 8,635 on the OD checkout, 12 capability barrels, per-agent `runtimes/defs/`), work that exists nowhere upstream; (2) the user does not control upstream merge cadence — decomposition PRs are maintainer-gated, so strangler extraction *inside* upstream OD is structurally blocked; (3) a second consumer (the CMS host) is already trying to mount the engine — the broken `apps/web/src → <cms-host>/web/src` symlink is direct evidence. Failure mode ("OD with renamed symbols") neutralized by: an import-boundary guard (same pattern as existing `check-web-slice-boundaries.ts`), an `examples/minimal-host` app that must run chat+artifacts+runtimes with zero `apps/`/`adapters/open-design/` imports, and phased deletion of OD product trees so the copy shrinks monotonically. Would change my mind: proof the user has commit rights on nexu-io/open-design.
 
 ## 2. Repository Topology
 One repo, one pnpm monorepo, publishable packages, own GitHub repo, **git history preserved** (Apache-2.0 makes this clean; 481MB .git fine; cloud agents `--filter=blob:none`). Rename remotes `origin→od-upstream`, `fork→od-fork`; add new `origin`.
 Key trees: `AI-Dev-Shop/` (vendored, top-level), `project-runner/`, `packages/{contracts,platform,sidecar,sidecar-proto,daemon-core,agent-runtimes,artifacts,chat-react,components}`, `adapters/open-design/{daemon,web,compat-tests,source-map.md}`, `apps/{daemon,web}` (reference consumers, shrink-only), `examples/minimal-host` (zero-OD-import proof), `mocks/` (kept — engine test infra), `reports/cloud-context/`, `references/` (gitignored, sparse-clone on demand).
-Deleted (scheduled): design-templates/, design-systems/, story/, clipper/, figma-plugin/, charts/, marketing/landing, CHANGELOG/TRANSLATIONS/RELEASE-NOTES, src.orig after restore, Tovu symlink.
+Deleted (scheduled): design-templates/, design-systems/, story/, clipper/, figma-plugin/, charts/, marketing/landing, CHANGELOG/TRANSLATIONS/RELEASE-NOTES, src.orig after restore, the CMS host symlink.
 
 ## 3. Package Boundaries
 `@jini/contracts` (pure TS DTOs/SSE unions) → `@jini/platform` → `@jini/sidecar[-proto]` → `@jini/daemon-core` (HTTP kernel, run lifecycle, ports RunStore/ProjectStore/ArtifactStore/CredentialVault, `createJiniDaemon`) → `@jini/agent-runtimes` (RuntimeAgentDef registry, 25+ defs, stream parsers, capability flags, CLI discovery) → `@jini/artifacts` (headless parser/registry/question-form) → `@jini/chat-react` (headless hooks + presentational components + ChatRuntimeAdapter + slots) → `@jini/components`. `adapters/open-design` may import packages but packages may NEVER import apps/adapters (new `check-engine-boundaries.ts` in `pnpm guard`).
@@ -795,11 +795,11 @@ Committed `reports/cloud-context/`: MANIFEST.json (repo/branch/commit/generatedA
 3. Daemon core (kernel+run lifecycle+agent-runtimes+discovery) → **mock replay parity** OD-vs-Jini → reference daemon re-inlines.
 4. Chat UI (hooks+chat-react+adapters/web; minimal-host) → minimal-host zero-OD boot guard-enforced → per-package revert.
 5. OD adoption+sync loop (publish, OD fork consumes artifacts, weekly sync) → OD fork green → OD pins previous commit.
-6. Second consumer+shrink (Tovu adopts chat-react, deletion completes) → Tovu renders Jini chat → per-commit revertible.
+6. Second consumer+shrink (the CMS host adopts chat-react, deletion completes) → the CMS host renders Jini chat → per-commit revertible.
 Daemon extraction order: adopt trunk barrels → contracts split → http kernel/bootstrap → run lifecycle → runtime defs/parsers → CLI discovery → persistence ports around db.ts → artifact services → generic project/workspace (data-root to adapter) → skills loader generic (catalogue to adapter).
 
 ## 12. Testing/Compat
-Contract = @jini/contracts (semver; additive minor, breaking major w/ deprecation ≥1 minor). Three detectors: contract snapshot tests, mock replay parity (25+ runtimes free), characterization suites. Reusability evidence = minimal-host (guard-enforced zero OD imports) + Tovu adoption = falsifiable "not renamed symbols" test.
+Contract = @jini/contracts (semver; additive minor, breaking major w/ deprecation ≥1 minor). Three detectors: contract snapshot tests, mock replay parity (25+ runtimes free), characterization suites. Reusability evidence = minimal-host (guard-enforced zero OD imports) + CMS host adoption = falsifiable "not renamed symbols" test.
 
 ## 13. Security/Recovery/Observability/Cost
 Security: single-data-root discipline as core port, credentials in per-CLI homes/CredentialVault (never in registry/ledger), subprocess in agent-runtimes w/ stamp model. Recovery: crash→lease expiry→reclaim w/ supersession; malformed stream→parser fail-fast + trace captured as new fixture; partial migration→moves are import-relocations first so rollback = git revert at phase tag; upstream API change→replay parity red before users. Observability: sessions record attempts/outcomes/spend; `jini report` aggregates. Cost: strong models only for seam/contract/parser design + phase reviews; Sonnet-class for mechanical/graph/summarization; Haiku too inaccurate (repo history); re-audit only on real prior problem; graph refresh only >50-commit drift scoped to changed dirs.
@@ -808,21 +808,21 @@ Security: single-data-root discipline as core port, credentials in per-CLI homes
 No committed reference checkout — Jini's preserved git history IS the reference (upstream reachable via od-upstream); sync-od materializes gitignored sparse partial clone on demand. Submodule rejected (moving target, poor cloud ergonomics); subtree rejected (history already provides). Provenance: preserved history + adapters/open-design/source-map.md + Apache-2.0 LICENSE + NOTICE crediting nexu-io. 5.5GB is local artifacts; honest = .git 481MB, source tens of MB.
 
 ## 15. Not-Yet-Generic
-design systems, templates, brands, marketplace, deploy, figma, critique/finalize, media, OD analytics, packaged desktop/updater, landing/story, 18-locale i18n, memory semantics. Rule: nothing adapter→core until TWO real consumers (Tovu = second vote). Two-consumer rule = anti-over-abstraction governor.
+design systems, templates, brands, marketplace, deploy, figma, critique/finalize, media, OD analytics, packaged desktop/updater, landing/story, 18-locale i18n, memory semantics. Rule: nothing adapter→core until TWO real consumers (the CMS host = second vote). Two-consumer rule = anti-over-abstraction governor.
 
 ## 16. Effort/Critical Path
 Phases 0–2: 1–2 wk; Phase 3: 3–5 wk; Phase 4: 4–6 wk (8–10 if branches don't harvest); Phases 5–6: 2–4 wk partly parallel. ~3–4 months elapsed, ~60–90 bounded tasks, human ~2–4h/wk. Critical path: restore → contracts split → daemon-core kernel → **replay parity harness (keystone)** → chat hooks → chat-react → minimal-host.
 
 ## 17. Why This Could Be Wrong
-1. integrated trunk is a bad baseline (front-runs unmerged PRs; if upstream refactors differently, sync cost permanent). 2. Copy gravity wins (agents keep fixing OD instead of extracting). 3. Single-consumer abstraction (if Tovu stalls, seams speculative). 4. Replay parity over-promises (covers stream shapes, not fs/data-root side effects). 5. 52-behind gap compounds during phases 0–2.
+1. integrated trunk is a bad baseline (front-runs unmerged PRs; if upstream refactors differently, sync cost permanent). 2. Copy gravity wins (agents keep fixing OD instead of extracting). 3. Single-consumer abstraction (if the CMS host stalls, seams speculative). 4. Replay parity over-promises (covers stream shapes, not fs/data-root side effects). 5. 52-behind gap compounds during phases 0–2.
 
 ## 18. Blind Spots
 - Missing option: **upstreaming the engine itself** into nexu-io OD (slower/gated but eliminates two-implementation drift).
-- Unasked question: **what is Tovu concretely?** Adapter surface should be shaped by the second consumer's real requirements; brief never asks.
-- Likely-wrong framing: that Jini must maximize *generic* reusability — evidence suggests the user needs ONE second product (Tovu) running soon; designing for N slows the only consumer that exists.
+- Unasked question: **what is the CMS host concretely?** Adapter surface should be shaped by the second consumer's real requirements; brief never asks.
+- Likely-wrong framing: that Jini must maximize *generic* reusability — evidence suggests the user needs ONE second product (the CMS host) running soon; designing for N slows the only consumer that exists.
 
 ## 19. Decisions Requiring Approval
-1. Create GitHub repo, rename remotes, keep full OD history (vs squash). 2. Restore src from src.orig + delete Tovu symlink. 3. Confirm `integrated` as daemon baseline. 4. Harvest local ChatPane/ChatComposer branches. 5. Approve product-tree deletion list+schedule. 6. `@jini/*` naming + Apache-2.0+NOTICE. 7. AI-Dev-Shop sync mode (vendored vs submodule). 8. Model-budget defaults + lease TTL. 9. Confirm Tovu as second consumer + its requirements. 10. Weekly sync cadence + triage checkpoints.
+1. Create GitHub repo, rename remotes, keep full OD history (vs squash). 2. Restore src from src.orig + delete the CMS host symlink. 3. Confirm `integrated` as daemon baseline. 4. Harvest local ChatPane/ChatComposer branches. 5. Approve product-tree deletion list+schedule. 6. `@jini/*` naming + Apache-2.0+NOTICE. 7. AI-Dev-Shop sync mode (vendored vs submodule). 8. Model-budget defaults + lease TTL. 9. Confirm the CMS host as second consumer + its requirements. 10. Weekly sync cadence + triage checkpoints.
 
 ## First 10 Tasks
 1. `JIN-001-restore-web-src` — src.orig→src, remove symlink | web typecheck+test.
@@ -837,10 +837,10 @@ Phases 0–2: 1–2 wk; Phase 3: 3–5 wk; Phase 4: 4–6 wk (8–10 if branches
 10. `JIN-010-replay-parity-harness` — trace replay + normalized stream snapshots | green on 3 traces (claude/codex/ACP).
 
 ## Assumptions
-User controls leonaburime-ucla but not nexu-io merge rights (inferred). ChatPane/ChatComposer branches still exist in OD checkout (from notes; verify). Tovu is the intended second consumer (inferred from symlink). src.orig faithful pre-symlink copy. Apache-2.0+NOTICE acceptable to distribution intent.
+User controls leonaburime-ucla but not nexu-io merge rights (inferred). ChatPane/ChatComposer branches still exist in OD checkout (from notes; verify). The CMS host is the intended second consumer (inferred from symlink). src.orig faithful pre-symlink copy. Apache-2.0+NOTICE acceptable to distribution intent.
 
 ## Top 5 Risks
-1. Upstream drift compounds → stand up sync-od Phase 1, weekly triage. 2. Two drifting daemons → replay parity in every task. 3. Fork ossification/copy gravity → shrink-only apps/, deletion tranches, boundary guard, minimal-host. 4. Frontend harvest conflicts (biggest uncertainty) → decision gate after JIN-001, worktree attempt, re-derive if over budget. 5. Speculative abstraction w/ one consumer → two-consumer rule, Tovu requirements as approval item.
+1. Upstream drift compounds → stand up sync-od Phase 1, weekly triage. 2. Two drifting daemons → replay parity in every task. 3. Fork ossification/copy gravity → shrink-only apps/, deletion tranches, boundary guard, minimal-host. 4. Frontend harvest conflicts (biggest uncertainty) → decision gate after JIN-001, worktree attempt, re-derive if over budget. 5. Speculative abstraction w/ one consumer → two-consumer rule, the CMS host requirements as approval item.
 
  succeeded in 0ms:
      179 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/round1/seat2-agy-clean.md
