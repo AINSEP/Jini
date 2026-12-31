@@ -212,10 +212,10 @@ async function probeClaudeCatalog(agentId: string, context: ModelDiscoveryContex
   } catch (error) {
     recordFallback({ port: deps.observability, wanted: 'model-initialize', used: 'provider-api', reasonCode: 'INITIALIZE_FAILED', error });
     try { return await probeProviderApi({ agentId, context, deps, signal }); }
-      catch (cause) {
+    catch (cause) {
       recordFallback({ port: deps.observability, wanted: 'model-list', used: 'disk-cache', reasonCode: 'LIST_FAILED', error: cause });
       return probeCliCache({ agentId, context, deps, signal });
-  }
+    }
   }
 }
 async function probeCodeBuddyCatalog(agentId: string, context: ModelDiscoveryContext, deps: ModelDiscoveryDeps, signal: AbortSignal): Promise<ModelProbeResult> {

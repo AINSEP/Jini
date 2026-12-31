@@ -377,3 +377,22 @@ it('reports the failed catalog when using offline models', async () => {
     attributes: { wanted: 'model-list', used: 'offline', reasonCode: 'CATALOG_UNAVAILABLE' },
   }) }));
 });
+
+it('uses the host recorder for model discovery and login failures', async () => {
+  const { createHostedAgentRuntime } = await import('../native-runtime.js');
+  const { getRuntimeModelDiscoveryDeps } = await import('../model-discovery-adapters.js');
+  const observability = { reportError: vi.fn() };
+  const { runtime } = createHostedAgentRuntime({ env: {}, hostOptions: {} }, { observability });
+  const cause = new Error('login unavailable');
+  const native = createNativeAgentRuntime({ env: {} }, { observability, providerEnv: {
+    cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, loginShell: async () => { throw cause; },
+  } });
+  try {
+    expect.soft(getRuntimeModelDiscoveryDeps({ state: runtime.state }).observability).toBe(observability);
+    await native.providerEnv!.credentialEnv({ agentId: 'opencode' });
+    expect.soft(observability.reportError).toHaveBeenCalledWith(expect.objectContaining({ error: cause }));
+  } finally {
+    await runtime.dispose({});
+    await native.dispose({});
+  }
+});
