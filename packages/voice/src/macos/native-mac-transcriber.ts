@@ -42,6 +42,7 @@ import {
   type MacTranscriberDeps, type MacTranscriberMessages,
 } from "./mac-on-device-transcriber.js";
 import type { TranscriptionPort } from "../index.js";
+import type { SpawnHelperStream } from "./speech-stream.js";
 import { unavailablePort } from "./transcription-port.js";
 // ESM has no synchronous import; createRequire preserves lazy loading of the native Node adapters.
 const require = createRequire(import.meta.url);
@@ -100,7 +101,7 @@ function realDependencies({ binaryPath, sourcePath, messages, tempFilePrefix }: 
 ): MacTranscriberDeps {
   // Requiring inside the factory keeps non-macOS hosts from loading the process/promisify
   // adapters at module import; resolveTranscriptionPort selects platform eligibility first.
-  const { execFile }: typeof import("node:child_process") = require("node:child_process");
+  const { execFile, spawn }: typeof import("node:child_process") = require("node:child_process");
   const { promisify }: typeof import("node:util") = require("node:util");
   const execFileAsync = promisify(execFile);
   return {
@@ -126,6 +127,8 @@ function realDependencies({ binaryPath, sourcePath, messages, tempFilePrefix }: 
         }
       },
     }),
+    // The helper's stderr is framework noise; only its protocol on stdout is read.
+    spawnStream: ({ file, args }) => spawn(file, args, { stdio: ["pipe", "pipe", "ignore"] }) as unknown as ReturnType<SpawnHelperStream>,
     sourcePath, binaryPath, compilerPath: "swiftc", locale: "en-US", messages,
     tempFilePath: () => path.join(os.tmpdir(), `${tempFilePrefix}${crypto.randomUUID()}.wav`),
   };
@@ -198,5 +201,6 @@ export function createNativeMacTranscriptionPort(config: NativeMacTranscriberCon
   return {
     isAvailable: async () => (await cachedPort()).isAvailable(),
     transcribe: async (input) => (await cachedPort()).transcribe(input),
+    openStream: async (input) => (await cachedPort()).openStream?.(input),
   };
 }

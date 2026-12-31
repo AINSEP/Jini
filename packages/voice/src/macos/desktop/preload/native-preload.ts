@@ -11,7 +11,14 @@ export function exposeNativeSpeechBridge({ channelNamespace, globalName }: {
   exposeSpeechBridge({
     channelNamespace, globalName,
     contextBridge: { exposeInMainWorld: ({ name, bridge }) => contextBridge.exposeInMainWorld(name, bridge) },
-    ipcRenderer: { invoke: ({ channel }, { args = [] } = {}) => ipcRenderer.invoke(channel, ...args) },
+    ipcRenderer: {
+      invoke: ({ channel }, { args = [] } = {}) => ipcRenderer.invoke(channel, ...args),
+      on: ({ channel, listener }) => {
+        const relay = (_event: unknown, payload: unknown) => listener(payload);
+        ipcRenderer.on(channel, relay);
+        return () => { ipcRenderer.removeListener(channel, relay); };
+      },
+    },
   });
 }
 

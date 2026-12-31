@@ -8,7 +8,8 @@
 import path from "node:path";
 import { speechFailure, speechFailureCode } from "./speech-failure.js";
 import type { TranscriptionAvailability, TranscriptionResult } from "../index.js";
-import type { TranscriptionPort } from "../index.js";
+import type { TranscriptionPort, TranscriptionStream, TranscriptionStreamRequest } from "../index.js";
+import { openHelperStream, type SpawnHelperStream } from "./speech-stream.js";
 export interface MacTranscriberMessages {
   compilerMissing: string;
   compilerFailed(args: { stderr: string }): string;
@@ -52,6 +53,8 @@ interface AvailabilityDeps extends CompileDeps {
 interface MacTranscriberDeps extends AvailabilityDeps {
   fs: TranscriberFs;
   tempFilePath: () => string;
+  /** Starts the helper for live recognition. Without it the port only takes finished recordings. */
+  spawnStream?: SpawnHelperStream | undefined;
 }
 
 interface HelperPayload {
@@ -194,9 +197,21 @@ async function transcribeWav({ wavBuffer, ...deps }: MacTranscriberDeps & { wavB
   }
 }
 
+/** Live recognition through the same compiled helper; `undefined` leaves the finished recording. */
+async function openStream(
+  { spawnStream, ...deps }: MacTranscriberDeps & { spawnStream: SpawnHelperStream },
+  { sampleRate, onPartial }: TranscriptionStreamRequest,
+): Promise<TranscriptionStream | undefined> {
+  const compiled = await ensureHelperCompiled(deps);
+  if (!compiled.ok) return undefined;
+  return openHelperStream({ spawn: spawnStream, file: deps.binaryPath, args: ["stream", deps.locale, String(sampleRate)], onPartial });
+}
+
 /** Construct a native port with explicit filesystem, process and temp-file dependencies. */
 function createMacOnDeviceTranscriptionPort(deps: MacTranscriberDeps): TranscriptionPort {
+  const { spawnStream } = deps;
   return {
+    ...(spawnStream ? { openStream: (request: TranscriptionStreamRequest) => openStream({ ...deps, spawnStream }, request) } : {}),
     isAvailable: () => checkAvailability(deps),
     transcribe: ({ wavBuffer }) => transcribeWav({ ...deps, wavBuffer }),
   };

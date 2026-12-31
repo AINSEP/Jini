@@ -19,11 +19,11 @@ export interface RegisterSpeechIpcArgs {
   ipcMain: SpeechIpcPort; port: TranscriptionPort; channelNamespace: string;
   isTrustedSender: (args: { senderUrl: string }) => boolean; messages: SpeechIpcMessages;
 }
-function assertTrustedSender(event: SpeechIpcEvent | undefined, guard: (args: { senderUrl: string }) => boolean, message: string): void {
+export function assertTrustedSender(event: SpeechIpcEvent | undefined, guard: (args: { senderUrl: string }) => boolean, message: string): void {
   const url = event?.senderFrame?.url;
   if (typeof url !== "string" || !guard({ senderUrl: url })) throw new Error(message);
 }
-function readSamples(samples: unknown, maxSamples: number, messages: SpeechIpcMessages): Float32Array {
+export function readSamples(samples: unknown, maxSamples: number, messages: SpeechIpcMessages): Float32Array {
   // Structured clone does not make input trustworthy. An array-like {length: 2_000_000_000}
   // once reached Float32Array.from and requested 8 GB; reject shape/length before copying anything.
   if (!(samples instanceof Float32Array) && !Array.isArray(samples)) throw new TypeError(messages.invalidSamples);

@@ -1,13 +1,20 @@
 import { speechChannels } from "./channels.js";
+import { createSpeechStreamOpener } from "./speech-stream-bridge.js";
 // Sandboxed Electron preloads have a restricted require polyfill. Bundle this bridge into the
 // CommonJS preload so only Electron remains external; runtime package/sibling requires would fail.
 // Expose a narrow bridge through context isolation rather than granting the page Node/Electron APIs.
 import type { SpeechBridge, TranscriptionAvailability, TranscriptionResult } from "../../../index.js";
-export interface SpeechRendererIpcPort { invoke(requiredArgs: { channel: string }, optionalArgs?: { args?: unknown[] }): Promise<unknown> }
+export interface SpeechRendererIpcPort {
+  invoke(requiredArgs: { channel: string }, optionalArgs?: { args?: unknown[] }): Promise<unknown>;
+  /** Listen for messages from the main process; returns the unsubscribe. Needed for live words. */
+  on?(requiredArgs: { channel: string; listener: (payload: unknown) => void }): () => void;
+}
 /** Build a narrow renderer bridge. Bundle into sandboxed preloads before loading. */
 export function createSpeechBridge({ ipcRenderer, channelNamespace }: { ipcRenderer: SpeechRendererIpcPort; channelNamespace: string }): SpeechBridge {
   const channels = speechChannels({ channelNamespace });
+  const { on } = ipcRenderer;
   return {
+    ...(on ? { openStream: createSpeechStreamOpener({ ipcRenderer: { ...ipcRenderer, on }, channelNamespace }) } : {}),
     isAvailable: () => ipcRenderer.invoke({ channel: channels.isAvailable }) as Promise<TranscriptionAvailability>,
     transcribe: ({ samples, sampleRate }) => ipcRenderer.invoke({ channel: channels.transcribe }, { args: [samples, sampleRate] }) as Promise<TranscriptionResult>,
   };
