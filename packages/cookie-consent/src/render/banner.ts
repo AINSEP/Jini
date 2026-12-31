@@ -62,6 +62,7 @@ export function resolveCopy(input: BannerCopyInput = {}, _optional: Record<strin
     Object.fromEntries(Object.entries(base).map(([k, v]) => [k, typeof (over as Record<string, unknown> | undefined)?.[k] === 'string' ? (over as Record<string, string>)[k] : v])) as T;
   const { categoryLabels, ...rest } = DEFAULT_COPY;
   const merged = pick(rest, input) as BannerCopy;
+  if (!merged.rejectLabel.trim()) merged.rejectLabel = DEFAULT_COPY.rejectLabel;
   for (const key of ['secondaryLinkLabel', 'secondaryLinkUrl'] as const) if (typeof input[key] === 'string') merged[key] = input[key];
   merged.categoryLabels = pick(categoryLabels, input.categoryLabels);
   return merged;
