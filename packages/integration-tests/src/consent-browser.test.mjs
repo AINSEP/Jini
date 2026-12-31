@@ -6,7 +6,7 @@ import { holdTrackerTags } from '../../cookie-consent/dist/site/hold-trackers.js
 import { renderBanner } from '../../cookie-consent/dist/render/banner.js';
 
 // The package runs under Vitest. The same cases also run directly with node --test.
-const { test } = process.env.VITEST ? await import('vitest') : await import('node:test');
+const runner = process.env.VITEST ? await import('vitest') : await import('node:test');
 
 const inline = `<script>const tag=document.createElement('script');tag.src='https://www.clarity.ms/tag/example';document.head.append(tag)</script>`;
 const remote = '<script defer src="https://bat.bing.com/bat.js"></script>';
@@ -17,13 +17,21 @@ for (const name of ['client.min.js', 'extensions.min.js']) {
   bundles.set('/' + name, await readFile(new URL('../../cookie-consent/dist/' + name, import.meta.url), 'utf8'));
 }
 
+// Start Chrome once. Each new page has its own context, including its cookies and storage.
+let browser;
+let page;
+const beforeSuite = runner.beforeAll ?? runner.before;
+const afterSuite = runner.afterAll ?? runner.after;
+beforeSuite(async () => {
+  const executablePath = process.env.CHROMIUM_PATH ?? process.env.OBSERVABILITY_TEST_BROWSER;
+  browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' });
+});
+runner.beforeEach(async () => { page = await browser.newPage(); });
+runner.afterEach(async () => { await page?.close(); });
+afterSuite(async () => { await browser?.close(); });
+
 for (const [name, tags] of [['inline', inline], ['mixed', remote + inline]]) {
-  test(name + ' theme waits for a decision and runs once', async t => {
-    const executablePath = process.env.CHROMIUM_PATH ?? process.env.OBSERVABILITY_TEST_BROWSER;
-    const browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' });
-    if (t.onTestFinished) t.onTestFinished(() => browser.close());
-    else t.after(() => browser.close());
-    const page = await browser.newPage();
+  runner.test(name + ' theme waits for a decision and runs once', async () => {
     const errors = [];
     const requests = [];
     page.on('pageerror', error => errors.push(error.message));
