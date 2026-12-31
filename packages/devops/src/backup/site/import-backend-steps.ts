@@ -223,6 +223,8 @@ export function siteImportView(required: { row: SiteImportRecord; setupBase: str
     newSiteId: row.newSiteId, newSiteName: row.newSiteName, state: row.status, status: row.status, createdAt: row.createdAt,
     ...(pending ? { setupUrl: required.setupBase + "/" + row.importId + "/owner" } : {}),
     adminUrl: row.adminUrl, error: row.error, warnings: row.warnings, credentialWarnings: row.credentialWarnings ?? [], hasEncryptedKeys: row.hasEncryptedKeys,
-    instructions: pending ? "Open setupUrl while signed in as the importing principal and choose a new owner password privately. The site is unavailable until setup completes." : "Open adminUrl when available. Imported extensions remain quarantined and need explicit review before activation.",
+    instructions: row.status === "updated" ? "The existing site was updated."
+      : row.status === "dropped" ? "The staged import was discarded."
+      : pending ? "Open setupUrl while signed in as the importing principal and choose a new owner password privately. The site is unavailable until setup completes." : "Open adminUrl when available. Imported extensions remain quarantined and need explicit review before activation.",
   };
 }

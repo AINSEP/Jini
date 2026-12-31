@@ -17,7 +17,7 @@ export function createImportIndexStore({ db, clock, policy: _policy }: { db: Sql
       return result === undefined ? undefined : JSON.parse(result.row_json) as SiteImportRecord;
     },
     statusOf({ importId }, _optional = {}) {
-      return db.prepare<[string], { status: SiteImportStatus }>('SELECT status FROM imports WHERE import_id = ?').get(importId)?.status;
+      return db.prepare<[string], { status: SiteImportStatus }>("SELECT json_extract(row_json, '$.status') AS status FROM imports WHERE import_id = ?").get(importId)?.status;
     },
     activeRows(_required, _optional = {}) {
       return db.prepare<[], { row_json: string }>("SELECT row_json FROM imports WHERE status IN ('verifying','creating')").all().map(row => JSON.parse(row.row_json) as SiteImportRecord);

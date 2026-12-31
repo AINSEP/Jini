@@ -4765,6 +4765,7 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 | Classify browser companion calls and track target names in a custom bridge | `@jini-ai/mcp/federation/approvals` | `classifyBrowserCompanionCall`, `BrowserCompanionReferences` |
 | Turn on both approval cards (personal tools and native deletes) with Agent permissions | `@jini-ai/mcp/federation/approvals` | `createAgentPermissionApprovals` |
 | Agent Plugin install / activation / uninstall | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
+| Finish or discard a staged site import | `@jini-ai/devops/backup/site/import-backend` | `createSiteImportBackend` returns `finishImport` |
 | Persistent plugin memory and data | `@jini-ai/agent-plugins/persistent-state` | `createPluginMemory`, `pluginStatePaths` |
 | Plugin memory host binding | `@jini-ai/agent-plugins/site/plugin-memory` | `bindAgentPluginMemoryHost`, `AgentPluginMemoryHostPorts` (node; injected file lock, redactor, workspace path and logger) |
 | Plugin UI styling (cascade layers, scoping, runtime looks) | `@jini-ai/agent-plugins/plugin-ui`, `@jini-ai/ui/styles/plugin-layers.css` | `scopePluginCss`, `createPluginUiLookController`, `PLUGIN_UI_LAYER_ORDER`; agent tool `plugin_ui_set_look` in `lifecycle/host-tools` |
