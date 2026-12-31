@@ -35,3 +35,23 @@ describe('confirmation plan characterization', () => {
     expect(planConfirm({ ...input, agentHandle: 'record' }).confirm).toEqual({ handle: 'record-confirm', role: 'button', label: 'Apply — Record' });
   });
 });
+
+describe('the consequence as a sentence and as a clause', () => {
+  const base = { open: true, title: 'Delete?', confirmLabel: 'Delete', tone: 'danger' as const };
+  it.each([
+    [undefined, 'Cannot be undone.'],
+    ['moves the file to the Trash', 'Moves the file to the Trash.'],
+    ['Removes everything!', 'Removes everything!'],
+  ])('capitalizes and ends %s', (consequence, sentence) => {
+    expect(planConfirm({ ...base, ...(consequence === undefined ? {} : { consequence }) }).consequenceSentence).toBe(sentence);
+  });
+  it('has no sentence without a consequence', () => {
+    expect(planConfirm({ ...base, tone: 'default' }, { consequences: { danger: 'unused' } }).consequenceSentence).toBeUndefined();
+  });
+  it('prefers the caller, then the host wording, then English', () => {
+    const consequences = { danger: 'no se puede deshacer' };
+    expect(planConfirm({ ...base, consequence: 'own words' }, { consequences }).consequence).toBe('own words');
+    expect(planConfirm(base, { consequences }).consequence).toBe('no se puede deshacer');
+    expect(planConfirm({ ...base, tone: 'warning' }, { consequences }).consequence).toBe('changes access, but is reversible');
+  });
+});

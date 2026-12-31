@@ -152,3 +152,31 @@ it('renders and dismisses service toasts in the overlay', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
     expect(service.snapshot({})).toEqual([]); cleanup(); overlay.remove(); service.dispose({});
   });
+
+describe('the visible consequence line', () => {
+  const line = () => document.querySelector<HTMLElement>('[data-jini-part="confirm.consequence"]')!;
+  const confirmName = () => screen.getByRole('button', { name: /^Delete/ }).getAttribute('aria-label');
+  it('is a sentence, while the action label keeps the clause', () => {
+    fixture();
+    expect(line().textContent).toBe('Cannot be undone.');
+    expect(line().style.position).toBe('');
+    expect(confirmName()).toBe('Delete — Delete record?; cannot be undone');
+  });
+  it.each([
+    ['a plain string', 'All records go. This cannot be undone.'],
+    ['a contraction', 'This can’t be undone!'],
+    ['nested elements', h('div', null, h('p', null, 'All records go.'), [h('p', { key: 'a' }, 'This ', h('b', null, 'cannot be'), ' undone.')])],
+  ])('leaves the screen, but not the page, when the body says it in %s', (_name, body) => {
+    fixture({ body });
+    expect(line().textContent).toBe('Cannot be undone.');
+    expect(line().style.position).toBe('absolute');
+    expect(line().style.clipPath).toBe('inset(50%)');
+    expect(confirmName()).toBe('Delete — Delete record?; cannot be undone');
+  });
+  it('takes a host wording for the default, in the line and in the label', () => {
+    const children = h(ConfirmDialog, { open: true, title: 'Delete record?', confirmLabel: 'Delete', tone: 'danger', onCancel: () => {}, onConfirm: () => {} });
+    render(h(KitProvider, { confirmLabels: { consequences: { danger: 'no se puede deshacer' } }, children }));
+    expect(line().textContent).toBe('No se puede deshacer.');
+    expect(confirmName()).toBe('Delete — Delete record?; no se puede deshacer');
+  });
+});
