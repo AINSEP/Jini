@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { checkEffort } from '../src/effort.js';
 import { cachedCatalog, getModelInfo, type ModelCatalog } from '../src/catalog.js';
 
 const hour = 3_600_000;
@@ -72,4 +73,13 @@ test('the discovered list reports the same effort levels as a single lookup', as
   assert.deepEqual(await listed('anthropic', { data: [{ type: 'model', id: 'claude-haiku-4-5' }] }), []);
   assert.deepEqual(await listed('google', { models: [{ name: 'models/gemini-2.5-flash',
     supportedGenerationMethods: ['generateContent'] }] }), ['low', 'medium', 'high']);
+});
+
+test('effort validation distinguishes budget-only, named and unknown support', async () => {
+  const check = (model: string, loadCatalog = async () => catalog) => checkEffort({
+    provider: 'anthropic', model, apiKey: 'test-key', reasoningEffort: 'max', loadCatalog,
+  }, new AbortController().signal);
+  await assert.rejects(check('claude-haiku-4-5'), /does not support reasoning effort/u);
+  await check('claude-opus-4-6');
+  await check('unknown', async () => ({ anthropic: { models: { unknown: { reasoning: true } } } }));
 });

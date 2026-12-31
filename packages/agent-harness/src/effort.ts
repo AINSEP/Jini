@@ -1,6 +1,6 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { abortable } from '@jini-ai/core/provider-entry';
-import { fetchModelCatalog, getModelInfo, type ModelCatalog } from './catalog.js';
+import { catalogEffortLevels, fetchModelCatalog, type ModelCatalog } from './catalog.js';
 import type { AgentHarnessOptions } from './contracts.js';
 
 export type EffortOptions = AgentHarnessOptions & { loadCatalog: () => Promise<ModelCatalog> };
@@ -37,20 +37,15 @@ export async function checkEffort(options: EffortOptions, signal: AbortSignal, {
   if (!effort) return;
   const catalog = await abortable(signal, loadCatalog);
   const entry = catalogEntry(options, catalog);
-  if ((entry?.reasoning ?? knownReasoning) === false) {
+  const levels = entry ? catalogEffortLevels(entry, provider) : null;
+  if ((entry?.reasoning ?? knownReasoning) === false || levels?.length === 0) {
     throw new Error(`The model ${model} does not support reasoning effort. Leave reasoning effort unset.`);
   }
-  if (!entry) return;
-  const info = await getModelInfo(provider, model, { loadCatalog: async () => catalog });
-  checkLevel(model, effort, info?.effortLevels);
+  if (levels && !levels.includes(effort)) {
+    throw new Error(`The model ${model} does not support reasoning effort "${effort}". Choose ${levels.join(', ')}.`);
+  }
 }
 
 function catalogEntry({ provider, model }: AgentHarnessOptions, catalog?: ModelCatalog) {
   return catalog?.[provider === 'openai-compatible' ? 'openai' : provider]?.models?.[model];
-}
-
-function checkLevel(model: string, effort: string, levels?: string[]) {
-  if (levels?.length && !levels.includes(effort)) {
-    throw new Error(`The model ${model} does not support reasoning effort "${effort}". Choose ${levels.join(', ')}.`);
-  }
 }
