@@ -25,7 +25,7 @@ describe('recognizeKeyProvider', () => {
   it('treats a plain sk- key as shared: several services use it, so the person must confirm', () => {
     const guess = guessFor(`sk-proj-${'0'.repeat(40)}`);
     expect(guess.kind).toBe('shared');
-    expect(guess.kind === 'shared' ? guess.preset.id : null).toBe('openai');
+    expect(guess.kind === 'shared' ? guess.candidates.map((preset) => preset.id) : null).toEqual(['openai']);
   });
 
   it('reports an unknown start, and nothing typed, without guessing a provider', () => {
@@ -42,5 +42,15 @@ describe('recognizeKeyProvider', () => {
     expect(longer.kind === 'recognised' ? longer.preset.id : longer.kind).toBe('two');
     expect(guessFor('one-0000', presets).kind).toBe('shared');
     expect(guessFor(`sk-ant-${'0'.repeat(20)}`, presets).kind).toBe('unknown');
+  });
+
+  it('offers every row when several share the prefix that fits, not only for plain sk-', () => {
+    const presets: ProviderPreset[] = [
+      { id: 'one', title: 'One', protocol: 'openai', baseUrl: 'https://one.example.com', preferredModels: [], apiKeyPrefix: 'ab-' },
+      { id: 'two', title: 'Two', protocol: 'openai', baseUrl: 'https://two.example.com', preferredModels: [], apiKeyPrefix: 'ab-' },
+      { id: 'three', title: 'Three', protocol: 'openai', baseUrl: 'https://three.example.com', preferredModels: [], apiKeyPrefix: 'cd-' },
+    ];
+    const guess = guessFor('ab-0000', presets);
+    expect(guess.kind === 'shared' ? guess.candidates.map((preset) => preset.id) : guess.kind).toEqual(['one', 'two']);
   });
 });

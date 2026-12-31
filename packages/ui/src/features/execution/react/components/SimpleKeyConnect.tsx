@@ -79,7 +79,9 @@ function guessLine({ guess, t }: { guess: KeyProviderGuess; t: T }): string {
 function ProviderChoice({ flow, presets, t }: { flow: Flow; presets: readonly ProviderPreset[]; t: T }) {
   const selectId = useId();
   if (flow.guess.kind === 'empty') return null;
-  const choices = presets.filter((preset) => !preset.custom);
+  // Every row whose prefix fits the key comes first, so each of them is offered; the rest follow.
+  const candidates = flow.guess.kind === 'shared' ? flow.guess.candidates : [];
+  const choices = [...candidates, ...presets.filter((preset) => !preset.custom && !candidates.includes(preset))];
   return (
     <div className="jini-simple-key-provider">
       <span role="status">{guessLine({ guess: flow.guess, t })}</span>

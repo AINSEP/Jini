@@ -155,16 +155,18 @@ function foreignKeyOwner(
 export type KeyProviderGuess =
   | { kind: 'empty' }
   | { kind: 'recognised'; preset: ProviderPreset }
-  | { kind: 'shared'; preset: ProviderPreset }
+  | { kind: 'shared'; candidates: readonly ProviderPreset[] }
   | { kind: 'unknown' };
 
 /**
  * Which catalog row a pasted key most likely belongs to, read from the rows' own `apiKeyPrefix`.
  * Only a guess for the person to confirm: nothing here sends the key anywhere or blocks it.
  *
- * The longest matching prefix wins, as in {@link foreignKeyOwner}. A prefix that is the start of a
- * longer prefix in the same catalog (`sk-` under `sk-ant-` and `sk-or-`) is used by several services,
- * so a key that matches only it is `shared`: the caller must ask which provider it is for.
+ * The longest matching prefix wins, as in {@link foreignKeyOwner}, when exactly one row has it. The
+ * key is `shared`, and the caller must ask which provider it is for, when several rows have that
+ * prefix, or when it is the start of a longer prefix in the same catalog (`sk-` under `sk-ant-` and
+ * `sk-or-`, so used by several services). `candidates` then lists every row whose prefix fits the
+ * key, longest prefix first, so the caller can offer each of them.
  *
  * @complexity O(n²) over the catalog's rows, which are a handful of authored entries.
  */
@@ -174,14 +176,15 @@ export function recognizeKeyProvider(
 ): KeyProviderGuess {
   const key = apiKey.trim();
   if (!key) return { kind: 'empty' };
-  let best: ProviderPreset | null = null;
-  for (const preset of presets) {
-    const prefix = preset.apiKeyPrefix;
-    if (!prefix || preset.custom || !key.startsWith(prefix)) continue;
-    if (prefix.length > (best?.apiKeyPrefix?.length ?? 0)) best = preset;
-  }
+  const prefixLength = (preset: ProviderPreset) => preset.apiKeyPrefix?.length ?? 0;
+  const fits = presets
+    .filter((preset) => !preset.custom && preset.apiKeyPrefix && key.startsWith(preset.apiKeyPrefix))
+    .sort((a, b) => prefixLength(b) - prefixLength(a));
+  const [best, next] = fits;
   if (!best) return { kind: 'unknown' };
-  return prefixIsShared({ preset: best, presets }) ? { kind: 'shared', preset: best } : { kind: 'recognised', preset: best };
+  const tied = next !== undefined && prefixLength(next) === prefixLength(best);
+  if (tied || prefixIsShared({ preset: best, presets })) return { kind: 'shared', candidates: fits };
+  return { kind: 'recognised', preset: best };
 }
 
 /** Whether another row's prefix starts with this row's, so this prefix alone names no one service. */

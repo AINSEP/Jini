@@ -42,7 +42,9 @@ function recordingPort(overrides: Partial<ExecutionPort> = {}) {
 }
 
 /** A host with a working credential controller: Save key and Save settings settle `saved`. */
-function Harness({ port, initial = START, onSaved }: { port: ExecutionPort; initial?: ExecutionConfig; onSaved?: (patch: ByokConfig) => void }) {
+function Harness({ port, initial = START, onSaved, presets = PRESETS }: {
+  port: ExecutionPort; initial?: ExecutionConfig; onSaved?: (patch: ByokConfig) => void; presets?: ProviderPreset[];
+}) {
   const [config, setConfig] = useState(initial);
   const [saveState, setSaveState] = useState<ExecutionCredentialSaveState>({ status: 'idle' });
   const [settingsSaveState, setSettingsSaveState] = useState<ExecutionCredentialSaveState>({ status: 'idle' });
@@ -62,7 +64,7 @@ function Harness({ port, initial = START, onSaved }: { port: ExecutionPort; init
     saveSettings: async () => { setSettingsSaveState({ status: 'saved' }); },
     removeKey: async () => { setIsSet(false); },
   };
-  return <ExecutionTab config={config} onConfigChange={setConfig} port={port} presets={PRESETS} simpleKeyConnect={host} />;
+  return <ExecutionTab config={config} onConfigChange={setConfig} port={port} presets={presets} simpleKeyConnect={host} />;
 }
 
 const keyBox = () => screen.getByLabelText('Paste your API key');
@@ -150,6 +152,74 @@ describe('ExecutionTab simpleKeyConnect', () => {
     expect(alert.textContent).not.toContain(ANTHROPIC_KEY);
     expect(keyBox()).toHaveValue(ANTHROPIC_KEY);
     expect(saved).toEqual([]);
+  });
+
+  it('shows the provider reason with the key taken out when the provider echoes it back', async () => {
+    const { port } = recordingPort({ testConnection: async () => ({ ok: false, message: `Key ${ANTHROPIC_KEY} was rejected (401).` }) });
+    render(<Harness port={port} />);
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    await userEvent.click(connectButton());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not connect: Key [key hidden] was rejected (401).');
+    expect(alert.textContent).not.toContain(ANTHROPIC_KEY);
+  });
+
+  it('sends nothing when the provider is changed after a failed test, until Connect is pressed again', async () => {
+    const { port, sentKeys } = recordingPort({ testConnection: async () => ({ ok: false, message: 'Not accepted.' }) });
+    render(<Harness port={port} />);
+    await userEvent.type(keyBox(), PLAIN_SK_KEY);
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'openai');
+    await userEvent.click(connectButton());
+    await screen.findByRole('alert');
+    const afterFirst = sentKeys().length;
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'openrouter');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sentKeys()).toHaveLength(afterFirst);
+
+    await userEvent.click(connectButton());
+    await waitFor(() => expect(sentKeys().length).toBeGreaterThan(afterFirst));
+    for (const config of sentKeys().slice(afterFirst)) expect(config).toMatchObject({ providerId: 'openrouter', baseUrl: 'https://openrouter.example.com/v1' });
+  });
+
+  it('keeps the host\'s own base URL for the provider shown', async () => {
+    const { port, sentKeys } = recordingPort();
+    const initial: ExecutionConfig = { ...START, byok: { protocol: 'anthropic', providerId: 'anthropic', apiKey: '', baseUrl: 'https://proxy.example.com', model: '' } };
+    render(<Harness port={port} initial={initial} />);
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    await userEvent.click(connectButton());
+    await screen.findByText(/Connected to Anthropic/);
+    expect(sentKeys().length).toBeGreaterThan(0);
+    for (const config of sentKeys()) expect(config).toMatchObject({ providerId: 'anthropic', baseUrl: 'https://proxy.example.com' });
+  });
+
+  it('uses the one provider a host offers, even for a key it cannot recognise', async () => {
+    const { port, sentKeys } = recordingPort();
+    const locked = PRESETS.filter((preset) => preset.id === 'openrouter');
+    render(<Harness port={port} presets={locked} />);
+    await userEvent.type(keyBox(), UNKNOWN_KEY);
+    expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveValue('openrouter');
+    await userEvent.click(connectButton());
+    await screen.findByText(/Connected to OpenRouter/);
+    for (const config of sentKeys()) expect(config).toMatchObject({ providerId: 'openrouter' });
+  });
+
+  it('opens saved settings unchanged: the same config writes as the form without it, and the saved model on the connected line', async () => {
+    const saved: ExecutionConfig = { ...START, byok: { ...START.byok, model: 'saved-model', maxTokens: 1234 } };
+    const withForm = vi.fn();
+    const without = vi.fn();
+    const first = render(<ExecutionTab config={saved} onConfigChange={without} port={recordingPort().port} presets={PRESETS} />);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    first.unmount();
+    const { container } = render(<ExecutionTab config={saved} onConfigChange={withForm} port={recordingPort().port} presets={PRESETS} simpleKeyConnect={{
+      stored: { isSet: true, masked: '••••0000', baseUrl: saved.byok.baseUrl }, storedKeyIsForOtherEndpoint: false,
+      saveState: { status: 'idle' }, settingsSaveState: { status: 'idle' }, saveKey: async () => {}, saveSettings: async () => {},
+    }} />);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(withForm.mock.calls).toEqual(without.mock.calls);
+    expect(screen.getByText(/Connected to OpenRouter/)).toHaveTextContent('saved-model');
+    expect(container.querySelector('details.jini-byok-more')).not.toHaveAttribute('open');
   });
 
   it('keeps every existing control under a closed Advanced, and Change model opens it', async () => {

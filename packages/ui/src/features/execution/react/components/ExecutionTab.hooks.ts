@@ -83,7 +83,8 @@ export function useApiKeyView({ apiKeyFirst, savedMode, setMode, onModeSwitchCli
     onModeSwitchClick?.();
   };
   const shownMode = viewingApiKey ? 'byok' as const : savedMode;
-  // A host that stops passing `extraTab` while it is shown falls back to the saved mode's side.
+  // A host that stops passing `extraTab` while it is shown falls back to the side shown before it: the API key side
+  // after arriving with `apiKeyFirst`, else the saved mode's side.
   const shownExtra = viewingExtra && extraTab ? extraTab : null;
   return { shownExtra, shownSegment: shownExtra ? 'extra' as const : shownMode, selectSegment };
 }

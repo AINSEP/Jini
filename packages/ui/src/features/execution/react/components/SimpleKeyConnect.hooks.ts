@@ -51,6 +51,12 @@ function readyToConnect({ chosen, draft, address, deployment }: { chosen: Provid
   return isValidApiBaseUrl({ raw: address.trim() }) && deployment.trim().length > 0;
 }
 
+/** A provider's error text with the typed key taken out, in case the provider echoed it back. */
+function withoutKey({ message, apiKey }: { message: string; apiKey: string }): string {
+  const key = apiKey.trim();
+  return key ? message.split(key).join('[key hidden]') : message;
+}
+
 function firstModel(discovery: ModelDiscoveryState): string {
   return discovery.status === 'ok' ? (discovery.models[0] ?? '') : '';
 }
@@ -67,7 +73,10 @@ function useChosenPreset({ presets, draft }: { presets: readonly ProviderPreset[
   const [pickedId, setPickedId] = useState<string | null>(null);
   const guess = recognizeKeyProvider({ apiKey: draft, presets });
   const picked = pickedId === null ? null : presets.find((preset) => preset.id === pickedId) ?? null;
-  const chosen = picked ?? (guess.kind === 'recognised' ? guess.preset : null);
+  // A host that offers one provider has already chosen it: there is nothing to ask.
+  const choices = presets.filter((preset) => !preset.custom);
+  const only = choices.length === 1 ? choices[0] ?? null : null;
+  const chosen = picked ?? (guess.kind === 'recognised' ? guess.preset : only);
   return { guess, chosen, setPickedId };
 }
 
@@ -225,7 +234,7 @@ export function useSimpleKeyConnect(input: UseSimpleKeyConnectInput, _optional: 
     deployment, setDeployment,
     guess, chosen, pickPreset: setPickedId, needsAddress,
     canConnect, busy, connect,
-    error: step.status === 'failed' ? step.message : null,
+    error: step.status === 'failed' ? withoutKey({ message: step.message, apiKey: draft }) : null,
     connected: busy || draft.trim() ? null : connectedPreset({ config, presets, host }),
     remove,
   };
