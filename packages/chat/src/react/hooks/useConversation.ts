@@ -1,3 +1,4 @@
+import { screenReplayEvents } from './screen-replay.js';
 import { joinInputProvenance, type ChatInputProvenance } from '../../core/message-origin.js';
 import type { ObservedChatPane } from '@jini-ai/core/contracts/site/chat-core';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
@@ -346,9 +347,7 @@ function reattachConversation({ session, initialMessages }: {
   // Install ownership before subscribing; a transport can emit synchronously during reattachment.
   session.activeAssistantIdRef.current = last.id;
   session.ownTurnIds.add(last.id);
-  const events = last.events ?? [];
-  const needsPrefix = last.content.includes("```screen") && !events.some(event => event.kind === "text");
-  void session.run.reattach(last.runId, needsPrefix ? [...events, { kind: "text", text: last.content }] : events);
+  void session.run.reattach(last.runId, screenReplayEvents(last));
 }
 
 /** Prefer the durable receipt and keep the first local fallback on repeated projections. */
@@ -359,7 +358,7 @@ function completionTime(receipt: number | undefined, saved: number | undefined):
 // A terminal receipt or a failed reattachment can carry an error without a status event.
 // Retain it with this reply so a later send cannot erase or relabel the failure.
 function replyEvents(message: ChatMessage, run: UseRunStreamResult) {
-  const events = projectAcceptedInputEvents({ events: mergeRunEvents({ saved: message.events, incoming: run.events }, {}) });
+  const events = projectAcceptedInputEvents({ events: mergeRunEvents({ saved: screenReplayEvents(message), incoming: run.events }, {}) });
   if (run.status !== 'error' || !run.error?.message) return events;
   if (events.some(event => event.kind === 'status' && (event.failure || event.code === 'run_terminal'))) return events;
   return [...events, { kind: 'status' as const, code: 'run_terminal', label: run.error.message }];
