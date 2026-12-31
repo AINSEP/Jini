@@ -192,7 +192,7 @@ export async function runPiRpcDispatch({ input, deps }: { readonly input: RunPiR
     });
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not attach pi-rpc session for agent "${input.agentId}": ${errorMessageOf({ error: err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause: err, message: `AgentExecutor: could not attach pi-rpc session for agent "${input.agentId}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
