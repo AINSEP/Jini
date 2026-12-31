@@ -12,8 +12,8 @@ const clis = [
   { id: 'other', name: 'Other CLI' },
 ];
 
-function setup({ submit = `  ${pasted}\n`, save = vi.fn(async () => {}), values, clis: available = clis }: {
-  submit?: string; save?: CliProviderKeySaveDeps['save']; values?: Record<string, string>; clis?: readonly unknown[];
+function setup({ removal, submit = `  ${pasted}\n`, save = vi.fn(async () => {}), values, clis: available = clis }: {
+  removal?: CliProviderKeySaveDeps['removal']; submit?: string; save?: CliProviderKeySaveDeps['save']; values?: Record<string, string>; clis?: readonly unknown[];
 } = {}) {
   const shown: unknown[] = [];
   const defineSecretCardTool = ((spec: SurfaceCardSecretSpec<unknown, unknown, unknown>, options: { safeError: (error: unknown) => string | undefined }) => ({
@@ -28,7 +28,7 @@ function setup({ submit = `  ${pasted}\n`, save = vi.fn(async () => {}), values,
   })) as unknown as SurfaceCardsPort['defineSecretCardTool'];
   const authorize = vi.fn(async () => {});
   const cliProviderKey = createCliProviderKeySaveAdapter({
-    toolId: 'credential_save', app: {} as CliProviderKeySaveDeps['app'], cards: { defineSecretCardTool }, clis: () => available as typeof clis, authorize, save,
+    removal, toolId: 'credential_save', app: {} as CliProviderKeySaveDeps['app'], cards: { defineSecretCardTool }, clis: () => available as typeof clis, authorize, save,
     surfaceExchanges: { open: vi.fn() }, askThenReport: vi.fn(),
   } as unknown as CliProviderKeySaveDeps);
   const registration = createCredentialSaveTools({
@@ -115,4 +115,20 @@ it.each([
   const error = await call({ kind: 'cli-provider-key', ...(target ? { target } : {}) }).catch((caught: Error) => caught);
   expect((error as Error).message).toContain(expected);
   expect((error as Error).message.length).toBeLessThan(600);
+});
+
+it('removes all saved fields for the owner without requesting a replacement', async () => {
+  const remove = vi.fn(async () => {});
+  const { call, shown, authorize, save } = setup({ removal: { ownerPrincipalId: 'owner', remove } });
+  const input = { kind: 'cli-provider-key', target: 'opencode/google', action: 'delete' };
+  expect(await call(input)).toEqual({ deleted: true, agentId: 'opencode', providerId: 'google' });
+  expect(authorize).toHaveBeenCalledOnce();
+  expect(remove).toHaveBeenCalledExactlyOnceWith({
+    agentId: 'opencode', providerId: 'google', envNames: ['GOOGLE_GENERATIVE_AI_API_KEY'], principalId: 'owner',
+  });
+  expect(shown).toEqual([]);
+  expect(save).not.toHaveBeenCalled();
+  await expect(setup({ removal: { ownerPrincipalId: 'someone-else', remove } }).call(input)).rejects.toThrow(/owner/);
+  await expect(setup().call(input)).rejects.toThrow(/unavailable/);
+  expect(remove).toHaveBeenCalledOnce();
 });

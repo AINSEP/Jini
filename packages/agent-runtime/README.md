@@ -206,7 +206,7 @@ const { env, diagnostics } = await runtime.providerEnv!.credentialEnv({ agentId:
 - **Policy.** A name is a credential when it matches a pattern (defaults: `_API_KEY`, `_TOKEN`,
   `_SECRET`, compared upper-cased; hosts add patterns or replace the defaults). Only upper-case,
   at most 128-character credential names can be opted in, and never `JINI_`, `NODE_`, `LD_`,
-  `DYLD_` or `…_PROXY` names, plus whatever the host denies. Each CLI gets at most 16 names
+  `DYLD_` or `…_PROXY` names, plus whatever the host denies. Each CLI gets at most 1024 names
   (`maxNamesPerAgent`).
 - **Values.** The login shell is read first, so `~/.zshrc` / `~/.bash_profile` exports work for a
   GUI-launched host and a rotated key applies on the next call. Names it lacks come from the

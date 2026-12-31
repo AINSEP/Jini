@@ -95,3 +95,8 @@ describe('OpenCode provider catalog', () => {
     expect((await runtime.providerEnv!.credentialEnv({ agentId: 'opencode-acp' })).env).toEqual({ BRANDNEW_API_KEY: fake });
   });
 });
+
+it('has room for every distinct OpenCode provider field by default', () => {
+  const fields = OPENCODE_PROVIDER_KEYS.flatMap(provider => providerKeyFields({ provider }));
+  expect(resolver({}).policy.maxNamesPerAgent).toBeGreaterThanOrEqual(new Set(fields.map(field => field.envName)).size);
+});

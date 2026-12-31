@@ -63,7 +63,7 @@ export const DEFAULT_PROVIDER_ENV_PATTERNS: readonly RegExp[] = Object.freeze([/
 /** The engine's own namespace and loader variables are never forwarded, whatever the host adds. */
 export const DEFAULT_PROVIDER_ENV_DENIED_PREFIXES: readonly string[] = Object.freeze(['JINI_', 'NODE_', 'LD_', 'DYLD_']);
 export const DEFAULT_PROVIDER_ENV_DENIED_SUFFIXES: readonly string[] = Object.freeze(['_PROXY']);
-export const DEFAULT_PROVIDER_ENV_MAX_NAMES = 16;
+export const DEFAULT_PROVIDER_ENV_MAX_NAMES = 1024;
 /** Longest forwardable value; anything longer is treated as unset. */
 export const PROVIDER_ENV_MAX_VALUE_LENGTH = 4096;
 const MAX_NAME_LENGTH = 128;
@@ -385,7 +385,7 @@ function unreadableKeys(
 ): SavedKeys {
   const withheld = new Set(fields.flatMap(({ envName, alsoReadFrom = [] }) => [envName, ...alsoReadFrom]));
   const wanted = fields.filter(({ envName, alsoReadFrom = [] }) => [envName, ...alsoReadFrom].some(name => optedIn.includes(name)));
-  const reported = fields.length <= max ? fields.map(item => item.envName) : wanted.map(item => item.envName);
+  const reported = fields.length <= Math.min(max, 16) ? fields.map(item => item.envName) : wanted.map(item => item.envName);
   const names: (string | null)[] = reported.length > 0 ? reported : [null];
   return { values: {}, withheld, diagnostics: names.map(name => diagnostic({ code: 'PROVIDER_ENV_SAVED_KEY_UNREADABLE', agentId, name }, { max })) };
 }
