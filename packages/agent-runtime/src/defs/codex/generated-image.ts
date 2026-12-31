@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { JsonObject } from '../../json-event-stream-shared.js';
+import type { JsonObject, StreamEventHandler } from '../../json-event-stream-shared.js';
 
 function token(value: unknown): string | undefined {
   return typeof value === 'string' && /^[\w.-]{1,256}$/.test(value) ? value : undefined;
@@ -26,4 +26,18 @@ export function imageReceipt(item: JsonObject) {
   const contentId = identity(item);
   if (!id || !contentId) return undefined;
   return { type: 'generated_image', id, origin: 'codex', status: 'completed', contentId } as const;
+}
+
+export function handleImageItem({ item, frame, state, onEvent }: {
+  item: JsonObject; frame: unknown; state: { images?: Set<string> }; onEvent: StreamEventHandler;
+}): boolean {
+  if (item.type !== 'image_generation' && item.type !== 'image_generation_call') return false;
+  if (frame !== 'item.completed') return true;
+  const receipt = imageReceipt(item);
+  const seen = state.images ??= new Set();
+  if (receipt && !seen.has(receipt.id)) {
+    seen.add(receipt.id);
+    onEvent(receipt);
+  }
+  return true;
 }

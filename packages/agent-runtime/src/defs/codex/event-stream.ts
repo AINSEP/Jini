@@ -1,4 +1,4 @@
-import { imageReceipt } from './generated-image.js';
+import { handleImageItem } from './generated-image.js';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { StartupStage, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { fromThrown } from '@jini-ai/core/redaction';
@@ -371,15 +371,7 @@ function codexItemFrame(
   return (obj, onEvent, state) => {
     const item = getRecord({ value: obj.item });
     if (!item) return false;
-    if (item.type === 'image_generation' || item.type === 'image_generation_call') {
-      const receipt = obj.type === 'item.completed' && imageReceipt(item);
-      const seen = state.codex.images ??= new Set();
-      if (receipt && !seen.has(receipt.id)) {
-        seen.add(receipt.id);
-        onEvent(receipt);
-      }
-      return true;
-    }
+    if (handleImageItem({ item, frame: obj.type, state: state.codex, onEvent })) return true;
     if (item.type === 'collab_tool_call' && hasStringId(item)) {
       return emitCodexCollabToolCall(item, obj.type === 'item.completed', onEvent, state);
     }

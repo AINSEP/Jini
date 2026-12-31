@@ -19,3 +19,16 @@ it('emits one metadata receipt per completed picture across exec and live frames
   })));
   expect(JSON.stringify(live)).not.toMatch(/YWJj|https/);
 });
+
+it('accepts file-backed pictures without forwarding provider paths or URLs', () => {
+  const events: unknown[] = [];
+  const parser = createJsonEventStreamHandler({ kind: 'codex', onEvent: event => events.push(event) });
+  for (const fileId of ['file-1', 'https://example.invalid']) {
+    const item = { type: 'imageGeneration', id: 'item-' + events.length, fileId, savedPath: 'private', status: 'completed' };
+    for (const frame of codexLiveFrames('item/completed', { item }, undefined, new Set())) {
+      parser.feed({ chunk: JSON.stringify(frame) + '\n' });
+    }
+  }
+  parser.flush();
+  expect(events).toEqual([{ type: 'generated_image', id: 'item-0', origin: 'codex', status: 'completed', contentId: 'file:file-1' }]);
+});

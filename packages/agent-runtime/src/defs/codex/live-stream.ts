@@ -7,12 +7,14 @@ const ITEM_TYPES: Readonly<Record<string, string>> = {
   fileChange: 'file_change', mcpToolCall: 'mcp_tool_call', webSearch: 'web_search',
 };
 
+function imageFrame(type: string, data: Frame): Frame[] {
+  const receipt = type === 'item.completed' && imageReceipt(data);
+  return receipt ? [{ type, item: { ...receipt, type: 'image_generation' } }] : [];
+}
+
 function itemFrame(type: string, { item }: Frame, streamed: ReadonlySet<unknown>): Frame[] {
   const data = item as Frame | undefined;
-  if (data?.type === 'imageGeneration') {
-    const receipt = type === 'item.completed' && imageReceipt(data);
-    return receipt ? [{ type, item: { ...receipt, type: 'image_generation' } }] : [];
-  }
+  if (data?.type === 'imageGeneration') return imageFrame(type, data);
   const itemType = ITEM_TYPES[String(data?.type)];
   if (!data || !itemType) return [];
   // Agent text already reached the exec parser as deltas.
