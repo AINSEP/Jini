@@ -1,3 +1,4 @@
+import { mediaFolderDrop } from '../../../media/folder-drop.js';
 import { useEffect, useState, type DragEvent as ReactDragEvent } from "react";
 
 /** A drag of text or a page element carries no files and is left to the browser. */
@@ -13,7 +14,7 @@ function refuseStrayFileDrag(event: DragEvent): void {
   if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
 }
 
-export function useMediaFileDrop({ takeFiles }: { takeFiles: (files: ArrayLike<File> | null) => void }, _optional: Record<string, never> = {}) {
+export function useMediaFileDrop({ takeFiles }: { takeFiles: (files: ArrayLike<File> | null, errors?: string[]) => void }, _optional: Record<string, never> = {}) {
   const [dragging, setDragging] = useState(false);
   useEffect(() => {
     window.addEventListener("dragover", refuseStrayFileDrag);
@@ -37,6 +38,8 @@ export function useMediaFileDrop({ takeFiles }: { takeFiles: (files: ArrayLike<F
     if (!carriesFiles(event)) return;
     event.preventDefault();
     setDragging(false);
+    const folder = mediaFolderDrop(event.dataTransfer);
+    if (folder) return folder.then(({ files, errors }) => takeFiles(files, errors));
     takeFiles(event.dataTransfer.files);
   };
   return { dragging, dropHandlers: { onDragEnter: onDragOver, onDragOver, onDragLeave, onDrop } };

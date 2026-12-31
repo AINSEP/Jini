@@ -58,7 +58,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/media/adapters/http` | `createHttpMediaApi`, `MediaTransportPort`, `MediaProvidersTransportPort`, `createHttpMediaProvidersPort` | universal | A |
 | `@jini-ai/admin/media/adapters/memory` | `createMemoryMediaApi`, `createMemoryMediaProviders` | universal | — |
 | `@jini-ai/admin/media/conformance` | `runMediaApiConformance` | universal | — |
-| `@jini-ai/admin/media/react` | `media`, `useMediaPorts`, `useGallerySelection`, `GallerySelectionImage`, `MediaPageProps`, `MediaControllerContext`, `UseMediaMessages` | browser | A, B |
+| `@jini-ai/admin/media/react` | `mediaFolderDrop`, `media`, `useMediaPorts`, `useGallerySelection`, `GallerySelectionImage`, `MediaPageProps`, `MediaControllerContext`, `UseMediaMessages` | browser | A, B |
 | `@jini-ai/admin/media/react/media.css` | stylesheet | browser | — |
 | `@jini-ai/admin/react/data-table.css` | stylesheet | browser | — |
 | `@jini-ai/admin/pages/PageEditor` | `bindPageEditor`, `PageEditor`, `PageEditorProps` | browser | — |

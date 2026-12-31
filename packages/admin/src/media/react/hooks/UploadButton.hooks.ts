@@ -1,3 +1,4 @@
+import { mediaFolderDrop } from '../../folder-drop.js';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { describeAdminActionFailure, useAdminRecoveryReporter } from '../../../core/react/bind-react.js';
 import { useEffect, useRef, useState } from 'react';
@@ -136,6 +137,22 @@ export function useUploadButton(
     onDrop: (event: DragEvent) => {
       event.preventDefault();
       if (inFlight.current || props.disabled) return;
+      const folder = mediaFolderDrop(event.dataTransfer);
+      if (folder) {
+        const signal = lifetime.current.signal;
+        inFlight.current = true;
+        setBusy(true);
+        return folder.then(async ({ files, errors }) => {
+          if (signal.aborted) return;
+          inFlight.current = false;
+          setBusy(false);
+          const selected = limit(files);
+          if (selected.length < files.length) errors.push('Skipped extra files: select one replacement.');
+          setSelectedFiles(selected);
+          await uploadFiles(selected);
+          if (errors.length && !signal.aborted) setError(previous => [...errors, previous].filter(Boolean).join(' '));
+        });
+      }
       const files = limit(Array.from(event.dataTransfer.files)); setSelectedFiles(files); void uploadFiles(files);
     },
     // An empty selection is a no-op, as on the original toolbar; Upload stays enabled.

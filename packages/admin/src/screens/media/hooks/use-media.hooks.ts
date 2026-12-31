@@ -114,7 +114,7 @@ export interface MediaController {
   onFileChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
   /** Chooses every allowed file for upload and opens the dialog: the one path for the file input and
    *  a drop on the library. An empty selection clears the choice. */
-  takeFiles: (files: ArrayLike<File> | null) => void;
+  takeFiles: (files: ArrayLike<File> | null, errors?: string[]) => void;
   upload: (event?: Pick<React.FormEvent, "preventDefault">) => Promise<void>;
   /** The id of the media item whose `EditMediaPanel` is expanded, or `null` when none is. */
   editingId: string | null;
@@ -346,7 +346,14 @@ export function useMedia({ port, locale, t, tab, itemId, hooks, deps }: MediaDep
     invalidateList();
     return failures;
   };
-  const take = (files: ArrayLike<File> | null) => takeFiles({ files, tab, uploadInFlight, chosenFiles, fileInputRef, setSelectedFileName, setReadError, uploadMutation, setUploadOpen });
+  const take = (files: ArrayLike<File> | null, errors?: string[]) => {
+    if (uploadInFlight.current) return;
+    takeFiles({ files, tab, uploadInFlight, chosenFiles, fileInputRef, setSelectedFileName, setReadError, uploadMutation, setUploadOpen });
+    if (errors?.length) {
+      setReadError(new Error(errors.join(" ")));
+      setUploadOpen(true);
+    }
+  };
   const media = list.items;
   const lookupMedia = media && list.exactItem ? [...media, list.exactItem] : media;
   // Local FileReader errors bypass the mutation; translate known copy while retaining diagnostics.

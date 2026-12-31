@@ -119,3 +119,4 @@ export function media<Page, Tab>(
   }
   return Object.assign(module, { react: { ...react, Provider } });
 }
+export { mediaFolderDrop } from '../folder-drop.js';
