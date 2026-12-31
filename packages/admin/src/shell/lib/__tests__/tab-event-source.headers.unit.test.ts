@@ -93,7 +93,7 @@ it("does not report or retry once a listener closes it", async () => {
 });
 
 it.each(["its own default", "a host-passed"] as const)("opens the stream and delivers a message with %s browser fetch", async (source) => {
-  const raw = browserLikeFetch({ respond: () => sse("data: hello\n\n") });
+  const raw = browserLikeFetch({ globalObject: globalThis, respond: () => sse("data: hello\n\n") });
   vi.stubGlobal("fetch", raw);
   const stream = openTabEventSource(
     { url: "/api/bridge", headers: {} },

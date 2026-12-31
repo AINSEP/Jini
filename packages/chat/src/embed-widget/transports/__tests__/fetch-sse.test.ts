@@ -139,7 +139,7 @@ it('reports one typed outcome, and incomplete when the stream closes without an 
 
 it('posts with a host-passed browser fetch', async () => {
   const transport = createFetchSseTransport({ endpoint: CHAT_URL, agentId: 'agent',
-    fetch: browserLikeFetch({ respond: () => streamResponse([sseFrame('text', { delta: 'hello' }), sseFrame('end', {})]) }),
+    fetch: browserLikeFetch({ globalObject: globalThis, respond: () => streamResponse([sseFrame('text', { delta: 'hello' }), sseFrame('end', {})]) }),
     ids: () => 'browser-run', decode: decodeSseStream, requestBuilder: buildJsonChatRequest,
     frameMapper: ({ frame }) => mapJsonChatSseFrame({ frame, directiveEventName: 'page', streamError: 'failure' }),
     maxHistoryMessages: 2, maxHistoryMessageChars: 10,

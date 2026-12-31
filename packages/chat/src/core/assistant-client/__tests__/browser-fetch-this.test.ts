@@ -24,7 +24,7 @@ function transportWith(fetch: typeof globalThis.fetch) {
 
 it("reads status, cancels and starts a BYOK turn with a browser fetch", async () => {
   const requested: string[] = [];
-  const transport = transportWith(browserLikeFetch({ respond: (url) => {
+  const transport = transportWith(browserLikeFetch({ globalObject: globalThis, respond: (url) => {
     requested.push(url);
     return url === "/byok" ? new Response("event: end\ndata: {}\n\n") : new Response(JSON.stringify({ run: { state: "running" } }));
   } }));
@@ -43,14 +43,14 @@ it("reads status, cancels and starts a BYOK turn with a browser fetch", async ()
 
 it("delivers an A2UI action with a browser fetch", async () => {
   const reportFailure = vi.fn();
-  const post = createA2uiActionPoster({ baseUrl: "", path: "/actions", fetch: browserLikeFetch({ respond: () => new Response("{}") }), reportFailure });
+  const post = createA2uiActionPoster({ baseUrl: "", path: "/actions", fetch: browserLikeFetch({ globalObject: globalThis, respond: () => new Response("{}") }), reportFailure });
   await expect(post("run-1", { action: { surfaceId: "s1" } })).resolves.toEqual({ ok: true });
   expect(reportFailure).not.toHaveBeenCalled();
 });
 
 it("probes a saved attachment with a browser fetch", async () => {
   const validate = createChatAttachmentValidator({
-    fetch: browserLikeFetch({ respond: () => new Response(null) }),
+    fetch: browserLikeFetch({ globalObject: globalThis, respond: () => new Response(null) }),
     endpoint: ({ ref }) => `/a/${ref}`, isSupportedRef: () => true, maxProbedAttachments: 1,
   });
   const saved = [{ path: "attachment:a", name: "a.png", kind: "image" as const }];

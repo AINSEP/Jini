@@ -176,11 +176,15 @@ export function fakeGuardedHttp(required: { readonly routes: FakeGuardedRoutes }
  * Node's does not check, so a test that needs to catch `port.fetch(url)` must use this one.
  */
 export function browserLikeFetch(
-  { respond }: { readonly respond: (url: string, init: RequestInit | undefined) => Response | Promise<Response> },
+  { respond, globalObject }: {
+    readonly respond: (url: string, init: RequestInit | undefined) => Response | Promise<Response>;
+    /** The test's `globalThis`: the one object a browser's `fetch` accepts as `this`. */
+    readonly globalObject: object;
+  },
   _optional: Record<string, never> = {},
 ): typeof globalThis.fetch {
   return async function fetch(this: unknown, input, init) {
-    if (this !== undefined && this !== globalThis) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+    if (this !== undefined && this !== globalObject) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
     return respond(String(input), init);
   };
 }
