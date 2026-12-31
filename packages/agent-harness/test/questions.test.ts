@@ -32,8 +32,8 @@ for (const [engine, create] of [['pi', createPi], ['opencode', createOpenCode]] 
         const result = await agent.run({ prompt: 'Pick a colour', onEvent: ({ payload }) => {
           if (payload.type === 'error') errors.push(payload.message);
         } });
-        assert.equal(result.reason, port.questions ? 'done' : 'error');
-        if (!port.questions) return String(errors[0]);
+        assert.equal(result.reason, 'done');
+        assert.deepEqual(errors, []);
       }
       finally { await agent.dispose?.(); }
       return JSON.stringify(requests.at(-1)?.body.messages.at(-1));
@@ -49,7 +49,9 @@ for (const [engine, create] of [['pi', createPi], ['opencode', createOpenCode]] 
     ] } }]);
     assert.match(answered, /Plum/u);
     const before = requests.length;
-    assert.match(await run({}), /Nobody can answer/u);
-    assert.equal(requests.slice(before).filter(request => request.body.tools?.length).length, 1);
+    const unattended = await run({});
+    assert.match(unattended, /Nobody can answer/u);
+    assert.ok(unattended.includes('Nobody can answer questions in this run. Continue with your best judgement and say what you assumed.'));
+    assert.equal(requests.slice(before).filter(request => request.body.tools?.length).length, 2);
   });
 }

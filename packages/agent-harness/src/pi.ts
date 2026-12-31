@@ -151,7 +151,7 @@ function questionTool(options: AgentHarnessOptions, turnId: string, stop: AbortC
     parameters: questionParameters as unknown as ToolDefinition['parameters'],
     async execute(_id, args, signal) {
       const { questions } = args as { questions: AgentQuestion[] };
-      const answers = await answerQuestions(options.questions, questions, { turnId, signal: signal ?? stop.signal }, stop);
+      const answers = await answerQuestions(options.questions, questions, { turnId, signal: signal ?? stop.signal });
       const text = questions.map(({ question }, index) => `${question}\n${answers[index]!.join(', ')}`).join('\n\n');
       return { content: [{ type: 'text', text }], details: undefined };
     },
