@@ -1,7 +1,7 @@
 import { ClientFacingError, defineJsonRoute, ok, routeReply, type RouteReply } from "@jini-ai/core/contracts/server";
 import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import { PostNotFoundError, PostValidationError, type PostRepoPort } from "../../../posts/post.js";
-import { listPostVersions, readPostVersion, comparePostVersions } from "../../../posts/versions.js";
+import { listPostVersions, readPostVersion, comparePostVersions } from "../../../core/post-versions.js";
 import type { PostRoutePrincipal } from "./shared.js";
 
 type Input = { postId: string; revisionId?: string | undefined; before?: string | undefined; limit?: string | undefined; compareWith?: string | undefined };

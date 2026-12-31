@@ -449,8 +449,8 @@ export interface PostRepoPort {
    * over what {@link appendRevision} has written; `post_revisions` has no other consumer yet.
    */
   listRevisions(required: { workspaceId: UUID; postId: UUID }): Promise<PostRevisionRecord[]>;
-  versionPage?: import("./versions.js").VersionReads["versionPage"];
-  versionById?: import("./versions.js").VersionReads["versionById"];
+  versionPage?(input: { workspaceId: string; postId: string; before?: number; limit: number }): Promise<Omit<PostRevisionRecord, "stateJson">[]>;
+  versionById?(input: { workspaceId: string; postId: string; revisionId: string }): Promise<PostRevisionRecord | undefined>;
   /**
    * Runs `fn` with the post write and its revision-ledger append as one atomic unit — either both
    * land or neither does. Needed because `createPost`/`updatePost`/`deletePost` each make TWO

@@ -1,4 +1,4 @@
-import { mediaFolderDrop } from '../../../media/folder-drop.js';
+import { mediaFolderDrop } from '../../../core/media-folder-drop.js';
 import { useEffect, useState, type DragEvent as ReactDragEvent } from "react";
 
 /** A drag of text or a page element carries no files and is left to the browser. */
