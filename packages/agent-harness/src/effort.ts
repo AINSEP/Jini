@@ -9,14 +9,15 @@ const hour = 60 * 60_000;
 const retryDelay = 30_000;
 
 /** Share the download across turns. Cancelling one turn only stops its own wait. */
-export function createEffortCatalog(load: () => Promise<ModelCatalog> = fetchModelCatalog) {
+export function createEffortCatalog(load: (() => Promise<ModelCatalog>) | undefined, provider?: AgentHarnessOptions['provider']) {
+  if (!load && provider === 'openai-compatible') return async () => ({});
   let lastGood: ModelCatalog | undefined;
   let refreshAt = 0;
   let pending: Promise<ModelCatalog> | undefined;
 
   async function refresh() {
     const catalog = await orFallback({
-      work: load, fallback: undefined, step: 'read model reasoning support',
+      work: load ?? fetchModelCatalog, fallback: undefined, step: 'read model reasoning support',
     }, { observe: () => {} });
     if (catalog) lastGood = catalog;
     refreshAt = Date.now() + (catalog ? hour : retryDelay);

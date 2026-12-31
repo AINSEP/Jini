@@ -53,7 +53,7 @@ async function startEngine(options: EffortOptions, cwd: string, provider: Return
 }
 
 export function createAgentHarness(input: AgentHarnessOptions): AgentHarness {
-  const options = { ...input, loadCatalog: createEffortCatalog(input.loadCatalog) };
+  const options = { ...input, loadCatalog: createEffortCatalog(input.loadCatalog, input.provider) };
   const provider = relayProvider(options);
   const cwd = resolve(options.cwd ?? process.cwd());
   let active: Awaited<ReturnType<typeof startEngine>> | undefined;

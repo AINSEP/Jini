@@ -123,7 +123,7 @@ function sessionStream(model: Model<SelectedProvider['api']>, selected: Selected
 export async function createProviderRuntime(options: EffortOptions, selected: SelectedProvider, gate: StepGate, signal: AbortSignal) {
   const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, refreshOnCreate: false });
   try {
-    await checkEffort(options, signal, { knownReasoning: catalogModel(runtime, options).known?.reasoning });
+    await checkEffort(options, signal, { knownReasoning: options.provider === 'openai-compatible' ? undefined : catalogModel(runtime, options).known?.reasoning });
   } catch (error) {
     await runtime.dispose();
     throw error;

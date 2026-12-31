@@ -127,3 +127,15 @@ test('concurrent effort checks share a download within one harness', async () =>
   assert.equal(first, second);
   assert.equal(requests, 1);
 });
+
+test('Pi lets a compatible endpoint assign effort to an existing OpenAI model id', async t => {
+  const requests: ModelRequest[] = [];
+  const server = await fakeOpenAI(() => ({ text: 'done' }), request => requests.push(request));
+  t.after(() => server.close());
+  const agent = createPi({ provider: 'openai-compatible', baseUrl: server.baseUrl, model: 'gpt-4o',
+    apiKey, reasoningEffort: 'high', loadUserConfig: false, loadCatalog: async () => ({}) });
+  t.after(() => agent.dispose?.());
+  assert.equal((await agent.run({ prompt: 'Think' })).reason, 'done');
+  assert.equal(requests.length, 1);
+  assert.equal(Reflect.get(requests[0]!.body, 'reasoning_effort'), 'high');
+});

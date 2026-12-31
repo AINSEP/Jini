@@ -235,7 +235,7 @@ async function runPi(options: EffortOptions, selected: ReturnType<typeof selectP
 }
 
 export function createAgentHarness(options: AgentHarnessOptions): AgentHarness {
-  const settings = { ...options, loadCatalog: createEffortCatalog(options.loadCatalog) };
+  const settings = { ...options, loadCatalog: createEffortCatalog(options.loadCatalog, options.provider) };
   const selected = selectProvider(settings);
   return {
     run: turn => inChatSession<PiSnapshot>({ options: settings, engine: 'pi', turn },
