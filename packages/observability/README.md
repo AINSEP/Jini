@@ -601,3 +601,13 @@ The local Node preset's existing readiness route accepts host-owned `health.aiRu
 `health.recorder` checks alongside the SQLite and shutdown checks. Supply a lightweight check
 against the runtime and a recorder check such as reading the configured recorder's `recording`
 status. The readiness response contains check names and booleans.
+
+### Worker and child process messages
+
+For each message, spread `captureTraceContext({ observability })` from
+`@jini-ai/core/contracts/observability` onto the data sent by `postMessage` or
+`send`. In the receiver call `runTracedMessage({ observability, traceparent:
+message.traceparent, name: 'worker.read', work })` from the same entry point.
+Use the receiver's own port and a fixed operation name. Only a valid W3C parent
+crosses the boundary. The SQLite read adapter accepts an `observability` port
+and links isolated reads automatically.

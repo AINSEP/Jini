@@ -1,5 +1,6 @@
 ---
 "@jini-ai/core": patch
+"@jini-ai/db": patch
 "@jini-ai/admin": patch
 "@jini-ai/cms": patch
 "@jini-ai/observability": patch
@@ -7,3 +8,5 @@
 ---
 
 Filter timing and observability reads by architecture and literal computer model prefix. Hosts can supply both filters to the observability page.
+
+Include launch details on crashes. Support strict oldest-first retention and recording every database query as opt-in settings. Carry trace parents over worker and child messages, including isolated SQLite reads.

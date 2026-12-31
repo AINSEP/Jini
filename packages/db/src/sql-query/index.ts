@@ -1,3 +1,5 @@
+import { captureTraceContext, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { runInTracker, settleTracker, startTrackedLifecycle } from "@jini-ai/core/errors/idioms";
 import { resolve } from "node:path";
 import { requireSqliteAuthorizer } from "../sqlite/node-sqlite.js";
 import { runSqliteProcess } from "./process.js";
@@ -10,6 +12,7 @@ export interface SqliteReadableTable {
 }
 
 export interface SqliteReadQueryOptions {
+  readonly observability?: Pick<ObservabilityPort, "trackDbQuery" | "activeTraceparent" | "recordFinished">;
   readonly filePath: string;
   readonly readable: readonly SqliteReadableTable[];
   readonly timeoutMs?: number;
@@ -49,11 +52,34 @@ export function createSqliteReadQuery(options: SqliteReadQueryOptions): SqliteRe
     maxBytes: limit("maxBytes", options.maxBytes ?? 128 * 1024, 64),
     exactSecrets: [...(options.exactSecrets ?? [])],
   };
+  async function read<T>(input: SqliteReadRequest, signal?: AbortSignal): Promise<T> {
+    const { observability } = options;
+    if (!observability) return runSqliteProcess("read-child", input, timeoutMs, signal);
+    const tracker = startTrackedLifecycle({ start: () => observability.trackDbQuery({ system: "sqlite" }) });
+    const operation = input.sql === undefined ? "list" : "select";
+    let failed = true;
+    try {
+      const result = await runInTracker({ tracker, work: () => {
+        const context = captureTraceContext({ observability });
+        return runSqliteProcess<T>("read-child", { ...input, ...context }, timeoutMs, signal, timing => {
+          if (!context.traceparent || timing.traceparent !== context.traceparent) return;
+          settleTracker({ end: () => observability.recordFinished?.({
+            kind: "operation", name: "sqlite.read", startedAt: timing.startedAt, durationMs: timing.durationMs,
+            traceparent: timing.traceparent, failed: timing.failed, outcome: timing.failed ? "failed" : "completed",
+          }) });
+        });
+      } });
+      failed = false;
+      return result;
+    } finally {
+      settleTracker({ end: () => tracker?.end({ operation, ...(failed ? { error: new Error("SQLite read failed.") } : {}) }) });
+    }
+  }
   return {
-    list: (signal) => runSqliteProcess("read-child", request, timeoutMs, signal),
+    list: (signal) => read<readonly SqliteReadableTable[]>(request, signal),
     async query(sql, signal) {
       validateSqlInput(sql, 64 * 1024);
-      return runSqliteProcess("read-child", { ...request, sql }, timeoutMs, signal);
+      return read<SqliteReadQueryResult>({ ...request, sql }, signal);
     },
   };
 }

@@ -1,15 +1,17 @@
+import { traceIdsFromTraceparent } from "@jini-ai/core/contracts/observability";
 import { fork } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 export class SqliteProcessInterruptedError extends Error {}
 
-type Reply<T> = { ok: true; value: T } | { ok: false; error: string };
+interface Timing { traceparent: string; startedAt: number; durationMs: number; failed: boolean }
+type Reply<T> = ({ ok: true; value: T } | { ok: false; error: string }) & { timing?: Timing };
 type ChildMessage<T> = Reply<T> | { ready: true };
 const startupMs = 10_000;
 
 /** Run synchronous SQLite in a process we can stop even inside a native SQLite call. */
-export function runSqliteProcess<T>(name: string, request: unknown, timeoutMs: number, signal?: AbortSignal): Promise<T> {
+export function runSqliteProcess<T>(name: string, request: unknown, timeoutMs: number, signal?: AbortSignal, measured?: (timing: Timing) => void): Promise<T> {
   signal?.throwIfAborted();
   const source = import.meta.url.endsWith(".ts");
   const entry = new URL(`./${name}.${source ? "ts" : "js"}`, import.meta.url);
@@ -51,6 +53,7 @@ export function runSqliteProcess<T>(name: string, request: unknown, timeoutMs: n
         const hint = process.versions.electron ? " Check Electron's RunAsNode fuse and the unpacked child entry." : "";
         return reject(new SqliteProcessInterruptedError("The isolated SQLite process exited without a result." + hint));
       }
+      if (response.timing) measured?.(response.timing);
       if (response.ok) return resolve(response.value);
       return reject(new Error(response.error));
     });
@@ -60,12 +63,17 @@ export function runSqliteProcess<T>(name: string, request: unknown, timeoutMs: n
 export function handleSqliteProcess<Request, Result>(run: (request: Request) => Result | Promise<Result>): void {
   process.once("disconnect", () => process.exit(1));
   process.once("message", async (request: Request) => {
+    const startedAt = Date.now();
     let reply: Reply<Result>;
     try {
       reply = { ok: true, value: await run(request) };
     } catch (error) {
       // log-safety-reviewed stored-error-text: Private reply to the parent process, which rethrows it to the SQL caller; nothing here logs it.
       reply = { ok: false, error: error instanceof Error ? error.message : "The SQLite operation failed." };
+    }
+    const parent = (request as { traceparent?: unknown })?.traceparent;
+    if (typeof parent === "string" && traceIdsFromTraceparent({ traceparent: parent })) {
+      reply.timing = { traceparent: parent, startedAt, durationMs: Math.max(0, Date.now() - startedAt), failed: !reply.ok };
     }
     process.send?.(reply, (error) => process.exit(error ? 1 : 0));
   });

@@ -1,3 +1,4 @@
+export { captureTraceContext, runTracedMessage } from './trace-message.js';
 import type { AiTraceSink } from './ai-trace/types.js';
 
 /** Vendor-neutral inbound request lifecycle. Route patterns, rather than raw paths, label metrics. */
