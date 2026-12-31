@@ -345,8 +345,8 @@ async function closedStatus({ ctx, signals, bridge, code, signal }: {
   return { status: unready ? 'failed' as const : status, unready };
 }
 
-/** A CLI can skip a plugin that failed to load and still exit cleanly, so that exit is not a success.
- * A run that already failed or was cancelled keeps its own reason. */
+/** A run whose hook never reported ready did not succeed. One that already failed or was cancelled
+ * keeps its own reason. */
 async function reportUnreadyDeleteHook({ ctx, status }: { ctx: WireChildLifecycleContext; status: string }, _options = {}): Promise<boolean> {
   if (status !== 'succeeded' || ctx.nativeDeleteReady?.() !== false) return false;
   const message = UNREADY_HOOK_MESSAGE;
