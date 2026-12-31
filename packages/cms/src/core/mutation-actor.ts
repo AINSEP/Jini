@@ -79,6 +79,5 @@ export function postEventActor(required: { actorId: string | undefined; actor: M
 
 /** A user channel cannot distinguish an owner from a member in the ledger vocabulary. */
 export function ledgerActorKind(actor: MutationActor | undefined): RecordedActorKind | undefined {
-  const kind = actor?.kind;
-  return kind === "agent" || kind === "system" ? kind : undefined;
+  return actor?.kind;
 }
