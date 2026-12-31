@@ -41,6 +41,15 @@ interface LabItem {
   done: boolean;
 }
 
+function nextItemId(items: readonly LabItem[], title: string): string {
+  const base = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
+    || `item-${items.length}`;
+  const used = new Set(items.map(item => item.id));
+  let id = base;
+  for (let suffix = 2; used.has(id); suffix += 1) id = `${base}-${suffix}`;
+  return id;
+}
+
 const INITIAL_ITEMS: LabItem[] = [
   { id: 'draft-release-notes', title: 'Draft the release notes', done: false },
   { id: 'review-pull-request', title: 'Review the open pull request', done: true },
@@ -198,8 +207,7 @@ export function AgentLab() {
       setStatus('Nothing to add — the field is empty.');
       return;
     }
-    const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
-    setItems((current) => [...current, { id: id || `item-${current.length}`, title, done: false }]);
+    setItems(current => [...current, { id: nextItemId(current, title), title, done: false }]);
     setDraft('');
     setStatus(`Added "${title}".`);
   };
