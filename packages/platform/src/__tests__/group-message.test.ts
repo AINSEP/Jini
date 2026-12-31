@@ -30,3 +30,27 @@ it('approves the filtered audience and resumes only unclaimed addresses', async 
   expect(send).toHaveBeenCalledTimes(2);
   db.close();
 });
+
+it('refuses SMS on denial and rechecks consent after approval', async () => {
+  const db = new DatabaseSync(':memory:');
+  const send = vi.fn();
+  let consent = true;
+  const approve = vi.fn()
+    .mockResolvedValueOnce({ approved: false, reason: 'denied' })
+    .mockImplementationOnce(async () => {
+      consent = false;
+      return { approved: true };
+    });
+  const group = createGroupSender({
+    db, approval: { approve }, channel: 'sms', provider: { send },
+    quietHours: () => null, segmentPriceMicros: 5, suppress: async () => {},
+    consent: async () => consent, isSuppressed: async () => false,
+    resolveGroup: async () => ['+12025550101'],
+  });
+  const request = { workspaceId: 'w', groupId: 'g', text: 'hello', idempotencyKey: 'one' };
+  const context = { conversationId: 'c', principalId: 'p', turnId: 't', signal: new AbortController().signal };
+  expect((await group(request, context)).results).toEqual([]);
+  expect((await group(request, context)).results).toEqual([{ status: 'suppressed' }]);
+  expect(send).not.toHaveBeenCalled();
+  db.close();
+});

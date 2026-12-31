@@ -57,6 +57,11 @@ async function audience(host: GroupHost, input: GroupMessage, saved?: string[]) 
   return targets;
 }
 
+function validateRequest({ text, idempotencyKey }: GroupMessage, batchSize: number) {
+  if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw new Error('Invalid batch size');
+  if (!text.trim() || !idempotencyKey.trim()) throw new Error('Missing message or key');
+}
+
 export function createGroupSender(host: GroupHost) {
   const { db, channel } = host;
   initLedger(db);
@@ -65,8 +70,7 @@ export function createGroupSender(host: GroupHost) {
   return async function send(request: GroupMessage, context: PersonalToolContext, batchSize = 50) {
     const input = { ...request };
     const { workspaceId, groupId, idempotencyKey, text, subject = '' } = input;
-    if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw new Error('Invalid batch size');
-    if (!text.trim() || !idempotencyKey.trim()) throw new Error('Missing message or key');
+    validateRequest(input, batchSize);
     const contents = fingerprint([groupId, channel, subject, text]);
     const saved = db.prepare('SELECT * FROM jini_group_message WHERE workspace=? AND token=?').get(workspaceId, idempotencyKey);
     if (saved && saved.contents !== contents) throw new Error('Group key reused');

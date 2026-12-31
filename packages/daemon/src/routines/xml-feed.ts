@@ -5,9 +5,16 @@ function invalid(): never {
   throw new Error('Invalid RSS or Atom document');
 }
 
+function resolveLink(link: string | undefined, base: string) {
+  return link ? URL.parse(link, base)?.href : undefined;
+}
+
+function validateRoot(stack: string[]) {
+  if (stack.length === 1 && !['rss', 'feed', 'RDF'].includes(stack[0]!)) invalid();
+}
+
 function match(fields: Record<string, string>, base: string): RoutineMatch | undefined {
-  const link = fields.link?.trim();
-  const url = link ? URL.parse(link, base)?.href : undefined;
+  const url = resolveLink(fields.link?.trim(), base);
   const key = fields.id?.trim() || fields.guid?.trim() || url;
   if (!key) return;
   return { key, title: fields.title?.trim() || 'Feed item', ...(url ? { url } : {}) };
@@ -29,7 +36,7 @@ export function parseXmlFeed(text: string, base: string) {
   parser.on('doctype', invalid);
   parser.on('opentag', tag => {
     stack.push(tag.local);
-    if (stack.length === 1 && !['rss', 'feed', 'RDF'].includes(tag.local)) invalid();
+    validateRoot(stack);
     if (stack.length > 64) invalid();
     const path = stack.join('/');
     if (['rss/channel/item', 'feed/entry', 'RDF/item'].includes(path)) {
