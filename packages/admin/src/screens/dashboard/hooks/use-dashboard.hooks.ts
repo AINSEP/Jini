@@ -6,7 +6,7 @@ import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-
 
 import type { DashboardActivityRow } from "../dashboard-view.types.js";
 import { ACTIVE_THEME_RESOURCE, activeThemeName, mergeRecent, shouldShowDefaultPasswordBanner, siteKeyBanner } from "../rules.js";
-import { t as translate } from "../dashboard-i18n.js";
+import { loadScreenLocale } from "../../screen-locale.js";
 
 import type { DashboardPort } from "./dashboard-port.hooks.js";
 import { useAdminBootScope } from "../../../shell/lib/admin-boot-scope.js";
@@ -170,7 +170,10 @@ function failureDisplayText({ error, fallback }: { error: Error | null; fallback
  */
 async function readOrDescribe<T>({ read, locale, key, describeError }: { read: () => Promise<T>; locale: string; key: string; describeError: DescribeError }): Promise<T> {
   try { return await read(); }
-  catch (error) { throw new DashboardReadFailure({ displayText: describeError({ e: error, fallback: translate({ locale, key }) }) }); }
+  catch (error) {
+    const { t: translate } = await loadScreenLocale({ screen: "dashboard", locale });
+    throw new DashboardReadFailure({ displayText: describeError({ e: error, fallback: translate({ locale, key }) }) });
+  }
 }
 
 /** The five stat reads, each owning its own query and error slot (see this file's header).
@@ -236,17 +239,17 @@ type DashboardStats = Pick<DashboardController,
 
 /** Every stat field the controller carries, derived from the five settled-or-pending reads.
  *  @complexity Time: O(n log n) in the combined post/page row count (the `recent` merge). */
-function deriveStats({ queries, locale }: { queries: ReturnType<typeof useStatQueries>; locale: string }): DashboardStats {
+function deriveStats({ queries, t }: { queries: ReturnType<typeof useStatQueries>; t: Translate }): DashboardStats {
   const { postsQuery, pagesQuery, mediaQuery, commentsQuery, themeQuery } = queries;
   return {
-    posts: statState({ query: postsQuery, fallback: translate({ locale, key: "failed to load posts" }), count: ({ data: rows }, _optional = {}) => rows.length }),
+    posts: statState({ query: postsQuery, fallback: t("failed to load posts"), count: ({ data: rows }, _optional = {}) => rows.length }),
     published: countWithStatus({ rows: postsQuery.data, status: "published" }),
-    pages: statState({ query: pagesQuery, fallback: translate({ locale, key: "failed to load pages" }), count: ({ data: rows }, _optional = {}) => rows.length }),
+    pages: statState({ query: pagesQuery, fallback: t("failed to load pages"), count: ({ data: rows }, _optional = {}) => rows.length }),
     drafts: countWithStatus({ rows: pagesQuery.data, status: "draft" }),
-    media: statState({ query: mediaQuery, fallback: translate({ locale, key: "failed to load media" }), count: ({ data }, _optional = {}) => data.media.filter(item => item.status === "active").length }),
-    comments: statState({ query: commentsQuery, fallback: translate({ locale, key: "failed to load comments" }), count: ({ data }, _optional = {}) => data.items.length }),
+    media: statState({ query: mediaQuery, fallback: t("failed to load media"), count: ({ data }, _optional = {}) => data.media.filter(item => item.status === "active").length }),
+    comments: statState({ query: commentsQuery, fallback: t("failed to load comments"), count: ({ data }, _optional = {}) => data.items.length }),
     themeName: themeQuery.data ? activeThemeName(themeQuery.data) : null,
-    themeError: failureDisplayText({ error: themeQuery.error, fallback: translate({ locale, key: "failed to load the active theme" }) }),
+    themeError: failureDisplayText({ error: themeQuery.error, fallback: t("failed to load the active theme") }),
     recent: recentActivity({ posts: postsQuery.data, pages: pagesQuery.data }),
   };
 }
@@ -290,12 +293,12 @@ function useSiteKeyBanner({ port, t }: { port: DashboardPort; t: Translate }): P
 }
 
 /**
- * @param deps `port`/`locale`/`t` — see {@link DashboardDependencies}.
+ * @param deps `port`/`t`/`t` — see {@link DashboardDependencies}.
  * @returns The dashboard screen's full controller — see {@link DashboardController}.
  * @complexity Time/space: O(1) per call — five independent, concurrent round trips on mount.
  * Now: the dependencies also carry `describeError`/`passwordBannerDismissedKey`.
  */
 export function useDashboard({ port, locale, t, describeError, passwordBannerDismissedKey }: DashboardDependencies): DashboardController {
-  const stats = deriveStats({ queries: useStatQueries({ port, locale, describeError }), locale });
+  const stats = deriveStats({ queries: useStatQueries({ port, locale, describeError }), t });
   return { ...stats, t, ...useDefaultPasswordBanner({ port, storageKey: passwordBannerDismissedKey }), ...useSiteKeyBanner({ port, t }) };
 }

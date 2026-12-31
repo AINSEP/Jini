@@ -276,6 +276,7 @@ branch and approve the PR with the gap label.
 
 | Task | Entry point | Use |
 |---|---|---|
+| Load one language for forms, media or dashboard before mounting | `@jini-ai/admin/screens/screen-locale` | `loadScreenLocale` |
 | Cancel a stalled bounded MCP response read | `@jini-ai/mcp/federation` | `createFetchMcpHttpExchange` |
 | Bind surface callbacks to MCP UI and choose the undelivered status | `@jini-ai/daemon/http` | `deliverSurfaceCallback` |
 | Distinguish SQLite transaction start failures from body failures | `@jini-ai/db/sqlite` | `SqliteClientError`, `withSqliteTransaction` |

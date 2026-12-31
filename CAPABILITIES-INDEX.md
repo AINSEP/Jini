@@ -166,6 +166,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/roles/i18n/roles-sentence-parts` | `rolesDescriptionParts`, `roleDeleteBodyParts`, `policyDeleteBodyParts`, `permissionRemoveBodyParts` | universal | — |
 | `@jini-ai/admin/roles/roles-i18n` | `t` | universal | — |
 | `@jini-ai/admin/roles/rules` | `describeApiError`, `roleMenuItems`, `policyMenuItems`, `KEYS`, `RolesApiErrorPort`, `RoleRowMenuHandlers`, `PolicyRowMenuHandlers` | universal | A |
+| `@jini-ai/admin/screens/screen-locale` | `loadScreenLocale` | universal | unscanned |
 | `@jini-ai/admin/screens/analytics` | `Analytics`, `AnalyticsProps` | browser | A |
 | `@jini-ai/admin/screens/analytics/analytics-i18n` | `t` | universal | A |
 | `@jini-ai/admin/screens/analytics/api/analytics-api` | `createAnalyticsApi`, `AnalyticsApiDeps` | universal | A |
