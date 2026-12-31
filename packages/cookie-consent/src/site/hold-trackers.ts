@@ -80,10 +80,8 @@ function declarations(scripts: Page['scripts'], source: string, options: Tracker
   return validateScripts({ scripts }).scripts.flatMap(script => {
     const resolved = resolveTracker(script, options);
     if (resolved) return findingsFor(resolved, source);
-    const host = new URL(script.src, 'https://site.invalid').hostname;
-    const vendor = host === 'site.invalid' ? 'This site' : host;
     return (script.consent ?? []).flatMap(category => category === 'necessary' ? [] : [{
-      host: vendor === 'This site' ? '' : host, vendor, category, purpose: 'Declared script', source, decision: 'ask' as const,
+      host: '', vendor: 'This site', category, purpose: 'Declared script', source, decision: 'ask' as const,
     }]);
   });
 }
@@ -193,7 +191,11 @@ export function prepareConsentPage(page: Page & {
 }
 
 function pausedReason(held: HeldTracker[], scripts: readonly DeclaredScript[], options: TrackerOptions) {
-  if (held.length || scripts.some(script => resolveTracker(script, options)?.decision === 'ask')) {
+  const paused = scripts.some(script => {
+    const item = resolveTracker(script, options);
+    return item?.decision === 'ask' && (item.listed || item.explicit);
+  });
+  if (held.length || paused) {
     return 'Tracking is paused until you choose Keep or turn the banner on.';
   }
   return undefined;

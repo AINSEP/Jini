@@ -85,3 +85,13 @@ describe('a declared known tracker', () => {
     ]);
   });
 });
+
+it('applies saved choices to optional external declarations outside the catalog', () => {
+  const src = 'https://metrics.example/data.js';
+  const scripts = [{ src, consent: ['analytics' as const] }];
+  const choices = { 'metrics.example': { choice: 'remove' as const } };
+  expect.soft(declaredScriptDelivery({ scripts }, { choices }).scripts).toEqual([]);
+  expect(consentDeclarationReadiness({ html: '', scripts, runtimeSlot: true, bannerMode: 'off', hostChoices: choices }).warnings).toEqual([]);
+  expect.soft(scriptsDeliveredWhenConsentOff({ scripts, config: { heldWhenConsentOff: false, hostChoices: choices } })).toEqual([]);
+  expect(declaredScriptDelivery({ scripts }, { choices: { 'metrics.example': { choice: 'keep' } } }).head).toContain(src);
+});

@@ -9,10 +9,10 @@ const onlyNecessary = (consent: DeclaredScript['consent']) =>
 export function scriptsDeliveredWhenConsentOff({ scripts, config }: {
   scripts: readonly DeclaredScript[]; config: { heldWhenConsentOff?: boolean | undefined; hostChoices?: HostChoices | undefined };
 }, { trackers }: TrackerOptions = {}): readonly DeclaredScript[] {
-  return scripts.filter(({ src, consent }) => {
-    const resolved = resolveTracker({ src }, { choices: config.hostChoices, trackers });
-    if (resolved) return resolved.decision === 'keep';
-    return config.heldWhenConsentOff === false || onlyNecessary(consent);
+  return scripts.filter(script => {
+    const resolved = resolveTracker(script, { choices: config.hostChoices, trackers });
+    if (resolved?.listed || resolved?.explicit) return resolved.decision === 'keep';
+    return config.heldWhenConsentOff === false || onlyNecessary(script.consent);
   });
 }
 
@@ -22,7 +22,7 @@ export function scriptsDeliveredWhenConsentOff({ scripts, config }: {
 export function holdTrackerScripts({ scripts }: { scripts: readonly DeclaredScript[] }, options: TrackerOptions = {}): DeclaredScript[] {
   return scripts.flatMap(script => {
     const resolved = resolveTracker(script, options);
-    if (!resolved) return [script];
+    if (!resolved?.listed && !resolved?.explicit) return [script];
     if (resolved.decision === 'keep') return [{ src: script.src }];
     if (resolved.decision === 'remove') return [];
     return [{ ...script, consent: resolved.categories }];

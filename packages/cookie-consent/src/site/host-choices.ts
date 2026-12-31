@@ -1,14 +1,22 @@
 /** @file Records the owner's Keep, Ask or Remove for one known tracker host in the published policy. */
 import type { ConsentConfig, ConsentHostChoice } from '@jini-ai/core/contracts/site/cookie-consent';
 import { ToolInputError } from '@jini-ai/core';
-import { KNOWN_TRACKERS } from '../contracts/trackers.js';
+import { validateScripts } from '../contracts/scripts.js';
+import { KNOWN_TRACKERS, resolveTracker } from '../contracts/trackers.js';
 import type { ConsentServicePorts } from './service.js';
 import type { SiteConsentRevision, SiteConsentState, SiteConsentStore } from './revisions.js';
 
 export type HostDecision = { principalId: string; host: string; signal?: AbortSignal | undefined } & ConsentHostChoice;
 
-function decisionFor({ host, choice, category }: HostDecision, trackers = KNOWN_TRACKERS): ConsentHostChoice {
-  if (!trackers.some(tracker => tracker.host === host)) throw new ToolInputError({ message: `Unknown tracker host: ${host}.` });
+async function declared(ports: ConsentServicePorts, host: string): Promise<boolean> {
+  const evidence = await ports.declarationEvidence?.({ path: '/' });
+  return validateScripts({ scripts: evidence?.scripts }).scripts.some(script =>
+    resolveTracker(script, { trackers: ports.trackers })?.tracker.host === host);
+}
+
+async function decisionFor({ host, choice, category }: HostDecision, ports: ConsentServicePorts): Promise<ConsentHostChoice> {
+  const trackers = ports.trackers ?? KNOWN_TRACKERS;
+  if (!trackers.some(tracker => tracker.host === host) && !await declared(ports, host)) throw new ToolInputError({ message: `Unknown tracker host: ${host}.` });
   return category ? { choice, category } : { choice };
 }
 
@@ -46,7 +54,7 @@ export function createSiteConsentHostDecision({ ports, authorize, unpublishedPol
   return async function decideHost(input: HostDecision, _optional = {}) {
     const { principalId, host, signal } = input;
     const store = await authorize({ principalId, write: true });
-    const decision = decisionFor(input, ports.trackers);
+    const decision = await decisionFor(input, ports);
     const state = await store.read({});
     const { draftId, publishedId } = headIds(state);
     const base = state.published ? state.published.config : await unpublishedPolicy();

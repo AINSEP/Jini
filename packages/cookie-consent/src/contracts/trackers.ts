@@ -64,14 +64,23 @@ function ownerChoice(tracker: KnownTracker, choices: HostChoices | undefined) {
   return choices && Object.hasOwn(choices, tracker.host) ? choices[tracker.host] : undefined;
 }
 
-/** Resolve a listed resource once for delivery and reporting. Explicit categories override declarations. */
+function declaredHost(src: string, category: TrackerCategory | undefined): KnownTracker | undefined {
+  if (!category || !/^https?:\/\//i.test(src)) return undefined;
+  try {
+    const host = new URL(src).hostname.replace(/\.$/, '');
+    return { host, name: host, vendor: host, purpose: 'Declared script', category };
+  } catch { return undefined; }
+}
+
+/** Resolve a listed or declared resource once for delivery and reporting. Explicit categories override declarations. */
 export function resolveTracker({ src, consent }: DeclaredScript, options: TrackerOptions = {}) {
-  const tracker = matchTracker({ src }, options);
+  const declared = consent?.filter((value): value is TrackerCategory => value !== 'necessary');
+  const listed = matchTracker({ src }, options);
+  const tracker = listed ?? declaredHost(src, declared?.[0]);
   if (!tracker) return undefined;
   const owner = ownerChoice(tracker, options.choices);
-  const declared = consent?.filter((value): value is TrackerCategory => value !== 'necessary');
   const categories = declared?.length ? declared : [tracker.category];
-  return { tracker, decision: owner?.choice ?? 'ask', categories: owner?.category ? [owner.category] : categories };
+  return { tracker, listed: Boolean(listed), explicit: Boolean(owner), decision: owner?.choice ?? 'ask', categories: owner?.category ? [owner.category] : categories };
 }
 
 /** Whether a URL must be held, and for which category. `null` means deliver it as authored.

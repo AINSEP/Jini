@@ -6,7 +6,7 @@ import { declaredScriptDelivery } from './scripts.js';
 import { BANNER_MODES, CONFIG_ID, type BannerMode, type Category, type ClientConfig, type Evidence, type RegionMode } from '../contract.js';
 import { CONSENT_PLACEMENTS } from '../contracts/placements.js';
 import { BASE_CSS } from './base-css.js';
-import { matchTracker, type HostChoices, type TrackerOptions } from '../contracts/trackers.js';
+import { resolveTracker, type HostChoices, type TrackerOptions } from '../contracts/trackers.js';
 import { compileConsentCss, type ConsentAppearanceTokens, type ConsentCssProblem } from './css.js';
 
 export type ConsentPlacement = typeof CONSENT_PLACEMENTS[number];
@@ -125,7 +125,10 @@ ${b('do-not-sell', copy.doNotSellLabel, ' class="jini-consent-link" data-consent
 
 function clientAssets({ client, preview, ...options }: { client: RenderBannerConfig['client']; preview: boolean; } & TrackerOptions) {
   const delivery = declaredScriptDelivery({ scripts: client.scripts ?? [] }, options);
-  const trackerSources = delivery.scripts.filter(script => matchTracker(script, options)).map(script => script.src);
+  const trackerSources = delivery.scripts.filter(script => {
+    const item = resolveTracker(script, options);
+    return item?.listed || item?.explicit;
+  }).map(script => script.src);
   const extra = trackerSources.length ? { trackerSources } : {};
   return { head: preview ? '' : delivery.head, client: client.scripts ? { ...client, scripts: delivery.scripts, ...extra } : client };
 }

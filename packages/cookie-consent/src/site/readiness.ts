@@ -3,7 +3,7 @@
 import type { BannerMode, DeclaredScript } from '../contract.js';
 import { consentCategoryRows } from '../contracts/policy.js';
 import { scriptsDeliveredWhenConsentOff, validateScripts } from '../contracts/scripts.js';
-import { trackerHold, type TrackerOptions, type HostChoices } from '../contracts/trackers.js';
+import { resolveTracker, type TrackerOptions, type HostChoices } from '../contracts/trackers.js';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
 import { PRIVACY_CONTACT_PLACEHOLDER } from './config.js';
@@ -75,9 +75,9 @@ function heldScriptWarning({ src, consent }: DeclaredScript, _optional = {}): Co
 
 /** A paused tracker has its own code so the host can offer Keep. A removed one is already decided. */
 function heldWarning(script: DeclaredScript, options: TrackerOptions): ConsentWarning | null {
-  const hold = trackerHold({ src: script.src }, options);
-  if (!hold) return heldScriptWarning(script);
-  if (hold.category === '') return null;
+  const hold = resolveTracker(script, options);
+  if (!hold?.listed && !hold?.explicit) return heldScriptWarning(script);
+  if (hold.decision === 'remove') return null;
   return { code: 'KNOWN_TRACKER_PAUSED', source: script.src, host: hold.tracker.host,
     message: 'Tracking is paused until you choose Keep or turn the banner on.' };
 }
