@@ -3,8 +3,8 @@
  * slide's marked text editable and writes what is typed back: into the slide's HTML by replacing only that text,
  * or into the structured field the element shows. Only plain strings cross from the frame to the slide.
  */
-import { slideContent, type SlideContent } from '../../slides.js';
 import { encodeText, fieldStampAttribute, readField, textStampAttribute, writeField } from '../typed-text.js';
+import { createSlideWriter, type SlideWriter, type SlideWriterHost } from './slide-writer.js';
 
 export type TypingRect = { x: number; y: number; width: number; height: number };
 
@@ -26,19 +26,14 @@ export type TypingRun = {
 };
 
 /** A place the editor lays its own input over, in a frame where it cannot type in place. */
-export type TypingTarget = { key: string; rect: TypingRect; run(): TypingRun };
+export type TypingTarget = { key: string; element: Element; rect: TypingRect; run(): TypingRun };
 
-export type SlideTypingHost = {
-  /** What the frame was drawn from, and so what its marks point into. */
-  content: SlideContent;
-  /** What the editor holds now, which a rewrite from elsewhere changes while the frame still shows the old text. */
-  current(): SlideContent;
+export type SlideTypingHost = SlideWriterHost & {
   /** False where CSS zoom does not reach inside the frame, so a caret there would land in the wrong place. */
   zoomed: boolean;
-  /** False while an action is pending, the draft is stale, or the frame is about to be replaced. */
-  canType(): boolean;
-  commit(content: SlideContent): void;
   openRun(run: TypingRun): void;
+  /** Shared with whatever else writes this frame's slide, so that their offsets stay true together. */
+  writer?: SlideWriter;
 };
 
 const runMarker = 'data-jini-typing';
@@ -149,38 +144,12 @@ function nearest(runs: readonly Run[], x: number, y: number) {
   return runs.reduce((best, run) => distance(run) < distance(best) ? run : best);
 }
 
-/** The slide as the frame has written it so far, and where each run of marked text now sits in its HTML. */
-function createSlideWriter({ content, current, canType, commit }: Pick<SlideTypingHost, 'content' | 'current' | 'canType' | 'commit'>) {
-  let written = content;
-  const runs: Run[] = [];
-
-  const save = (next: SlideContent) => {
-    // The assistant can rewrite a slide while it is typed on, and the marks fit only the text they were drawn from.
-    if (!canType() || JSON.stringify(current()) !== JSON.stringify(written)) return false;
-    if (!slideContent.safeParse(next).success) return false;
-    written = next;
-    commit(next);
-    return true;
-  };
-
-  /** `words` is the text without the source's own indentation, which is kept around it. */
-  function writeRun(run: Run, words: string) {
-    if (written.layout !== 'html') return false;
-    const source = written.html;
-    // Browsers type non-breaking spaces to hold the caret. Keep them only where the author already used one.
-    const value = run.nbsp ? words : words.replaceAll('\u00a0', ' ');
-    const text = run.source.lead + encodeText(value) + run.source.tail;
-    if (!save({ ...written, html: source.slice(0, run.start) + text + source.slice(run.end) })) return false;
-    const shift = run.start + text.length - run.end;
-    for (const other of runs) if (other.start > run.start) { other.start += shift; other.end += shift; }
-    run.end += shift;
-    return true;
-  }
-
-  return { runs, save, writeRun, written: () => written };
+/** `words` is the text without the source's own indentation, which is kept around it. */
+function writeRun(writer: SlideWriter, run: Run, words: string) {
+  // Browsers type non-breaking spaces to hold the caret. Keep them only where the author already used one.
+  const value = run.nbsp ? words : words.replaceAll('\u00a0', ' ');
+  return writer.replace(run, run.source.lead + encodeText(value) + run.source.tail);
 }
-
-type SlideWriter = ReturnType<typeof createSlideWriter>;
 
 const preformatted = (element: Element) => computed(element)?.whiteSpace?.startsWith('pre') ?? false;
 
@@ -221,11 +190,11 @@ function collectMarkedText(doc: Document, writer: SlideWriter, fields: Map<Eleme
   for (const element of doc.querySelectorAll<HTMLElement>(`[${textStampAttribute}]`)) {
     const own = markedRuns(element, content.html);
     if (!own) continue;
-    writer.runs.push(...own);
+    writer.ranges.push(...own);
     if (element.childNodes.length === 1 && !element.closest('svg')) {
       const run = own[0]!;
       const multiline = run.multiline;
-      addField(fields, { element, multiline, write: (typed) => writer.writeRun(run, multiline ? typed : trimSpace(typed)) });
+      addField(fields, { element, multiline, write: (typed) => writeRun(writer, run, multiline ? typed : trimSpace(typed)) });
     }
     else mixed.set(element, own);
   }
@@ -240,7 +209,7 @@ function typingRun(writer: SlideWriter, run: Run): TypingRun {
     value, multiline: run.multiline, rect: rectOf(run), fontSize: fontSizeOf(run.element), font: fontOf(run.element),
     cover: () => coverRun(run),
     type(next) {
-      if (writer.writeRun(run, next)) {
+      if (writeRun(writer, run, next)) {
         value = next;
         run.node.nodeValue = run.drawn.lead + next + run.drawn.tail;
       }
@@ -280,7 +249,7 @@ function overlayPlaces(writer: SlideWriter, fields: Map<Element, Field>, mixed: 
     ...[...fields.values()].map((entry) => ({ element: entry.element as Element, rect: () => plainRect(entry.element.getBoundingClientRect?.()), run: () => wholeField(entry) })),
     ...[...mixed.values()].flat().map((run) => ({ element: run.element, rect: () => rectOf(run), run: () => typingRun(writer, run) })),
   ].sort((a, b) => documentOrder(a.element, b.element));
-  return (): TypingTarget[] => places.map(({ rect, run }, index) => ({ key: `place:${index}`, rect: rect(), run }));
+  return (): TypingTarget[] => places.map(({ element, rect, run }, index) => ({ key: `place:${index}`, element, rect: rect(), run }));
 }
 
 function openToTyping(fields: Map<Element, Field>, mixed: Map<Element, Run[]>) {
@@ -352,9 +321,10 @@ function listenForOpening(doc: Document, fields: Map<Element, Field>, mixed: Map
  * Returns nothing when the text can be typed over inside the frame. Where it cannot, returns the places for the
  * editor to lay its own input over, which needs no events from the frame.
  */
-export function bindSlideTyping(doc: Document, { content, current, zoomed, canType, commit, openRun }: SlideTypingHost) {
+export function bindSlideTyping(doc: Document, host: SlideTypingHost) {
+  const { zoomed, canType, openRun } = host;
   const inPlace = zoomed && reportsEvents(doc);
-  const writer = createSlideWriter({ content, current, canType, commit });
+  const writer = host.writer ?? createSlideWriter(host);
   const fields = new Map<Element, Field>();
   collectStructuredFields(doc, writer, fields);
   const mixed = collectMarkedText(doc, writer, fields);

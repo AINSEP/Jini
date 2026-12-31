@@ -12,7 +12,7 @@ import { DeckToolbar } from './DeckToolbar.js';
 import { useEditorFullscreen } from './fullscreen.js';
 import { DeckStyleForm, SlideMarkupDialog } from './HtmlDeckTools.js';
 import { useDeck } from './live-decks.js';
-import type { DocumentsUi, OfficeBridge } from './ports.js';
+import type { DocumentsUi, OfficeBridge, SlideBoxGestures } from './ports.js';
 import { Presenter } from './Presenter.js';
 import { presentDeck, useDeckController } from './useDeckController.js';
 import { DeckContext, type DeckInternals } from './useDeckEditor.js';
@@ -31,6 +31,8 @@ type EditorProps = Pick<DeckDeleteControls, 'onRequestDelete'> & {
   children?: ReactNode;
   /** Heading level for the deck title when embedded under a host heading. Defaults to 1. */
   headingLevel?: 1 | 2 | 3 | 4 | 5 | 6 | undefined;
+  /** Opt-in: moving and resizing boxes on HTML slides, such as `interactBoxGestures` from `./slides/interact`. */
+  boxGestures?: SlideBoxGestures | undefined;
   useDeckHook?: typeof useDeck;
 };
 
@@ -102,7 +104,7 @@ function editorState(fullscreen: boolean, fallback: unknown, details: ReturnType
   };
 }
 
-function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, children, headingLevel, useDeckControllerHook = useDeckController,
+function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, children, headingLevel, boxGestures, useDeckControllerHook = useDeckController,
   useSlideDropHook = useSlideDrop, useEditorFullscreenHook = ui.useFullscreen ?? useEditorFullscreen,
   useDetailsPanelHook = useDetailsPanel }: SessionProps) {
   // The slides root also holds the drag preview, so it goes full screen when there is one around the editor.
@@ -116,7 +118,7 @@ function DeckSession({ ui, deck, bridge, write, presentation, onRequestDelete, c
   const details = useDetailsPanelHook(root, Boolean(editor.draft));
   const drop = useSlideDropHook({ ui, state, action, deck, library, write, run });
   const internals: DeckInternals = {
-    ui, bridge, write, run, openTool, onRequestDelete, deleteDeck: bridge.deleteDeck, presenting: Boolean(presentation), headingLevel, details,
+    ui, bridge, write, run, openTool, onRequestDelete, deleteDeck: bridge.deleteDeck, presenting: Boolean(presentation), headingLevel, details, boxGestures,
     view: { filmstrip, setFilmstrip, zoom, setZoom },
   };
   const notices = <DeckNotices ui={ui} action={action} droppable={Boolean(library)} over={drop.over} />;

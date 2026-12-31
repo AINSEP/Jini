@@ -1,5 +1,8 @@
 import type { Capability } from './index.js';
 
+/** A committed manifest row: only what its own entry decides, so adding one entry changes no other row. */
+type CapabilityRow = Omit<Capability, 'guardPhrases'>;
+
 export function tokens(text: string): string[] {
   return text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().match(/[a-z0-9]+/g) ?? [];
 }
@@ -10,7 +13,7 @@ function frequency(words: Iterable<string>): Map<string, number> {
   return counts;
 }
 
-export function indexCapabilities(capabilities: Capability[]) {
+export function indexCapabilities<Row extends CapabilityRow>(capabilities: Row[]) {
   const documents = capabilities.map(capability => {
     const words = tokens([capability.capability, ...capability.keywords, ...capability.guardKeywords].join(' '));
     return { capability, length: words.length, counts: frequency(words) };
@@ -29,11 +32,14 @@ export function indexCapabilities(capabilities: Capability[]) {
   }));
 }
 
-export function scoreGuardPhrases(capabilities: Capability[]): Capability[] {
+/** Adds each row's blocking phrases with their rarity across all the rows, which is why the scores
+ * are computed on load and never committed. */
+export function scoreGuardPhrases(capabilities: CapabilityRow[]): Capability[] {
   return indexCapabilities(capabilities).map(({ capability, weight }) => {
     const phrases = [...capability.guardKeywords, ...capability.guardIdentifiers];
     // Publish the scores for the phrases that can trigger a block. The hook
     // can rank its matches without indexing thousands of unrelated exports.
+    // Publishing happens on load, which indexes every row once; ranking then indexes nothing.
     const guardPhrases = phrases.map(phrase => {
       const words = tokens(phrase);
       const score = [...new Set(words)].reduce((sum, term) => sum + weight(term), 0);

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { agentHandleProps, agentSubHandle } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
 import { DEFAULT_AGENT_CLI_ENV_FIELDS } from '../../constants.js';
@@ -19,6 +19,8 @@ import { useApiKeyView, useByokPane, useExecutionTabView } from './ExecutionTab.
 import { ByokProviderForm } from './ByokProviderForm.js';
 import { LocalCliAgentList } from './LocalCliAgentList.js';
 import { ProviderChipGroup } from './ProviderChipGroup.js';
+import { SimpleKeyConnect } from './SimpleKeyConnect.js';
+import type { SimpleKeyConnectHost } from './SimpleKeyConnect.hooks.js';
 
 export interface ExecutionTabProps {
   config: ExecutionConfig;
@@ -95,6 +97,19 @@ export interface ExecutionTabProps {
    *  model discovery and a failed Test connection. */
   describeProbeError?: (error: unknown) => string;
   /**
+   * Opt-in short way in for the API key side: one key box and one Connect button on top, and every
+   * existing control (provider rows, Base URL, Max tokens, both footers) inside a closed Advanced
+   * section below. Pass the host's credential controller (the same one behind `apiKeyFooter` and
+   * `formFooter`), plus `removeKey` to offer Remove key. Connect reads the provider from the key's
+   * start, shows it before anything is sent, tests the key, picks the first listed model and saves
+   * through the controller's own `saveKey` and `saveSettings`. Omitted: the tab renders as before.
+   */
+  simpleKeyConnect?: SimpleKeyConnectHost | undefined;
+  /** Shown under the detected agents on the Local CLI side only: not on the API key side, and not while
+   *  `apiKeyFirst` holds the API key side open, whichever mode is saved. For controls that are about the local
+   *  CLI process itself. Omitted, that side is the agent list alone. */
+  localCliFooter?: ReactNode;
+  /**
    * This tab's own agent handle, published by the host. Every interactive control below — the mode
    * switch, every provider chip, the whole BYOK card, and every detected-CLI card — derives its own
    * `data-agent-*` handle from this ONE base via `agentHandleProps`/`agentSubHandle`. Omit and no
@@ -150,6 +165,8 @@ export function ExecutionTab({
   canDiscoverModels: hostCanDiscoverModels = true,
   credentialRead,
   describeProbeError,
+  simpleKeyConnect,
+  localCliFooter,
   agentHandle,
   useTHook = useT,
   useExecutionTabViewHook = useExecutionTabView,
@@ -174,15 +191,18 @@ export function ExecutionTab({
       />
 
       {shownMode === 'local-cli' ? (
-        <LocalCliPane
-          config={config}
-          onConfigChange={onConfigChange}
-          tab={tab}
-          cliEnvFields={cliEnvFields}
-          renderAgentIcon={renderAgentIcon}
-          localCliScopeLabel={localCliScopeLabel}
-          agentHandle={agentHandle}
-        />
+        <>
+          <LocalCliPane
+            config={config}
+            onConfigChange={onConfigChange}
+            tab={tab}
+            cliEnvFields={cliEnvFields}
+            renderAgentIcon={renderAgentIcon}
+            localCliScopeLabel={localCliScopeLabel}
+            agentHandle={agentHandle}
+          />
+          {localCliFooter}
+        </>
       ) : (
         <ByokPane
           config={config}
@@ -194,6 +214,7 @@ export function ExecutionTab({
           canListModels={typeof port.listModels === 'function'}
           approval={{ commitBaseUrl, isBaseUrlApproved }}
           formProps={{ apiKeyFooter, formFooter, apiKeyStoredExternally, apiKeyPlaceholder }}
+          simpleKeyConnect={simpleKeyConnect}
           agentHandle={agentHandle}
         />
       )}
@@ -259,7 +280,7 @@ function ExecutionModeSwitch({ modes, activeMode, localCliUnavailableReason, onS
 
 /** The BYOK half of the tab: protocol and gateway chip rows over the credential card. */
 function ByokPane({
-  config, onConfigChange, presets, selectedPreset, tab, canDiscoverModels, canListModels, approval, formProps, agentHandle,
+  config, onConfigChange, presets, selectedPreset, tab, canDiscoverModels, canListModels, approval, formProps, simpleKeyConnect, agentHandle,
   useTHook = useT,
   useByokPaneHook = useByokPane,
 }: {
@@ -277,6 +298,7 @@ function ByokPane({
     apiKeyStoredExternally: boolean | undefined;
     apiKeyPlaceholder: string | undefined;
   };
+  simpleKeyConnect: SimpleKeyConnectHost | undefined;
   agentHandle: string | undefined;
   useTHook?: typeof useT;
   useByokPaneHook?: typeof useByokPane;
@@ -286,8 +308,8 @@ function ByokPane({
     config, onConfigChange, presets, selectedPreset, ...approval, canDiscoverModels: canDiscoverModels && canListModels,
   });
   const chipProps = { selectedPresetId, configuredPresetIds, onSelect: selectPreset, configuredLabel: t('Configured'), unsetLabel: t('Not configured') };
-  return (
-    <section className="jini-settings-section jini-settings-byok">
+  const full = (
+    <>
       <ProviderChipGroup
         {...chipProps}
         label={t('Protocols')}
@@ -326,7 +348,50 @@ function ByokPane({
         {...(formProps.apiKeyStoredExternally !== undefined ? { apiKeyStoredExternally: formProps.apiKeyStoredExternally } : {})}
         {...(formProps.apiKeyPlaceholder !== undefined ? { apiKeyPlaceholder: formProps.apiKeyPlaceholder } : {})}
       />
+    </>
+  );
+  return (
+    <section className="jini-settings-section jini-settings-byok">
+      {simpleKeyConnect ? (
+        <SimpleByokLayout
+          connect={{ config, onConfigChange, presets, tab, canListModels, commitBaseUrl: approval.commitBaseUrl, host: simpleKeyConnect }}
+          agentHandle={agentHandle}
+        >
+          {full}
+        </SimpleByokLayout>
+      ) : full}
     </section>
+  );
+}
+
+/** `simpleKeyConnect`'s layout: the short form on top, the whole existing form under a closed Advanced. */
+function SimpleByokLayout({ connect, agentHandle, children, useTHook = useT }: {
+  connect: Omit<Parameters<typeof SimpleKeyConnect>[0], 'onChangeModel' | 'agentHandle'>;
+  agentHandle: string | undefined;
+  children: ReactNode;
+  useTHook?: typeof useT;
+}) {
+  const t = useTHook();
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const advancedRef = useRef<HTMLDetailsElement>(null);
+  // The model picker is in the full form, so Change model opens it there.
+  const openModelPicker = () => {
+    setAdvancedOpen(true);
+    advancedRef.current?.scrollIntoView?.({ block: 'nearest' });
+  };
+  return (
+    <>
+      <SimpleKeyConnect {...connect} onChangeModel={openModelPicker} {...subHandleProps(agentHandle, 'simple')} />
+      <details
+        ref={advancedRef}
+        className="jini-byok-more"
+        open={advancedOpen}
+        onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+      >
+        <summary>{t('Advanced')}</summary>
+        <div className="jini-byok-more-body">{children}</div>
+      </details>
+    </>
   );
 }
 

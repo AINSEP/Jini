@@ -199,7 +199,7 @@ function registerDeckReads({ registry, store, assets }: Ports & { registry: Slid
     risk: 'read', apply: ({ id, slideId }, caller) => {
       const deck = savedDeck(store, { id }, caller);
       if (caller.actor === 'user') return deck;
-      if (!slideId) return { ...outline(deck), style: deck.style };
+      if (!slideId) return { ...outline(deck), ...(deck.style && { style: deck.style }) };
       const slide = deck.slides.find((item) => item.id === slideId);
       if (!slide) throw new OfficeError('invalid-data', 'This slide is unavailable.');
       return { id: deck.id, ...(deck.slug && { slug: deck.slug }), revision: deck.revision, slide };

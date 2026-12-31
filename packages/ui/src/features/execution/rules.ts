@@ -24,6 +24,10 @@ import type {
   ReasoningModelGroup,
 } from '@jini-ai/core/contracts/execution';
 
+// The one-box key form's guess lives in its own file to keep this one under the size limit.
+export { recognizeKeyProvider } from './key-provider.js';
+export type { KeyProviderGuess } from './key-provider.js';
+
 /**
  * Pure decision logic for the execution tab. Everything here is total and
  * side-effect free so the React layer stays a thin renderer — same split the

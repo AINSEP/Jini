@@ -39,6 +39,17 @@ describe('ObservabilityPage', () => {
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/^\/observability\/product-usage\?since=/), expect.any(Object));
   });
 
+  it('keeps the event count beside its name on a narrow screen', async () => {
+    const rows = [{ name: 'panel_opened', count: 7, firstSeenAt: 1_000, lastSeenAt: 2_000, sampled: false }];
+    render(<ObservabilityPage data={{ readProductUsage: answer(rows) }} />);
+    await screen.findByText('panel_opened');
+    // The stylesheet drops this class's columns into the opened row when the table is narrow.
+    const dropped = (cell: Element | null) => cell!.classList.contains('jini-obs-extra');
+    const headings = screen.getAllByRole('columnheader').map(heading => [heading.textContent!.replace(/[^A-Za-z ]/g, '').trim(), dropped(heading)]);
+    expect(headings).toEqual([['Event', false], ['Count', false], ['First seen', true], ['Last seen', true]]);
+    expect(dropped(screen.getByText('7').closest('td'))).toBe(false);
+  });
+
   it('describes a built-in tab without changing its label', async () => {
     const description = 'Investigate recorded errors and crashes.';
     const translate = (key: string) => key === description ? 'Inspect saved failures.' : key;
