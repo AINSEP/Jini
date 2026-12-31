@@ -603,6 +603,10 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
   while (true) {
     const outcome = await runSingleOllamaRequest(options, messages, emitEnd);
     lastFinishReason = outcome.finishReason;
+    if (!endGuard.hasEnded() && outcome.finishReason === null) {
+      options.onEvent({ type: 'error', message: 'Ollama stream ended before the final record' });
+      emitEnd('error');
+    }
 
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }, { finishReason: outcome.finishReason }) });
     if (verdict.stop || !executeTool) {
@@ -612,7 +616,10 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
     toolTurns += 1;
 
     const assistantToolCalls = buildOllamaAssistantToolCalls({ toolCalls: outcome.toolCalls });
-    const toolResultMessages = await executeOllamaToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });
+    const batch = await endGuard.runTools(options.signal, executeTool, guarded =>
+      executeOllamaToolCalls({ executeTool: guarded, calls: outcome.toolCalls, onEvent: options.onEvent }));
+    if (!batch) break;
+    const toolResultMessages = batch;
 
     messages = [
       ...messages,

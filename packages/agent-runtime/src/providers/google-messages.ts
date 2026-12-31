@@ -711,6 +711,7 @@ function googleTurnFailure({ toolTurns, outcome }: { toolTurns: number; outcome:
   if (outcome.toolCalls.length > 0 && outcome.finishReason?.toUpperCase() !== 'STOP') {
     return `Google requested tools without finishing the reply normally (${reason})`;
   }
+  if (outcome.finishReason === null && outcome.text.trim()) return 'Google stream ended before a finish reason';
   return isFailedEmptyGoogleTurn({ toolTurns, outcome }) ? `Google returned no text or tool calls (${reason})` : null;
 }
 
@@ -765,7 +766,10 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
     emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
 
     const modelParts = buildGoogleAssistantParts({ text: outcome.text, toolCalls: outcome.toolCalls });
-    const { functionResponseParts, followUpParts } = await executeGoogleToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });
+    const batch = await endGuard.runTools(options.signal, executeTool, guarded =>
+      executeGoogleToolCalls({ executeTool: guarded, calls: outcome.toolCalls, onEvent: options.onEvent }));
+    if (!batch) break;
+    const { functionResponseParts, followUpParts } = batch;
 
     contents = [
       ...contents,

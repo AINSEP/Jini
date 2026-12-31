@@ -33,7 +33,13 @@ export function providerEndEvent(reason: TurnEndReason): { readonly type: 'end';
   return { type: 'end', reason, ...(reason === 'output_limit' ? { status: 'succeeded' } : {}) };
 }
 
+import { abortable } from '@jini-ai/core/provider-entry';
+
+type Executor<C, R> = ((call: C) => Promise<R>) & { prepareMessage?: (calls: readonly C[]) => Promise<void> };
+
 interface TurnEndGuard {
+  runTools<C, R, T>(signal: AbortSignal | undefined, execute: Executor<C, R>,
+    batch: (guarded: Executor<C, R>) => Promise<T>): Promise<T | undefined>;
   /** Emits the end event via `onEvent` on the first call; every subsequent call (any reason) is a silent no-op. */
   readonly emitEnd: (reason: TurnEndReason) => void;
   /** True once `emitEnd` has fired. */
@@ -51,6 +57,21 @@ export function createTurnEndGuard<Event>(
       if (ended) return;
       ended = true;
       onEvent(makeEndEvent(reason));
+    },
+    async runTools<C, R, T>(signal: AbortSignal | undefined, execute: Executor<C, R>,
+      batch: (guarded: Executor<C, R>) => Promise<T>) {
+      if (!signal) return batch(execute);
+      // Cancel each wait separately so a late approval cannot dispatch the next call.
+      const guarded: Executor<C, R> = call => abortable(signal, () => execute(call));
+      const prepare = execute.prepareMessage;
+      if (prepare) guarded.prepareMessage = calls => abortable(signal, () => prepare.call(execute, calls));
+      try {
+        return await batch(guarded);
+      } catch (error) {
+        if (!signal.aborted || error !== signal.reason) throw error;
+        this.emitEnd('error');
+        return undefined;
+      }
     },
     hasEnded(): boolean {
       return ended;

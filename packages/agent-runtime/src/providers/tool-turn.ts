@@ -228,9 +228,18 @@ function forwardAdapterEvents(
   { errorFromContentPrefix = false }: { errorFromContentPrefix?: boolean } = {},
 ) {
   let endReason: string | null = null;
+  // Google already validates the candidate against its own finish reason.
+  let needsAnswer = input.protocol !== 'google';
   const onEvent = (event: AdapterLoopEvent): void => {
     if (event.type === 'fabricated_role_marker') return;
-    if (event.type === 'end') endReason = event.reason;
+    if (event.type === 'tool_use' || (event.type === 'text_delta' && event.delta.trim())) needsAnswer = false;
+    if (event.type === 'end') {
+      if (needsAnswer && event.reason === 'stop') {
+        projection.onEvent({ type: 'error', message: 'Provider returned no text or tool calls' });
+        event = { type: 'end', reason: 'error' };
+      }
+      endReason = event.reason;
+    }
     if (event.type === 'tool_result') {
       const content = describeToolResultContent(event.content);
       input.onEvent({ type: 'tool_result', toolUseId: event.toolUseId, content, isError: event.isError || (errorFromContentPrefix && content.startsWith(TOOL_ERROR_PREFIX.trimEnd())) });
