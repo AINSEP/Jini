@@ -17,6 +17,7 @@ import type { WarmClaudeOptions } from '../warm-claude.js';
 import { shimArgv } from './shim-argv.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
 import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 type DeferToolSetup = (reply: () => void) => void;
 
@@ -137,6 +138,8 @@ function fixture({ launcher = 'claude', approvals, allowUnheldDeletes, noScratch
     agentRuntime: noScratch ? withoutScratch : agentRuntime,
   }, {
     ...approvals,
+    // With no approval port, a launch that is not about the delete card states the user's waiver for it.
+    ...(approvals ? {} : { readAgentBehavior: readWaivedDeleteCard }),
     ...(allowUnheldDeletes === undefined ? {} : { readAgentBehavior: async () => ({ askBeforeBrowserPosting: true,
       allowBuiltInTools: true, allowDesktopControl: false, allowTerminalTool: false, allowDeleteWithoutApproval: allowUnheldDeletes, reuseExistingItem: true }) }),
     cliIsolation: cliIsolation ?? (projectServers ? 'inherit-user' : 'app'),

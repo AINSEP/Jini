@@ -6,6 +6,8 @@ import { createAskChoiceTool, type AskChoicePolicy } from '../tools/ask-choice/i
 import { messages, presentation, createSurfaceExchangeStore } from '../tools/ask-choice/__tests__/fixtures.js';
 import { createAskChoiceAnswerTicketStore } from '../tools/ask-choice/index.js';
 import { buildFederatedMcpRegistrations } from '../federation/index.js';
+import * as federationEntry from '../federation/index.js';
+import * as approvalsEntry from '../federation/approvals/index.js';
 import { InMemoryMcpSession, ScriptedMcpStdioChannel } from '../federation/testing/index.js';
 import type { ToolExecutionOptions } from '@jini-ai/core';
 
@@ -23,6 +25,11 @@ test.each([
   });
   expect(manifest.jini.entries[subpath]).toBe(runtime);
   expect(existsSync(new URL(`../${source}.ts`, import.meta.url))).toBe(true);
+});
+
+test.each(['defaultFederationMessages', 'writeShapedInputNames'] as const)('the approvals entry exports %s, the same object as the federation entry', name => {
+  expect(federationEntry[name]).toBeDefined();
+  expect((approvalsEntry as Record<string, unknown>)[name]).toBe(federationEntry[name]);
 });
 
 test('daemon requests use object inputs and forward headers and JSON bodies', async () => {
