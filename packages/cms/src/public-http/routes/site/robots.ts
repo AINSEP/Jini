@@ -1,3 +1,4 @@
+import { serializeRobots, withCrawlerRules } from "../../../seo/crawler-policy.js";
 import { buildRobots } from "../../../seo/sitemap.js";
 import { textDocument, withServingOrigin, type PublicSeoRawRoute } from "./seo-route-shared.js";
 
@@ -11,6 +12,7 @@ export interface RobotsRouteDeps {
   readonly seoReady: Promise<void>;
   /** The `Cache-Control` value of a successful answer. */
   readonly cacheControl: string;
+  readonly crawlers?: Readonly<Record<string, "allow" | "block">>;
   readonly seoDeps: RobotsSeoDeps;
 }
 
@@ -25,14 +27,7 @@ export const robotsRoute: PublicSeoRawRoute<RobotsRouteDeps> = {
   handle: async ({ raw, deps }) => {
     await deps.seoReady;
     const policy = await buildRobots({ deps: withServingOrigin({ raw, seoDeps: deps.seoDeps }), input: { workspaceId: deps.workspaceId } }, {});
-    const lines: string[] = [];
-    for (const rule of policy.rules) {
-      lines.push(`User-agent: ${rule.userAgent}`);
-      for (const path of rule.allow ?? []) lines.push(`Allow: ${path}`);
-      for (const path of rule.disallow ?? []) lines.push(`Disallow: ${path}`);
-      lines.push("");
-    }
-    for (const url of policy.sitemapUrls) lines.push(`Sitemap: ${url}`);
-    return textDocument({ body: lines.join("\n") + (lines.length > 0 ? "\n" : ""), contentType: "text/plain", cacheControl: deps.cacheControl });
+    const body = serializeRobots(deps.crawlers ? withCrawlerRules({ policy, crawlers: deps.crawlers }) : policy);
+    return textDocument({ body, contentType: "text/plain", cacheControl: deps.cacheControl });
   },
 };

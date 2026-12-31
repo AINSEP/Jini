@@ -14,3 +14,4 @@ export * from "./page-head.js";
 export * from "./write-service.js";
 export * from "./sitemap-documents.js";
 export * from "./html-plain-text.js";
+export { withCrawlerRules, serializeRobots } from "./crawler-policy.js";
