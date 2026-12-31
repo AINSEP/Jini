@@ -34,7 +34,7 @@ import type {
 } from './types.js';
 import type { AgentDiagnostic } from '@jini-ai/protocol';
 import { omitKeys } from '@jini-ai/core/records';
-import { completedDetections, DiscoveryProbeDenied, observeDetection, runDiscoveryStage, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
+import { probeRecorder, completedDetections, DiscoveryProbeDenied, observeDetection, runDiscoveryStage, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
 import { inAgentScope, inDetectionTurn, type PreferredAgents } from './agent-turns.js';
 export { capabilityProbeFailureFor, ensureAgentCapabilities } from './detection-capabilities.js';
 export type { AuthOnlyDiscoveryOptions } from './auth.js';
@@ -195,7 +195,9 @@ export type ProbedAgentModels = {
  */
 export async function probeAgentModels({ def }: { def: RuntimeAgentDef }, { configuredEnv = {}, amrProfileResolver = noopAmrProfileResolver, context, version, deps, force = false, state = defaultRuntimeState, env = process.env }: { state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnv?: Record<string, string>; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext; version?: string | null; deps?: ModelDiscoveryDeps; force?: boolean } = {}
 ): Promise<ProbedAgentModels> {
-  return inAgentScope({ agentId: def.id, work: () => probeModels({ def, configuredEnv, amrProfileResolver, state, env }, { context, version, deps, force }) });
+  const recorder = (deps ?? state.discoveryDeps)?.observability;
+  return probeRecorder.run(recorder, () => inAgentScope({ agentId: def.id,
+    work: () => probeModels({ def, configuredEnv, amrProfileResolver, state, env }, { context, version, deps, force }) }));
 }
 
 async function probeModels(
@@ -393,7 +395,7 @@ function safeProbe({ def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv
   // Auth-only observations depend on caller callbacks and must never populate the full inventory cache.
   const probeOnce = () => options.authOnly ? executeSafeProbe({ def, configuredEnv }, options) : cachedDetection({ def, configuredEnv }, options);
   // The turn is taken inside any host wrapper, so a wrapper that limits concurrency cannot stall it.
-  const work = () => inDetectionTurn({ agentId: def.id, work: probeOnce }, { preferred: options.preferred });
+  const work = () => inDetectionTurn({ agentId: def.id, work: () => probeRecorder.run(options.deps.observability, probeOnce) }, { preferred: options.preferred });
   // Wrap outside the cache so host decorations never enter the built-in inventory.
   return options.wrapProbeAgent ? runProbeWrapper({ def, run: work }, options.wrapProbeAgent) : work();
 }

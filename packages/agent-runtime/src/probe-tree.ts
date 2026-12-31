@@ -4,6 +4,8 @@
 import { ChildProcess } from 'node:child_process';
 import { signalChildProcessTree } from '@jini-ai/platform/process';
 
+export const probeStops = new WeakMap<object, 'host' | 'timeout'>();
+
 /** @returns Whether the child has exited or was ended by a signal. */
 function hasEnded(child: Pick<ChildProcess, 'exitCode' | 'signalCode'>): boolean {
   return child.exitCode != null || child.signalCode != null;
@@ -45,9 +47,14 @@ function signalChildAndDescendants(
  */
 export function killProbeTree(
   { child, signal }: { child: Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode' | 'kill'> | undefined; signal: NodeJS.Signals },
-  { ownGroup = false, signalProcess = process.kill }: { ownGroup?: boolean; signalProcess?: typeof process.kill } = {},
+  { ownGroup = false, signalProcess = process.kill, timedOut }: { timedOut?: boolean; ownGroup?: boolean; signalProcess?: typeof process.kill } = {},
 ): void {
   if (!child || hasEnded(child)) return;
+  rememberStop(child, timedOut);
   if (ownGroup && hasSignalablePid(child) && signalGroup({ pid: child.pid, signal, signalProcess })) return;
   signalChildAndDescendants({ child, signal });
+}
+
+function rememberStop(child: object, timedOut?: boolean) {
+  if (!probeStops.has(child)) probeStops.set(child, timedOut ? 'timeout' : 'host');
 }

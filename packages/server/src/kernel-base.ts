@@ -198,7 +198,8 @@ function createKernelAgentRuntime(
   const port = options.errors?.observability;
   return createHostedAgentRuntime({ env: hostOptions.hostEnv ?? process.env, hostOptions }, {
     onCapabilityProbeFailure: capabilityProbeWarning(hostOptions),
-    observability: port?.reportError ? { reportError: port.reportError.bind(port) } : undefined,
+    observability: port && { reportError: report => port.reportError?.(report),
+      activeTraceparent: () => port.activeTraceparent?.(), recordFinished: row => port.recordFinished?.(row) },
     // Memory-only composition has no persistent directory to delegate unless the host supplies one.
     appDataDir: options.storage.kind === 'sqlite' ? options.storage.dataDir : undefined,
   });

@@ -24,7 +24,7 @@ import {
 
 /** Per-CLI provider keys for a native runtime; see `@jini-ai/agent-runtime/provider-env`. */
 export interface NativeProviderEnvOptions {
-  readonly observability?: Pick<import('@jini-ai/core/contracts/observability').ObservabilityPort, 'reportError'>;
+  readonly observability?: Pick<import('@jini-ai/core/contracts/observability').ObservabilityPort, 'reportError' | 'activeTraceparent' | 'recordFinished'>;
   /** Owner opt-in: env names per agent id, or a getter so a settings change applies on the next probe or launch. */
   readonly cliProviderKeys: CliProviderKeys | (() => CliProviderKeys);
   readonly policy?: ProviderEnvPolicy;

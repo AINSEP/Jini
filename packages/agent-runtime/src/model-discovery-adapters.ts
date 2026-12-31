@@ -15,7 +15,7 @@ import { CLAUDE_CODE_INITIALIZE_ARGS, CLAUDE_CODE_INITIALIZE_REQUEST, initialize
 import { listProviderModels, type ProviderModelsInput } from './providers/model-catalog.js';
 import { killProbeTree } from './probe-tree.js';
 import { ambientCommandShell, execAgentFile, type AmbientCommandShell } from './invocation.js';
-import { observeDiscoveryProcess } from './discovery-policy.js';
+import { launchProbe, observeDiscoveryProcess } from './discovery-policy.js';
 import { scheduleProbeProcess } from './probe-scheduler.js';
 import { probeDroidSdk } from './model-discovery-sdk.js';
 import { readModelConfiguration } from './model-discovery-config.js';
@@ -306,7 +306,7 @@ function runProcess(input: Parameters<ModelDiscoveryDeps['process']['run']>[0]):
     // A failed metadata script can leave helpers in its group after it has exited itself.
     // Register before execFile so cancellation can find descendants before the leader is reaped.
     const killTree = () => killProbeTree({ child, signal: 'SIGKILL' });
-    const treeTimer = setTimeout(killTree, input.timeoutMs);
+    const treeTimer = setTimeout(() => killProbeTree({ child, signal: 'SIGKILL' }, { timedOut: true }), input.timeoutMs);
     const stopWatching = () => {
       clearTimeout(treeTimer);
       input.signal.removeEventListener('abort', killTree);
@@ -322,14 +322,14 @@ function runProcess(input: Parameters<ModelDiscoveryDeps['process']['run']>[0]):
     };
     try {
       input.signal.addEventListener('abort', killTree, { once: true });
-      child = execFile(invocation.command, invocation.args, options, (error, stdout, stderr) => {
+      child = launchProbe(env, env => execFile(invocation.command, invocation.args, { ...options, env }, (error, stdout, stderr) => {
         stopWatching();
         if (error) killTree();
         // Wait for a still-running child to close before settling; otherwise settle now.
         const settleOutcome = settle.bind(undefined, error, stdout, stderr);
         if (child?.pid && child.exitCode === null && child.signalCode === null) child.once('close', settleOutcome);
         else settleOutcome();
-      });
+      }));
     } catch (error) {
       stopWatching();
       reject(error);
