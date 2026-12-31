@@ -8,7 +8,8 @@ import { orFallback } from "@jini-ai/core/errors/idioms";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import type { TranscriptionResult, TranscriptionStream } from "../../index.js";
-import { MAX_STREAM_CHUNK_SAMPLES, speechStreamChannels } from "./preload/channels.js";
+import { MAX_PARTIAL_CHARS, MAX_STREAM_CHUNK_SAMPLES, STREAM_IDLE_TIMEOUT_MS, withinStreamBudget } from "../../core/speech-stream-limits.js";
+import { speechStreamChannels } from "./preload/channels.js";
 import { runSpeechIpc, type SpeechIpcErrorOptions } from "./speech-ipc-errors.js";
 import { assertTrustedSender, readSamples, type RegisterSpeechIpcArgs, type SpeechIpcEvent } from "./speech-ipc.js";
 import type { TranscriptionPort } from "../../index.js";
@@ -36,15 +37,8 @@ function logOpenProblem({ error, step }: { error: unknown; step: string }): void
   logger.warn({ message: `Could not ${step}` }, { meta: { failureClass: describeErrorForLog({ err: error }) } });
 }
 
-const IDLE_TIMEOUT_MS = 15_000;
 const MAX_STREAMS = 8;
 const MAX_STREAMS_PER_WINDOW = 2;
-const MAX_PARTIAL_CHARS = 20_000;
-// Audio captured while the recognizer was still starting arrives at once, so a minute is allowed
-// in hand. After that, twice real time.
-const BURST_SECONDS = 60;
-// A tiny message costs the main process as much to handle as this many samples.
-const MIN_CHARGE = 256;
 
 interface Entry {
   sender: SpeechStreamSender;
@@ -149,14 +143,6 @@ async function openEntry(args: StreamArgs, table: StreamTable, id: string, entry
   return id;
 }
 
-/** Charges the message to the stream's budget; false once it has sent more than a person could. */
-function withinBudget(entry: Entry, length: number, { maxSamples, now = Date.now }: Options): boolean {
-  entry.samples += length;
-  entry.charged += Math.max(length, MIN_CHARGE);
-  const seconds = BURST_SECONDS + (2 * (now() - entry.startedAt)) / 1000;
-  return entry.samples <= maxSamples && entry.charged <= entry.sampleRate * seconds;
-}
-
 function createHandlers(args: StreamArgs, table: StreamTable, options: Options) {
   const { messages } = args;
   const { now = Date.now, reporter } = options;
@@ -173,7 +159,7 @@ function createHandlers(args: StreamArgs, table: StreamTable, options: Options) 
       const data = readSamples(samples, MAX_STREAM_CHUNK_SAMPLES, messages);
       const entry = table.get(id, sender);
       if (!entry?.stream || entry.finishing) return false;
-      if (!withinBudget(entry, data.length, options)) {
+      if (!withinStreamBudget(entry, { length: data.length, maxSamples: options.maxSamples, now: now() })) {
         table.drop(id as string);
         return false;
       }
@@ -209,7 +195,7 @@ function createHandlers(args: StreamArgs, table: StreamTable, options: Options) 
 
 /** Register the live-recognition handlers; returns a disposer that also stops every recognizer. */
 export function registerSpeechStreamIpc(args: StreamArgs, options: Options): () => void {
-  const table = createStreamTable(options.idleTimeoutMs ?? IDLE_TIMEOUT_MS);
+  const table = createStreamTable(options.idleTimeoutMs ?? STREAM_IDLE_TIMEOUT_MS);
   const handlers = createHandlers(args, table, options);
   const channels = speechStreamChannels(args);
   const names = ["start", "audio", "finish", "cancel"] as const;
