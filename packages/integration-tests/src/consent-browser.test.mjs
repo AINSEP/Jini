@@ -1,10 +1,12 @@
 /** Exercise the shipped bundles with every request fulfilled locally. Build cookie-consent first. */
 import assert from 'node:assert/strict';
-import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { holdTrackerTags } from '../../cookie-consent/dist/site/hold-trackers.js';
 import { renderBanner } from '../../cookie-consent/dist/render/banner.js';
+
+// The package runs under Vitest. The same cases also run directly with node --test.
+const { test } = process.env.VITEST ? await import('vitest') : await import('node:test');
 
 const inline = `<script>const tag=document.createElement('script');tag.src='https://www.clarity.ms/tag/example';document.head.append(tag)</script>`;
 const remote = '<script defer src="https://bat.bing.com/bat.js"></script>';
@@ -17,8 +19,10 @@ for (const name of ['client.min.js', 'extensions.min.js']) {
 
 for (const [name, tags] of [['inline', inline], ['mixed', remote + inline]]) {
   test(name + ' theme waits for a decision and runs once', async t => {
-    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-    t.after(() => browser.close());
+    const executablePath = process.env.CHROMIUM_PATH ?? process.env.OBSERVABILITY_TEST_BROWSER;
+    const browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' });
+    if (t.onTestFinished) t.onTestFinished(() => browser.close());
+    else t.after(() => browser.close());
     const page = await browser.newPage();
     const errors = [];
     const requests = [];
