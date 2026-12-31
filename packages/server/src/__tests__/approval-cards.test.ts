@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { createAgentRuntimeBindings } from '@jini-ai/agent-runtime';
 import { DEFAULT_APPROVAL_CARDS, type ApprovalCardsSettings } from '@jini-ai/core/settings';
-import { DEFAULT_SURFACE_IDLE_TTL_MS } from '@jini-ai/daemon/surface-exchanges';
+import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
+import { createSurfaceExchangeStore, DEFAULT_SURFACE_IDLE_TTL_MS } from '@jini-ai/daemon/surface-exchanges';
 import { createSpawnPort } from '@jini-ai/node-adapters/process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APPROVAL_CARD_ANSWER_PATH, createApprovalCards } from '../approval-cards/index.js';
@@ -17,13 +18,13 @@ const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
 /** The test host's session: a header only its signed-in browser would hold. */
-const cards = (settings: () => ApprovalCardsSettings = () => DEFAULT_APPROVAL_CARDS) => createApprovalCards({
+const cards = (settings: () => ApprovalCardsSettings = () => DEFAULT_APPROVAL_CARDS, options: Parameters<typeof createApprovalCards>[1] = {}) => createApprovalCards({
   personForRun: () => ({ id: 'owner' }),
   resolvePerson: ({ headers }) => {
     const id = headers.get('x-test-session');
     return id ? { id } : undefined;
   },
-}, { readApprovalCards: settings });
+}, { ...options, readApprovalCards: settings });
 
 async function boot(config: Partial<CreateLocalNodeDaemonConfig<[], never>>): Promise<{ daemon: LocalNodeDaemon; dataDir: string }> {
   const dataDir = mkdtempSync(join(tmpdir(), 'approval-cards-'));
@@ -77,8 +78,8 @@ function answer(daemon: LocalNodeDaemon, card: Card, { session, decision = 'conf
   });
 }
 
-async function openRun(settings?: () => ApprovalCardsSettings) {
-  const { daemon } = await boot({ approvalCards: cards(settings), onRunStarted: () => {} });
+async function openRun(settings?: () => ApprovalCardsSettings, options?: Parameters<typeof createApprovalCards>[1]) {
+  const { daemon } = await boot({ approvalCards: cards(settings, options), onRunStarted: () => {} });
   const runId = await startRun(daemon);
   const ports = daemon.approvalPorts!;
   const context = { conversationId: 'chat', principalId: 'someone', turnId: runId, signal: new AbortController().signal };
@@ -90,6 +91,21 @@ async function openRun(settings?: () => ApprovalCardsSettings) {
 }
 
 describe('preset approval cards', () => {
+  it('opens and answers through the store supplied at boot', async () => {
+    const surfaceExchanges = createSurfaceExchangeStore({
+      clock: { nowMs: Date.now }, scheduler: createTimeoutScheduler({}),
+      idGenerator: { newId: () => 'abc-123' }, defaultChannel: 'mcp-ui',
+    });
+    const deliver = vi.spyOn(surfaceExchanges, 'deliver');
+    const { daemon, runId, remove } = await openRun(undefined, { surfaceExchanges });
+    const decision = remove();
+    const card = await nextCard(daemon, runId);
+    expect(card.exchangeId).toBe('abc-123');
+    expect((await answer(daemon, card, { session: 'owner' })).status).toBe(202);
+    await expect(decision).resolves.toEqual({ approved: true });
+    expect(deliver).toHaveBeenCalledOnce();
+  });
+
   it('holds a delete until the signed-in person it was raised for answers', async () => {
     const { daemon, runId, remove } = await openRun();
     const decision = remove();

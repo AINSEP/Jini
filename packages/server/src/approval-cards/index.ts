@@ -44,6 +44,8 @@ export interface ApprovalCardsRequired {
 }
 
 export interface ApprovalCardsOptions {
+  /** Share one host-owned store between the daemon's approval ports and answer route. */
+  readonly surfaceExchanges?: SurfaceExchangeStore;
   /** The person's Approval cards setting; omitted, the defaults apply. */
   readonly readApprovalCards?: ReadApprovalCards;
 }
@@ -176,7 +178,7 @@ export function createApprovalCards(required: ApprovalCardsRequired, options: Ap
   const readApprovalCards = options.readApprovalCards ?? (() => DEFAULT_APPROVAL_CARDS);
   return {
     bind({ lifecycle, clock }) {
-      const store = createSurfaceExchangeStore({ clock, scheduler: createTimeoutScheduler({}),
+      const store = options.surfaceExchanges ?? createSurfaceExchangeStore({ clock, scheduler: createTimeoutScheduler({}),
         idGenerator: { newId: () => randomUUID() }, defaultChannel: 'mcp-ui' });
       const bound: Bound = { store, lifecycle, clock };
       return {
