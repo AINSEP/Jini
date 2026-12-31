@@ -51,7 +51,8 @@ function passesUnlisted({ agent, modelId }: SelectionRequest, { savedModelId }: 
 }
 
 function acceptsSaved(agent: SelectableAgent, id?: string) {
-  return (agent.supportsCustomModel === true || agent.keepsSavedModel === true) && !!id && id !== 'default' && sanitizeCustomModel({ id }) === id;
+  const accepts = agent.supportsCustomModel === true || agent.keepsSavedModel === true;
+  return accepts && !!id && id !== 'default' && sanitizeCustomModel({ id }) === id;
 }
 
 export const DEFAULT_MODEL_OPTION: RuntimeModelOption = {

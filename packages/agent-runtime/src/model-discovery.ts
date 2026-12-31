@@ -143,7 +143,8 @@ function resolveFromCatalog(
   { context, catalog, config, fingerprint, resolvedAt }: { context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot; config: ScopedConfiguration; fingerprint: string; resolvedAt: string },
 ): DefaultModelResolution {
   if (missingResumedModel(context)) return RESUMED_MODEL_REQUIRED;
-  const selection = context.model || context.resumedModelId || catalog.defaultSelectionId || configuredOrRecent(config)
+  const requested = context.model || context.resumedModelId;
+  const selection = requested || catalog.defaultSelectionId || configuredOrRecent(config)
     || firstLaunchModel({ context, catalog });
   if (!selection) return { status: 'unresolved', reason: 'Native metadata did not resolve a default; pick a concrete model.' };
   const row = findRow(catalog.models, selection);
@@ -502,7 +503,8 @@ export function resolveModelForLaunch(required: LaunchModelRequest, optional: Mo
 
 function unresolvedLaunch({ def, context, effort }: LaunchModelRequest, catalog: ModelCatalogSnapshot,
   resolution: Extract<DefaultModelResolution, { status: 'unresolved' }>, options: ModelLaunchOptions): LaunchModel {
-  if (!(options.allowCliDefault ?? Boolean(effort)) || context.model || context.resumeSessionId || context.resumedModelId || options.catalogSelection) {
+  const requested = context.model || context.resumeSessionId || context.resumedModelId;
+  if (!(options.allowCliDefault ?? Boolean(effort)) || requested || options.catalogSelection) {
     throw new Error(resolution.reason);
   }
   const agent = { ...def, models: catalog.models, defaultModelResolution: resolution };

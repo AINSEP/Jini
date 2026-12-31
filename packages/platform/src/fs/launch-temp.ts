@@ -33,7 +33,7 @@ async function linuxStart(pid: number) {
   const stat = await fs.readFile('/proc/' + pid + '/stat', 'utf8');
   // The parenthesized command can contain spaces and closing parentheses. Start ticks are field 22.
   const ticks = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
-  if (!boot || !ticks || !/^\d+$/.test(ticks)) return;
+  if (!boot || !ticks || !/^\d+$/.test(ticks)) return undefined;
   return 'linux:' + boot.id + ':' + ticks;
 }
 
@@ -61,7 +61,8 @@ async function writerStart() {
 export async function recordLaunchTempOwner({ directory }: { directory: string }, _options = {}): Promise<string> {
   const info = await fs.lstat(directory);
   if (!info.isDirectory()) throw new Error('Expected a private launch directory');
-  const start = await (ownStart ??= writerStart());
+  ownStart ??= writerStart();
+  const start = await ownStart;
   const owner = { version: 1, host, namespace: await pidNamespace(), pid: process.pid, start, name: basename(directory), dev: info.dev, ino: info.ino };
   await fs.writeFile(join(directory, marker), JSON.stringify(owner), { flag: 'wx', mode: 0o600 });
   return directory;
@@ -121,10 +122,10 @@ function same(a: Stats, b: Stats) {
 async function readOwner(directory: string, root: Stats) {
   const path = join(directory, marker);
   const before = await fs.lstat(path);
-  if (!before.isFile() || before.nlink !== 1 || before.size > 1024 || !await ours(path, before)) return;
+  if (!before.isFile() || before.nlink !== 1 || before.size > 1024 || !await ours(path, before)) return undefined;
   const file = await fs.open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | constants.O_NONBLOCK);
   try {
-    if (!same(before, await file.stat())) return;
+    if (!same(before, await file.stat())) return undefined;
     return decode(await file.readFile('utf8'), directory, root, await pidNamespace());
   } finally { await file.close(); }
 }
@@ -157,8 +158,7 @@ export async function sweepLaunchTempDirectories({ parent, report }: { parent: s
     reportRead(error);
     return [];
   });
-  for (const name of names) {
-    if (!launchName.test(name)) continue;
+  for (const name of names.filter(entry => launchName.test(entry))) {
     const path = join(base, name);
     if (!await abandoned(path).catch(reportRead)) continue;
     try { await remove(path, { recursive: true }); }
