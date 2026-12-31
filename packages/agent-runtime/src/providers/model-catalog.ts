@@ -441,7 +441,7 @@ async function collectModelPages(
 ): Promise<ProviderModelsResponse> {
   const collected: ProviderModelOption[] = [];
   const cursors = new Set<string>();
-  while (input.projectPage || cursors.size < 100) {
+  while (cursors.size < 100) {
     const page = await fetchCatalogPage({ input, start, url, signal, pinnedAddress });
     if ('failure' in page) return page.failure;
     const { data, latencyMs } = page;

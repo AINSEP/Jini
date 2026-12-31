@@ -23,6 +23,8 @@ function agentReadinessRefusal({ agent, agentId, modelId, effort }: SelectionReq
 /** Validate an explicit selection against the same discovered inventory the picker displays.
  * Empty model/effort means the runtime default. Refusals include the current choices rather
  * than silently substituting a different model. Pure; O(agents + models + effort options).
+ * Pass `savedModelId`, the id already saved for this agent, so it stays usable after the live list
+ * drops it.
  * @example validateRuntimeSelection({ agents, agentId: 'runtime', modelId: 'catalog-model' });
  */
 export function validateRuntimeSelection({ agents, agentId, modelId, effort }: {
@@ -30,14 +32,22 @@ export function validateRuntimeSelection({ agents, agentId, modelId, effort }: {
   agentId: string;
   modelId?: string;
   effort?: string;
-}, _options = {}): string | null {
+}, { savedModelId }: { savedModelId?: string | undefined } = {}): string | null {
   const agent = agents.find(candidate => candidate.id === agentId && candidate.available);
   if (!agent) return `Unknown or unavailable agent '${agentId}'. Available agents: ${agents.filter(candidate => candidate.available).map(candidate => candidate.id).join(', ')}.`;
   const request = { agent, agentId, modelId, effort };
   const refusal = agentReadinessRefusal(request);
   if (refusal) return refusal;
-  if (acceptsSaved(agent, modelId) && !agent.models.some(row => row.id === modelId)) return null;
+  if (passesUnlisted(request, { savedModelId })) return null;
   return validateRuntimeModelSelection(request);
+}
+
+/** An unlisted id the agent takes: any well-formed one while there is no live list to choose from,
+ * and with a live list only the one already saved, so a mistyped new pick is refused. */
+function passesUnlisted({ agent, modelId }: SelectionRequest, { savedModelId }: { savedModelId?: string | undefined }) {
+  if (!acceptsSaved(agent, modelId) || agent.models.some(row => row.id === modelId)) return false;
+  const liveList = agent.modelsSource === 'live' && agent.models.some(row => row.id !== 'default');
+  return !liveList || modelId === savedModelId;
 }
 
 function acceptsSaved(agent: SelectableAgent, id?: string) {

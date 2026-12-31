@@ -379,6 +379,12 @@ describe('launch compatibility and cache recovery', () => {
     const kept = { ...def, supportsCustomModel: false, keepsSavedModel: true };
     expect((await resolveModelForLaunch({ def: kept, context: launchContext }, { deps: fake.deps })).model).toBe('private/model-2026');
   });
+  it('starts a saved unlisted id with a saved effort level while the list is live', async () => {
+    const fake = fakeDeps();
+    const def = { ...cliPort(), supportsCustomModel: true, reasoningOptions: [{ id: 'high', label: 'High' }] };
+    const result = await resolveModelForLaunch({ def, context: { ...context, model: 'private/retired' }, effort: 'high' }, { deps: fake.deps });
+    expect(result).toMatchObject({ model: 'private/retired', effort: 'high' });
+  });
   it('passes a saved id through a failed probe only when free text or saved ids are allowed', async () => {
     const fake = fakeDeps(); fake.fail(new Error('offline'));
     const def = { ...cliPort(), supportsCustomModel: false };
