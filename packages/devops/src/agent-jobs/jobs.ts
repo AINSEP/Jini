@@ -1,4 +1,7 @@
 import path from 'node:path';
+import type { OperationTracker } from '@jini-ai/core/contracts/observability';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { settleTracker } from '@jini-ai/core/errors/idioms';
 import { describeErrorForLog } from '@jini-ai/core';
 import type { AgentJob, AgentJobOptions, CodexInvocation, AgentCliRunnerPort, JobFilesystemPort, AgentEventDecoderPort, ParsedCodexRun, AgentJobResult } from './ports.js';
 
@@ -54,7 +57,13 @@ export function buildCodexInvocation({ options, prompt }: { options: AgentJobOpt
 /** Run a bounded batch. The host owns output-directory exclusivity across concurrent batches. */
 export async function runAgentJobs(required: {
   jobs: readonly AgentJob[]; options: AgentJobOptions; fs: JobFilesystemPort; runner: AgentCliRunnerPort;
-}, optional: { decoder?: AgentEventDecoderPort } = {}): Promise<{ success: boolean; results: AgentJobResult[] }> {
+}, optional: {
+  decoder?: AgentEventDecoderPort;
+  /** The host reporter masks the exception for operators. Public batch and marker text stay terse. */
+  reporter?: Pick<ErrorReporter, 'record'>;
+  /** The run owns this tracker and ends it after the batch. */
+  tracker?: OperationTracker;
+} = {}): Promise<{ success: boolean; results: AgentJobResult[] }> {
   const { jobs, options, fs, runner } = required;
   validateOptions(options);
   if (jobs.length === 0) throw new Error('No prompt jobs.');
@@ -77,7 +86,13 @@ export async function runAgentJobs(required: {
       await fs.write({ path: base + '.err', text: '' });
       ({ exitCode } = await runner.run({ ...buildCodexInvocation({ options, prompt: job.prompt }), jsonlPath: base + '.jsonl', stderrPath: base + '.err' }));
       parsed = parseCodexRun({ jsonl: await fs.read({ path: base + '.jsonl' }) }, optional);
-    } catch (error) { parsed = { success: false, reason: `runner: ${describeErrorForLog({ err: error })}` }; }
+    } catch (error) {
+      const { reporter, tracker } = optional;
+      settleTracker({ end: () => reporter?.record({
+        error, operation: 'agent.job', step: 'Run agent job', ...(tracker ? { tracker } : {}),
+      }, { attributes: { 'job.id': job.id } }) });
+      parsed = { success: false, reason: `runner: ${describeErrorForLog({ err: error })}` };
+    }
     const exit = exitCode === undefined ? {} : { exitCode };
     // Persistence belongs to this job: an unavailable artifact must not strand the worker pool.
     try {

@@ -1,6 +1,8 @@
 import { ToolRpcError } from '../remote-tool-executor.js';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { recordedToolIncident, ReportedToolError, stampToolIncident, isToolIncidentId } from '../core/tool-incident.js';
+import { errorChain, exportSafeName, redactThrownText } from '@jini-ai/core/redaction';
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
+import { toolFailureSources, recordedToolIncident, ReportedToolError, stampToolIncident, isToolIncidentId } from '../core/tool-incident.js';
 /**
  * @file Every tool call as one observed operation. The executor is the one chokepoint every
  * delegated, BYOK and visitor tool call already passes through, so instrumenting it here covers
@@ -53,6 +55,26 @@ export class ToolExecutionFailure extends Error {
     // A settled result carries text. A stack captured here would point to the recorder.
     delete this.stack;
   }
+}
+
+function recordedFailure(result: ToolExecutionResult): Error {
+  const source = toolFailureSources.get(result);
+  const failure = source && readTrackerValue({ read: () => {
+    const mask = (text: string) => source.redact ? source.redact({ text }).text : text;
+    // The shared traversal bounds depth and handles cycles. Never substitute recorder frames.
+    const copies = new Map<unknown, Error>();
+    for (const { error } of errorChain({ error: source.error }).reverse()) {
+      const { message, stack } = redactThrownText({ error }, { causes: false });
+      const cause = error instanceof Error ? copies.get(error.cause) : undefined;
+      const copy = new Error(mask(message ?? 'Error'), cause ? { cause } : {});
+      if (error instanceof Error) copy.name = exportSafeName(error.name) ?? 'Error';
+      if (stack) copy.stack = mask(stack);
+      else delete copy.stack;
+      copies.set(error, copy);
+    }
+    return copies.get(source.error);
+  } });
+  return failure ?? new ToolExecutionFailure(result.error ?? result.status);
 }
 
 /** The `tool.id` label for an id nobody registered. Observation starts before the registry has looked
@@ -167,7 +189,7 @@ function reportResultFailure({ result, errorKind, settlement }: { result: ToolEx
   const { reporter, tracker, attributes } = settlement;
   const stamped = readToolErrorId({ result });
   // The text is what the layer below left: already redacted, so only redacted words are wrapped.
-  const error = new ToolExecutionFailure(result.error ?? result.status);
+  const error = recordedFailure(result);
   const recordAttributes = { ...attributes, "tool.execution_id": result.executionId, ...(errorKind ? { "tool.error_kind": errorKind } : {}) };
   const errorId = recordSafely({ reporter, required: { error, step: TOOL_STEP, operation: TOOL_CALL_OPERATION, tracker }, options: { ...(stamped ? { errorId: stamped } : {}), attributes: recordAttributes } });
   return typeof errorId === 'string' && isToolIncidentId({ value: errorId }) ? stampToolIncident({ result, errorId }) : result;
@@ -202,7 +224,7 @@ export function reportNestedFailure(required: NestedFailure, _optional = {}): vo
 export function settleReportedNestedFailure({ reporter, result, attributes }: NestedFailure, _optional = {}): ToolExecutionResult {
   if (errorKindOf(result) !== "internal" || recordedToolIncident({ result }) !== undefined) return result;
   const errorId = readToolErrorId({ result });
-  const recorded = recordSafely({ reporter, required: { error: new ToolExecutionFailure(result.error ?? result.status), step: NESTED_TOOL_STEP, operation: TOOL_CALL_OPERATION },
+  const recorded = recordSafely({ reporter, required: { error: recordedFailure(result), step: NESTED_TOOL_STEP, operation: TOOL_CALL_OPERATION },
     options: { ...(errorId ? { errorId } : {}), attributes: { ...attributes, "tool.execution_id": result.executionId, "tool.error_kind": "internal" } } });
   return typeof recorded === 'string' && isToolIncidentId({ value: recorded }) ? stampToolIncident({ result, errorId: recorded }) : result;
 }

@@ -9,7 +9,7 @@ import { handlerErrorKind, permissionRefusalMessage, settledPermissionRefusal } 
 import type { DenialExplanation } from './denial-explanations.js';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
-import { isToolIncidentId, recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
+import { toolFailureSources, isToolIncidentId, recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
 import { APPROVAL_TIMEOUT_MESSAGE } from './tool-executor-approval.js';
 import type { CreateToolExecutorOptions } from './tool-executor-types.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
@@ -81,7 +81,9 @@ export function createExecutionOperationalFailure(
       return result;
     }
     appendEvent(executionId, 'failed', error);
-    return { executionId, status: 'failed', error };
+    const result: ToolExecutionResult = { executionId, status: 'failed', error };
+    toolFailureSources.set(result, { error: cause });
+    return result;
   }
   return operationalFailure;
 }
@@ -94,7 +96,9 @@ function safeInternalFailure(
   const result: ToolExecutionResult = { executionId, status: 'failed', errorKind: 'internal', error: toolIncidentMessage({ errorId }), errorId,
     ...(normalizationNotes?.length ? { normalizationNotes } : {}) };
   // A downstream boundary can still record this when no incident owner was available here.
-  return errorId === UNAVAILABLE_ERROR_ID ? result : stampToolIncident({ result, errorId });
+  if (errorId !== UNAVAILABLE_ERROR_ID) return stampToolIncident({ result, errorId });
+  toolFailureSources.set(result, { error: err });
+  return result;
 }
 
 function recordInterruptedFailure(
@@ -157,6 +161,7 @@ export function createExecutionFailureResult(
       return result;
     }
     const result = legacyFailureResult({ executionId, err, errorKind, normalizationNotes, guidance }, { redact: failureReporting !== undefined });
+    if (errorKind === 'internal') toolFailureSources.set(result.result, { error: err });
     appendEvent(executionId, 'failed', result.auditDetail);
     return result.result;
   }
