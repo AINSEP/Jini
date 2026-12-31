@@ -77,6 +77,8 @@ export type RuntimeBuildOptions = NativeToolPolicyInput & {
   filesystemReadOnlyDirs?: readonly string[];
   /** Host-scoped capability flags; absent retains the published compatibility cache. */
   capabilities?: RuntimeCapabilityMap;
+  /** Discovery supplied the entire selection. Neither a model nor an effort was requested. */
+  selectionSource?: 'discovery';
   model?: string | null;
   reasoning?: string | null;
   // Text appended to the spawned CLI's own default system prompt (never replacing it), computed
@@ -401,6 +403,7 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   fallbackModels: RuntimeModelOption[];
   /** False when the native CLI exposes only routing modes and cannot pin a concrete ID. */
   supportsConcreteModelSelection?: boolean;
+  // Original freshness contract for the packaged lists.
   /**
    * `YYYY-MM-DD` — when this def's hardcoded `fallbackModels` list was last checked against the
    * vendor's own current list.
@@ -409,6 +412,19 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
    * fallback array is what a picker RENDERS when no live source answers. It exists because a
    * hand-written list of vendor model ids has no other way to fail: it drifts from reality the day
    * a model ships, and before this marker nothing anywhere went red when it did.
+   *
+   * Bump it only after actually comparing the list against a live source — the guard's MF3 rule
+   * does that comparison for you whenever the relevant CLI is installed.
+   */
+
+  /**
+   * `YYYY-MM-DD` — when this def's hardcoded `fallbackModels` list was last checked against the
+   * vendor's own current list.
+   *
+   * Only for a def that hand-writes vendor model ids in `fallbackModels`; the shipped definitions
+   * list only the CLI default and omit it. It exists because a hand-written list has no other way
+   * to fail: it drifts from reality the day a model ships, and before this marker nothing anywhere
+   * went red when it did.
    *
    * Bump it only after actually comparing the list against a live source — the guard's MF3 rule
    * does that comparison for you whenever the relevant CLI is installed.
@@ -679,6 +695,12 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // Defaults to allowing custom input (undefined === true) so most
   // adapters keep today's UX.
   supportsCustomModel?: boolean;
+  /**
+   * When `true`, a saved model id is kept and passed to the CLI although the catalog does not list
+   * it, while `supportsCustomModel: false` still offers no free-text entry. For a CLI that refuses
+   * an unknown model id itself, so a stale saved id fails there with the CLI's own message.
+   */
+  keepsSavedModel?: boolean;
   /** A definition may require scoped catalog evidence before accepting an explicit model. */
   validateLaunchModel?: (required: { model: string; catalog: ModelCatalogSnapshot }) => string | null;
   // When `true`, the caller trusts this adapter's CLI to carry its own

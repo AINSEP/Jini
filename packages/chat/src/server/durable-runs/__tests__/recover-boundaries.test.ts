@@ -609,3 +609,16 @@ it("continues a proven-dead run even when the old attempt cannot be cancelled", 
   expect(h.attached).toEqual(["next"]);
   expect(h.settlements).toEqual([]);
 });
+
+it("settles Stop during launch with the latest partial answer in this pass", async () => {
+  let launches = 0;
+  const h = harness({ ports: { launch: async () => {
+    launches++;
+    const run = h.current()!;
+    h.replace({ ...run, cancelReason: "user", message: { ...run.message, content: "Partial" } });
+  } } });
+  expect(await h.recover("attempt-failed")).toBe("finalized");
+  expect(h.settlements).toMatchObject([{ status: "canceled", content: "Partial", runId: "next" }]);
+  expect(launches).toBe(1);
+  expect(h.attached).toEqual([]);
+});

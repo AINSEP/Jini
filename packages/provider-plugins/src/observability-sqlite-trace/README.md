@@ -137,7 +137,7 @@ It returns `undefined` when the store cannot be opened.
 | `retention` | `{ maxAgeMs, maxBytes }`, or `false` to keep every record |
 | `onFailure` | Receives `{ error }` for every storage failure; the console warns once |
 | `capture` | `full` (default) or `metadata`: whether prompt, reply and tool text is saved |
-| `recordDbQueries` | `all` (default), `failed`, or a number of milliseconds |
+| `recordDbQueries` | `all` (default), `every` (including short standalone queries and repeats), `failed`, or a number of milliseconds |
 | `repeatedQueryThreshold` | Executions of one SQLite statement shape per request before reporting it (default 10) |
 | `errorText` | `redacted` (default) keeps an error's masked message and stack; `type` keeps only its type, code and location, even in `full`. `capture` does not change it |
 | `homeDir` | The user's home folder, hidden in stored error messages and stacks |
@@ -871,3 +871,10 @@ also cover product events. Remote analytics uses its existing consent settings.
 Set `recordAiCost: true` to store and read known US-dollar costs from model
 turns and completed runs. The default leaves these fields out of local writes
 and reads. The setting does not change remote export.
+
+Set `retention.strictOldestFirst: true` on the local opener (or `strictOldestFirst: true` in provider settings) to trim eligible records in time order under byte pressure. By default recent incidents and failed jobs have priority. Open work remains protected.
+
+The default local server preset opens the companion failure record with
+`openDefaultLocalTrace` and exposes `failureReader` and `failureRecordingSettings`.
+In Electron outside development, `openAppTrace` uses the failure record when
+performance tracing is off. Use its error reads and dispose it during shutdown.

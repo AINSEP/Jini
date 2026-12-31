@@ -1,3 +1,4 @@
+import { consequenceWords } from '../../confirm.js';
 import type { ConfirmController } from '../types.js';
 function visible(element: HTMLElement) {
   for (let current: HTMLElement | null = element; current; current = current.parentElement) {
@@ -44,7 +45,8 @@ function inspectDescription({ description, frame, confirm, consequence }: { desc
   return [];
 }
 function inspectConsequence({ controller: c, frame, confirm, document: dom }: { controller: ConfirmController; frame: HTMLElement; confirm: HTMLElement | null; document: Pick<Document, 'getElementById'> }, _optional: Record<string, never> = {}): string[] {
-  if (!c.consequence || !confirm || confirm.getAttribute('aria-label')?.includes(c.consequence)) return [];
+  // The label carries the consequence as a clause and the line shows it as a sentence: compare words.
+  if (!c.consequence || !confirm || consequenceWords({ text: confirm.getAttribute('aria-label') ?? '' }).includes(consequenceWords({ text: c.consequence }))) return [];
   // A concise action name still has to expose the real, visible consequence as its
   // description. An override dropping the associated paragraph must fail the guard.
   const description = c.consequenceAttrs?.id ? dom.getElementById(c.consequenceAttrs.id) : null;

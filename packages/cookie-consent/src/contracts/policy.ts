@@ -45,7 +45,7 @@ export function effective(
   { stored, policy, region, gpc, nowMs }: { stored: StoredChoice | null; policy: string; region: RegionMode; gpc: boolean; nowMs: number },
   { maxAgeMs = DEFAULT_MAX_AGE_MS, durable = false, anonymous = false }: { maxAgeMs?: number; durable?: boolean; anonymous?: boolean } = {},
 ): ConsentState {
-  const live = liveChoice({ stored, policy, nowMs }, { maxAgeMs, anonymous });
+  const live = liveChoice(stored, policy, nowMs, maxAgeMs, anonymous);
   const choices = clamp({ flags: anonymous ? DENIED : live?.c ?? flags(region === 'opt-out'), gpc });
   const base = { contract: 1, policy, region, gpc, choices, ...permissionFor({ choices, live, durable, anonymous, gpc }) } as const;
   if (!live) return { ...base, status: 'pending', action: null, at: null, receipt: 'none' };
@@ -54,10 +54,7 @@ export function effective(
 
 /** The stored choice that still counts, or null when it is stale or anonymous delivery ignores it.
  * @complexity O(1). */
-function liveChoice(
-  { stored, policy, nowMs }: { stored: StoredChoice | null; policy: string; nowMs: number },
-  { maxAgeMs = DEFAULT_MAX_AGE_MS, anonymous = false }: { maxAgeMs?: number; anonymous?: boolean } = {},
-): StoredChoice | null {
+function liveChoice(stored: StoredChoice | null, policy: string, nowMs: number, maxAgeMs: number, anonymous: boolean): StoredChoice | null {
   // Banner-off never revives an old identity or consent grant, even in an opt-out region.
   // Policy mismatch, future (beyond skew) and expired choices are all stale.
   return !anonymous && stored && stored.p === policy && stored.t <= nowMs + SKEW_MS && nowMs - stored.t <= maxAgeMs ? stored : null;

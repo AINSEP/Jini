@@ -66,6 +66,11 @@ export function createSiteConsentDocumentOwner(required: {
 }, _optional = {}) {
   const documentStates = new WeakMap<SiteCookieConsentDeps, DocumentState>();
   return {
+    // Share live page evidence only within the publication snapshot that produced it.
+    activateDocument: ({ consent, policy }: { consent: SiteCookieConsentDeps | undefined; policy: ConsentConfig }) => {
+      const state = consent && documentStates.get(consent);
+      if (state?.policy === policy && policy.enabledSource === 'default') state.policy = { ...policy, enabled: true };
+    },
     unavailableDocumentPolicy: ({ consent, config }: { consent: SiteCookieConsentDeps | undefined; config: ConsentConfig | null }) => Boolean(consent && documentStates.has(consent) && !config),
     documentDeclarations: async ({ consent }: { consent: SiteCookieConsentDeps | undefined }) => consent ? await documentStates.get(consent)?.scripts ?? [] : [],
     documentPolicy: ({ consent }: { consent: SiteCookieConsentDeps | undefined }) => documentPolicy({ state: consent ? documentStates.get(consent) : undefined }),

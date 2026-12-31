@@ -1,9 +1,10 @@
+import { redactSecrets } from '@jini-ai/core/redaction';
 import { readDelegatedResult } from '@jini-ai/protocol';
 import { dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, pickUsage, safeParseJson, stringifyContent } from '../../json-event-stream-shared.js';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, Usage, UsageFields } from '../../json-event-stream-shared.js';
 
-export type OpenCodeStreamState = { toolUses: Set<string>; toolErrors: Set<string> };
+export type OpenCodeStreamState = { sessionId?: string | undefined; providerError?: string | undefined; toolUses: Set<string>; toolErrors: Set<string> };
 export function createOpenCodeStreamState(): OpenCodeStreamState {
   return { toolUses: new Set<string>(), toolErrors: new Set<string>() };
 }
@@ -150,7 +151,7 @@ function handleOpenCodeStepFinish(obj: JsonObject, onEvent: StreamEventHandler):
   return true;
 }
 
-function handleOpenCodeError(obj: JsonObject, onEvent: StreamEventHandler): boolean {
+function handleOpenCodeError(obj: JsonObject, onEvent: StreamEventHandler, { opencode }: ParserState): boolean {
   // OpenCode emits structured error frames on stdout (e.g. provider auth
   // failures, network errors, schema mismatches) and still exits 0. Surface
   // them as proper `error` events so server.ts's `sendAgentEvent` wrapper
@@ -162,18 +163,32 @@ function handleOpenCodeError(obj: JsonObject, onEvent: StreamEventHandler): bool
   // Shape mirrors the qoder-stream contract (`{type, message, raw}`) so
   // the daemon's existing error-handling path recognises it without
   // further wiring.
-  const message = extractErrorMessage({ value: obj.error ?? obj.message, fallback: 'OpenCode error' });
-  onEvent({ type: 'error', message, raw: stringifyContent({ value: obj }) });
+  const reason = providerReason(obj);
+  const disconnected = /stream (?:was )?(?:disconnected|dropped|closed unexpectedly|terminated prematurely)|StreamDisconnectedError/i.test(reason);
+  const fallback = reason || opencode.providerError || 'OpenCode error';
+  const message = disconnected && opencode.providerError ? [reason, opencode.providerError].join(' — ')
+    : fallback;
+  onEvent({ type: 'error', message, ...(disconnected ? { code: 'STREAM_DISCONNECTED' } : {}),
+    raw: redactSecrets({ input: stringifyContent({ value: obj }) }) });
   return true;
 }
 
-function handleOpenCodeRetry(obj: JsonObject, onEvent: StreamEventHandler): boolean {
+function providerReason(obj: JsonObject): string {
+  const input = extractErrorMessage({ value: obj.error ?? obj.message, fallback: '' });
+  return redactSecrets({ input }).slice(0, 1200);
+}
+
+function handleOpenCodeRetry(obj: JsonObject, onEvent: StreamEventHandler, { opencode }: ParserState): boolean {
   const attempt = obj.attempt;
   // The upstream error can contain provider details. Retry is progress, so retain only the attempt count.
-  const detail = typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt > 0
+  // Retries now also show the latest redacted, length-limited reason so the reader can
+  // tell why progress paused even when the next attempt omits the explanation.
+  const progress = typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt > 0
     ? `Attempt ${attempt}`
     : undefined;
-  onEvent({ type: 'status', label: 'Retrying', ...(detail === undefined ? {} : { detail }) });
+  opencode.providerError = providerReason(obj) || opencode.providerError;
+  const detail = [progress, opencode.providerError].filter(Boolean).join(' — ');
+  onEvent({ type: 'status', label: 'Retrying', sessionId: opencode.sessionId, ...(detail ? { detail } : {}) });
   return true;
 }
 
@@ -200,6 +215,12 @@ export function handleOpenCodeEvent(
 ): boolean {
   const obj = getRecord({ value });
   if (!obj) return false;
+  const sessionId = nonEmptyString({ value: obj.sessionID });
+  if (sessionId && state.opencode.sessionId !== sessionId) {
+    state.opencode.sessionId = sessionId;
+    state.opencode.providerError = undefined;
+  }
+  if (obj.type === 'step_finish') state.opencode.providerError = undefined;
   return dispatchFrame({ handlers: OPENCODE_FRAME_HANDLERS, obj, onEvent, state });
 }
 

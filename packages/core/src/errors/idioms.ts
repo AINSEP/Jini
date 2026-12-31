@@ -4,8 +4,8 @@
  * and so every use can be listed. None of these is a way back to silent swallowing: a site where a
  * failure should be visible reports it instead.
  */
-import type { TrackerScope } from '../contracts/observability.js';
-import type { Logger } from '../primitives/logger.js';
+import type { TrackerScope } from '../contracts/observability-module/trace-context.js';
+import type { Logger } from '../primitives/logger-contract.js';
 import type { ErrorClass } from './bindings.js';
 
 /** Options of {@link orFallback} and {@link orFallbackSync}. */

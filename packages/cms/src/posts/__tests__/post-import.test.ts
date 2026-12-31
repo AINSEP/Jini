@@ -127,3 +127,9 @@ it("aborts an import when a plugin refuses and rolls back the row and revision w
   expect(await s.repo.findById(scoped)).toBeNull();
   expect(await s.repo.listRevisions({ workspaceId: WORKSPACE, postId: "page" })).toEqual([]);
 });
+
+it("imports an editorial date independently of the destination save time", async () => {
+  const s = setup();
+  await s.run({ record: { ...source, publishedAt: "1999-01-01T00:00:00Z" } });
+  expect(await s.repo.findById(scoped)).toMatchObject({ publishedAt: "1999-01-01T00:00:00.000Z", updatedAt: NOW });
+});

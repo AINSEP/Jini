@@ -16,6 +16,8 @@ interface ToolCall {
   args: unknown;
   /** What a host tool declares about itself. MCP and plugin tools declare nothing here. */
   sideEffects?: AgentToolSideEffect | undefined;
+  /** The tool is from a server the host says it asks about itself. */
+  hostGated?: boolean | undefined;
 }
 
 export interface ApprovalContext { turnId: string; chatId?: string | undefined; cwd: string; signal: AbortSignal }
@@ -73,9 +75,9 @@ async function askSend(call: ToolCall, options: AgentHarnessOptions, { turnId, c
 
 const asks = { delete: askDelete, spend: askSpend, send: askSend };
 
-/** Jini's card, or else the one the host's policy adds. */
+/** Jini's card, unless the host gates the tool itself, or else the one the host's policy adds. */
 async function cardWithPolicy(call: ToolCall, options: AgentHarnessOptions, { turnId, chatId, cwd }: ApprovalContext) {
-  return cardFor(call, options) ?? await options.approvalPolicy?.(
+  return (call.hostGated ? undefined : cardFor(call, options)) ?? await options.approvalPolicy?.(
     { name: call.name, server: call.server, args: call.args, sideEffects: call.sideEffects }, { turnId, chatId, cwd },
   );
 }

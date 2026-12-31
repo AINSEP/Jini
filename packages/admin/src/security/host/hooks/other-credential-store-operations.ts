@@ -1,3 +1,4 @@
+import { CREDENTIAL_STATUS_UNCONFIRMED } from "../../security-copy.js";
 import type { AdminMediaProviderMap } from "../../../screens/media/api/media-api.js";
 import type { Translate } from "@jini-ai/core/text";
 import type { OtherCredentialsPort } from "./other-credentials-port.hooks.js";
@@ -81,7 +82,7 @@ const STORE_READERS: Record<OtherCredentialStoreInfo["id"], StoreReader> = {
  *  duplicate-label case here (nothing on this tier is named), so this is the plain
  *  `describeApiError`-wrapped base case only. @complexity O(1). */
 export function otherCredentialSaveErrorMessage({ err, t, locale, deps }: { err: unknown; t: Translate; locale: string; deps: Parameters<typeof useOtherCredentials>[0]["deps"] }, _optional: Record<string, never> = {}): string {
-  return deps.accessTokenSaveErrorMessage({ locale, error: deps.translateCredentialMessage({ message: deps.describeApiError({ e: err, fallback: t("unknown error") }), locale }) });
+  return deps.accessTokenSaveErrorMessage({ locale, error: deps.translateCredentialMessage({ message: deps.describeApiError({ e: err, fallback: t(CREDENTIAL_STATUS_UNCONFIRMED) }), locale }) });
 }
 
 type RefetchArgs = {
@@ -115,7 +116,7 @@ export async function refetchOneOrRecordFailure(
   try {
     await refetchOne({ port, store, setStoreStates, t, locale, deps });
   } catch (err: unknown) {
-    const loadError = deps.accessTokensLoadErrorMessage({ locale, error: deps.translateCredentialMessage({ message: deps.describeApiError({ e: err, fallback: t("unknown error") }), locale }) });
+    const loadError = deps.accessTokensLoadErrorMessage({ locale, error: deps.translateCredentialMessage({ message: deps.describeApiError({ e: err, fallback: t(CREDENTIAL_STATUS_UNCONFIRMED) }), locale }) });
     setStoreStates((prev) => ({ ...prev, [store.id]: { items: [], loadError } }));
   }
 }

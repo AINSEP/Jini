@@ -86,3 +86,17 @@ describe("a host-owned controller on the mic button", () => {
     expect(onTranscript).toHaveBeenCalledExactlyOnceWith("shared words");
   });
 });
+
+it.each([",", "!", "…", "。"])("preserves typed %s without repeating the preview", punctuation => {
+  const field = document.createElement("textarea");
+  document.body.append(field);
+  try {
+    const preview = createComposerPreview(() => field);
+    preview.show("Hello");
+    field.value += punctuation;
+    expect(preview.settle("Hello new words!")).toBe("new words!");
+    expect(field.value).toBe("Hello" + punctuation);
+  } finally {
+    field.remove();
+  }
+});

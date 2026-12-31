@@ -1,3 +1,4 @@
+import { createLaunchTempDirectory } from '@jini-ai/platform/process';
 import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { promises as fsPromises } from 'node:fs';
 import {
@@ -42,7 +43,7 @@ export function withStagedCodexHome({ env, codexHomeDir }: { readonly env: NodeJ
 }
 
 function defaultMkdtempCodexHome({ prefix }: { readonly prefix: string }): Promise<string> {
-  return fsPromises.mkdtemp(join(tmpdir(), prefix));
+  return createLaunchTempDirectory({ prefix: join(tmpdir(), prefix) });
 }
 
 function defaultRemoveCodexHomeDir({ path }: { readonly path: string }): Promise<void> {

@@ -18,7 +18,7 @@ function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorR
   };
 }
 
-type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { keepCliDefaults?: boolean };
+type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { keepCliDefaults?: boolean; selectionSource?: 'discovery' };
 
 function usesCliModel({ input, def, trace }: {
   input: LaunchSelectionInput;
@@ -37,6 +37,11 @@ function usesCliModel({ input, def, trace }: {
   return true;
 }
 
+function permitsCliDefault(input: LaunchSelectionInput): boolean {
+  const tools = input.allowedTools || input.disallowedTools || input.disableNativeBuiltins || input.nativeCapabilities;
+  return Boolean(input.reasoning || input.cliParity === false || tools);
+}
+
 export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
   scope: Pick<ExecutorScope, 'agentRuntime' | 'failBeforeSpawn' | 'startupTrace'>; input: LaunchSelectionInput;
   def: RuntimeAgentDef; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv;
@@ -46,9 +51,12 @@ export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
     const trace = scope.startupTrace;
     const required = { def, context: launchModelContext({ input, launch, spawnEnv }), ...(input.reasoning === undefined ? {} : { effort: input.reasoning }) };
     const models = scope.agentRuntime.models;
-    const work = () => trace ? models.resolveForLaunch(required, { startupTrace: trace }) : models.resolveForLaunch(required);
+    const work = () => models.resolveForLaunch(required, { startupTrace: trace, allowCliDefault: permitsCliDefault(input) });
     const selection = await timeStartupWork({ name: 'model.discovery', trace, work });
-    input.model = selection.model;
+    // A concrete pin can come from discovery alone. Preserve that distinction for CLI defaults.
+    if (!required.context.model && !input.reasoning) input.selectionSource = 'discovery';
+    if (selection.resolution.status === 'unresolved') delete input.model;
+    else input.model = selection.model;
     // The resolved level replaces an empty or legacy effort, so buildArgs always names a real level.
     if (selection.effort !== undefined) input.reasoning = selection.effort;
     return selection.catalog;

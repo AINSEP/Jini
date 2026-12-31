@@ -43,6 +43,8 @@ export {
 export {
   TaxonomyRecordNotFoundError,
   TermRecordNotFoundError,
+  InvalidTermSlugError,
+  TermSlugConflictError,
   ContentRecordNotFoundError,
   TaxonomyVersionConflictError,
 } from "./write-validation.js";

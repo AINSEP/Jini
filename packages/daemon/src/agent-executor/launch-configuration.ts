@@ -1,3 +1,4 @@
+import { createLaunchTempDirectory } from '@jini-ai/platform/process';
 import { promises as fsPromises } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -356,7 +357,7 @@ export async function prepareSystemPromptOverlayFileIfNeeded({ input, deps }: { 
 
 /** A fresh, randomly named directory under `os.tmpdir()`: the real staging location. */
 function defaultMkdtempInTmpdir(prefix: string): Promise<string> {
-  return fsPromises.mkdtemp(join(tmpdir(), prefix));
+  return createLaunchTempDirectory({ prefix: join(tmpdir(), prefix) });
 }
 
 /** Only include declared capability restrictions; absence has a distinct downstream contract. */

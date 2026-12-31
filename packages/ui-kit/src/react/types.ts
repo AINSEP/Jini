@@ -2,7 +2,7 @@ import type { ToastMessage, ToastService } from '../toast.js';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { ComponentType, ReactNode, Ref, RefObject, HTMLAttributes, MouseEventHandler } from 'react';
 import type { KitAttrs, AgentAttrsPort } from '../attrs.js';
-import type { ConfirmInput, DismissReason } from '../confirm.js';
+import type { ConfirmConsequences, ConfirmInput, DismissReason } from '../confirm.js';
 import type { ImplementedComponentName } from '../kit-contract.js';
 import type { KitNeeds } from '../needs.js';
 export interface BaseProps {
@@ -98,6 +98,8 @@ export interface ConfirmLabels {
   readonly error?: string;
   /** Accessible name of the cancel button, built from its visible label. */
   readonly cancelAccessibleName?: (required: { cancelLabel: string }, optional?: Record<string, never>) => string;
+  /** What a warning or danger dialog says will happen, when the caller gives no `consequence`. */
+  readonly consequences?: ConfirmConsequences;
 }
 export interface KitContextValue {
   readonly report?: Pick<Logger, 'warn' | 'error'> | undefined;

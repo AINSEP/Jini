@@ -1,10 +1,11 @@
+import { syncDirectoryBestEffort } from "../fs/atomic-write.js";
 import { errorCodeOf } from "../fs/errno.js";
 import { defaultPlatformMessages, type PlatformMessages } from "../messages.js";
 /** Env/file root-key adapter and uncached inspection helpers. Raw keys never enter sealed records.
  * HKDF salts and source locations belong to the host. File generation refuses existing paths.
  */
 import { createHash, hkdfSync, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
@@ -335,18 +336,21 @@ export interface GeneratedFileRootKey {
   readonly keyFilePath: string;
 }
 
-/** Creates a 32-byte root key at mode 0600; throws RootKeyFileAlreadyExistsError on collisions. */
+/** Creates a 32-byte root key at mode 0600; throws RootKeyFileAlreadyExistsError on collisions.
+ * The file and its folder are flushed before returning, so data sealed with the key cannot outlive it. */
 export function generateFileRootKey(options: { keyFilePath: string }): GeneratedFileRootKey {
   const keyFilePath = options.keyFilePath;
   const generated = randomBytes(ROOT_KEY_LENGTH_BYTES);
   const hex = generated.toString("hex");
-  mkdirSync(dirname(keyFilePath), { recursive: true, mode: 0o700 });
+  const directory = dirname(keyFilePath);
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
   try {
-    writeFileSync(keyFilePath, hex, { mode: 0o600, flag: "wx" });
+    writeFileSync(keyFilePath, hex, { mode: 0o600, flag: "wx", flush: true });
   } catch (err) {
     if (["EEXIST", "ELOOP"].includes(errorCodeOf({ error: err }) ?? "")) throw new RootKeyFileAlreadyExistsError({ keyFilePath });
     throw err;
   }
+  syncDirectoryBestEffort({ directory, open: openSync, sync: fsyncSync, close: closeSync }, { platform: process.platform });
   return { hex, fingerprint: fingerprintRootKeyHex({ hex }), keyFilePath };
 }
 

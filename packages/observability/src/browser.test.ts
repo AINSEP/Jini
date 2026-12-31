@@ -141,3 +141,26 @@ it('keeps telemetry labels and measurements while protecting generic operation a
     message === '[observability] Dropped an attribute.' && meta?.name === 'completionText')).toHaveLength(1);
   warn.mockRestore();
 });
+
+it('keeps numeric loopback origins parseable and reports only a host and safe failure reason', async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  const browser = createBrowserObservabilityPort({ path: '/events' }, { fetch: send });
+  const origin = 'http://127.0.0.1:8080';
+  browser.trackOutboundCall({ method: 'GET', url: origin + '/private?key=hidden' }).end({ error: new TypeError('hidden') });
+  await browser.flush();
+  const body = String(send.mock.calls[0]?.[1]?.body);
+  expect(body).not.toMatch(/hidden|private/);
+  expect(JSON.parse(body)[0]).toMatchObject({ input: { url: origin }, outcome: { error: '127.0.0.1: TypeError' } });
+});
+
+it('still masks non-loopback addresses, exact secrets and URL details in failed calls', async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  const browser = createBrowserObservabilityPort({ path: '/events' }, { fetch: send, exactSecrets: ['127.0.0.2'] });
+  for (const host of ['api.example', '192.0.2.1', '127.0.0.2']) {
+    browser.trackOutboundCall({ method: 'GET', url: 'https://user:hidden@' + host + '/private?token=hidden' }).end({ statusCode: 503 });
+  }
+  await browser.flush();
+  const body = String(send.mock.calls[0]?.[1]?.body);
+  expect(body).not.toMatch(/192\.0\.2\.1|127\.0\.0\.2|hidden|private/);
+  expect(body).toContain('api.example: HTTP 503');
+});

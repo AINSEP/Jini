@@ -5,7 +5,7 @@ import { xlsxExportWarnings } from './features.js';
 import { checkLimit, sheetFormat, sheetLimits, type SheetLimits } from './limits.js';
 import type { SheetPatch, WorkbookContent, WorkbookReveal } from './model.js';
 import type { SheetDocument, SheetFormat } from './ports.js';
-import { checkWorkbookCharts, checkWorkbookContent, emptyWorksheet, patchWorkbook, readRange, worksheet } from './ranges.js';
+import { checkWorkbookCharts, checkWorkbookContent, emptyWorksheet, patchWorkbook, readRange, worksheet, type WorkbookPatchOptions } from './ranges.js';
 import type { Sheets } from './service.js';
 import { checkHistoryProtection } from './sheet-protection.js';
 
@@ -47,11 +47,13 @@ export type RangeResult = ReturnType<typeof readRange>;
 export type SheetDescription = Awaited<ReturnType<Sheets['inspect']>>;
 export type SheetQueryResult = Awaited<ReturnType<Sheets['query']>>;
 
+type NativeSaveOptions = Pick<WorkbookPatchOptions, 'allowProtectionChanges'>;
+
 export interface WorkbookPort {
   create(input: WorkbookCreate): Promise<WorkbookSnapshot>;
   open(target: EditorTarget): Promise<WorkbookSnapshot>;
   readRange(input: WorkbookRange): Promise<RangeResult>;
-  edit(input: WorkbookEdit): Promise<WorkbookSnapshot>;
+  edit(input: WorkbookEdit, options?: NativeSaveOptions): Promise<WorkbookSnapshot>;
   accept(target: RevisionTarget): Promise<WorkbookSnapshot>;
   undo(target: RevisionTarget): Promise<WorkbookSnapshot>;
   inspect(input: SheetInspect): Promise<SheetDescription>;
@@ -134,11 +136,12 @@ async function redoRow(tx: Tx, current: Version, limits: SheetLimits) {
   return write(tx, current, { ...next, reveal: undefined, redo: stack.slice(0, -1) }, limits);
 }
 
-async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters: WorkbookAdapters, limits: SheetLimits) {
+async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters: WorkbookAdapters, limits: SheetLimits, options?: NativeSaveOptions) {
   const { row } = current;
   // Native edits must not overwrite a pending owner review.
   if (row.pending && !input.suggestion) throw new OfficeError('invalid-data', 'Accept or undo spreadsheet suggestions before editing.');
   const draft = await patchWorkbook(row.draft, input.patch, {
+    allowProtectionChanges: !input.suggestion && options?.allowProtectionChanges,
     calculate: adapters.calculate, allowBrokenReferences: adapters.allowBrokenReferences, sheetLimits: limits,
   });
   // Calculation can intentionally advance the revision even when cached values match.
@@ -174,7 +177,7 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
       return snapshot({ ...version, row });
     },
     readRange: async input => readRange((await load(input)).row.draft, input.sheet, input.range, adapters.sheetLimits),
-    edit: input => mutate(input, (tx, current) => applyEdit(tx, current, input, adapters, limits)),
+    edit: (input, options) => mutate(input, (tx, current) => applyEdit(tx, current, input, adapters, limits, options)),
     accept: input => mutate(input, async (tx, current) => {
       if (!current.row.pending) throw new OfficeError('invalid-data', 'There are no spreadsheet suggestions to accept.');
       return write(tx, current, { ...current.row, accepted: current.row.draft, pending: 0 }, limits);

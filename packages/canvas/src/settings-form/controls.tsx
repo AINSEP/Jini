@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent, type ReactNode } from 'react';
 import type { ControlProps } from './context.js';
-import { choicesOf } from './schema-shape.js';
+import { choiceTitle, choicesOf } from './schema-shape.js';
 
 function aria({ id, describedBy, invalid, field }: ControlProps) {
   return { id, 'aria-describedby': describedBy, 'aria-invalid': invalid, 'aria-required': field.required };
@@ -80,14 +80,15 @@ export function ChoiceControl(props: ControlProps): ReactNode {
   const { field, shape, translate } = props;
   const choices = choicesOf(shape.schema);
   const fallback = shape.schema['default'];
-  const unset = fallback === undefined ? translate('Not set') : translate('Default ({value})').replace('{value}', String(fallback));
+  const named = (choice: unknown): string => choiceTitle(shape.source, choice) ?? String(choice);
+  const unset = fallback === undefined ? translate('Not set') : translate('Default ({value})').replace('{value}', named(fallback));
   return <select {...aria(props)} value={field.value === undefined || field.value === null ? '' : String(choices.indexOf(field.value))}
     disabled={field.value === null} onChange={event => {
       const index = event.currentTarget.value;
       field.onChange(index === '' ? undefined : choices[Number(index)], { path: field.path });
     }}>
     <option value="">{unset}</option>
-    {choices.map((choice, index) => <option key={String(choice)} value={index}>{String(choice)}</option>)}
+    {choices.map((choice, index) => <option key={String(choice)} value={index}>{named(choice)}</option>)}
   </select>;
 }
 

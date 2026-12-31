@@ -1,15 +1,10 @@
-import fs from "node:fs";
+import { linuxBootIdentity } from "../core/linux-boot-identity.js";
 import type { BootIdentity } from "@jini-ai/core/contracts/runtime";
 import { execFileSync } from "node:child_process";
 import { windowsPowerShell } from "../windows-system-tools.js";
 
 let cached: BootIdentity | null | undefined;
 const NATIVE_TIMEOUT_MS = 3000;
-function linuxBootIdentity(): BootIdentity | null {
-  const id = fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
-  const startedAtMs = Number(/^btime (\d+)$/m.exec(fs.readFileSync("/proc/stat", "utf8"))?.[1]) * 1000;
-  return id && Number.isFinite(startedAtMs) ? { id, startedAtMs } : null;
-}
 /** Platforms without a kernel boot id use the boot timestamp itself as the identity. */
 function timestampIdentity(startedAtMs: number): BootIdentity | null {
   return Number.isFinite(startedAtMs) ? { id: String(startedAtMs), startedAtMs } : null;

@@ -27,7 +27,9 @@ const ONLY_SEPARATORS = new RegExp(`^(?:${LINE_NUMBER})?${KEY_SEPARATOR}$`);
 export const SECRET_SHAPE_PATTERNS: readonly SecretShapePattern[] = [
   { name: "Google API key (AIza)", pattern: /(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])/ },
   { name: "Anthropic API key (sk-ant-)", pattern: /(?<![A-Za-z0-9_-])sk-ant-[A-Za-z0-9_-]{90,}/ },
-  { name: "generic sk- secret key (OpenAI-shaped)", pattern: /(?<![A-Za-z0-9_-])sk-[A-Za-z0-9]{40,}/ },
+  // Some key types carry a second hyphen after `sk-` (project, service-account and admin keys, and
+  // `or-v1-` keys), so their marker is listed before the plain letters-and-digits body.
+  { name: "generic sk- secret key (OpenAI-shaped)", pattern: /(?<![A-Za-z0-9_-])sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}|or-v1-[A-Za-z0-9]{40,}|[A-Za-z0-9]{40,})/ },
   { name: "GitHub personal access token (classic, ghp_)", pattern: /(?<!\w)ghp_\w{36}(?!\w)/ },
   { name: "GitHub OAuth token (gho_)", pattern: /(?<!\w)gho_\w{36}(?!\w)/ },
   { name: "GitHub fine-grained PAT", pattern: /(?<!\w)github_pat_\w{80,}/ },

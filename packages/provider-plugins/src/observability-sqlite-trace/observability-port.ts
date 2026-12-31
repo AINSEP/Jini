@@ -22,7 +22,7 @@ export interface SqliteTraceObservabilityOptions {
   readonly mintId?: ((required: { readonly bytes: number }) => string) | undefined;
   /** 'all' keeps every parented query, plus standalone failures and slow queries. `'failed'` records only failed database queries; a number also records those slower than that many
    * milliseconds. The rest are never written. @default 'all' */
-  readonly recordDbQueries?: 'all' | 'failed' | number | undefined;
+  readonly recordDbQueries?: 'all' | 'failed' | 'every' | number | undefined;
   /** Number of executions of a shape in one request before it is reported. @default 10 */
   readonly repeatedQueryThreshold?: number | undefined;
   /** Keep redacted outbound exception messages when the store's error text policy allows them. */
@@ -69,7 +69,7 @@ type StartSpan = (required: SpanAttributes) => {
   run<T>(work: () => T): T;
   end(required: SpanOutcome): void;
   /** Takes back the row written at the start when the request leaves no record. */
-  discardIfQuiet(required: RequestTrackingOutcome): boolean;
+  discardIfQuiet(required: RequestTrackingOutcome | "idle"): boolean;
 };
 
 const TRACE_ID_BYTES = 16;
@@ -142,7 +142,9 @@ function createSpanStarter({ store, now, mint, context }: {
         // Once propagated, the remote span needs this parent even if the request was quiet.
         if (scope.propagated) return false;
         // The flag is checked first so that other requests do not read the clock again.
-        if (ended || outcome.quietWhenFast !== true || !leavesNoRecord({ outcome, durationMs: now() - startedAt })) return false;
+        if (ended) return false;
+        if (outcome === "idle" ? now() - startedAt > SLOW_WORK_MS :
+          outcome.quietWhenFast !== true || !leavesNoRecord({ outcome, durationMs: now() - startedAt })) return false;
         ended = true;
         store.discardSpan({ spanId: ids.spanId });
         return true;
@@ -319,12 +321,16 @@ function runTracking({ span }: { span: StartSpan }): ObservabilityPort['trackAge
 function operationTracking({ span }: { span: StartSpan }): ObservabilityPort['trackOperation'] {
   return ({ name, attributes, traceparent }) => {
     const tracked = span({ kind: 'operation', name, attributes, traceparent });
-    return { run: tracked.run, traceIds: () => tracked.ids, end: tracked.end };
+    return { run: tracked.run, traceIds: () => tracked.ids, end(result) {
+      if (!result.failed && result.outcome === 'idle' && tracked.discardIfQuiet('idle')) return;
+      tracked.end(result);
+    } };
   };
 }
 
 /** Queries at or under this duration are dropped unless they failed; -1 keeps every one. */
-function slowQueryThreshold({ recordDbQueries, parented }: { recordDbQueries: 'all' | 'failed' | number; parented: boolean }): number {
+function slowQueryThreshold({ recordDbQueries, parented }: { recordDbQueries: 'all' | 'failed' | 'every' | number; parented: boolean }): number {
+  if (recordDbQueries === 'every') return -1;
   if (recordDbQueries === 'all') return parented ? -1 : SLOW_WORK_MS;
   return recordDbQueries === 'failed' ? Number.POSITIVE_INFINITY : recordDbQueries;
 }
@@ -453,13 +459,13 @@ export function createSqliteTraceObservabilityPort({ store }: { readonly store: 
   const now = options.now ?? Date.now;
   const mint = options.mintId ?? platformMint;
   const context = new AsyncLocalStorage<LocalTraceIds>();
-  const spans = foldRepeatedSpans({ store,
+  const spans = foldRepeatedSpans({ store, everyQuery: options.recordDbQueries === 'every',
     mintIds: () => ({ traceId: mintHex({ bytes: TRACE_ID_BYTES, mint }), spanId: mintHex({ bytes: SPAN_ID_BYTES, mint }) }) });
   const span = createSpanStarter({ store: spans, now, mint, context });
   const recordDbQueries = options.recordDbQueries ?? 'all';
   const filteredDbSpan = createFilteredSpanStarter({ store: spans, now, mint, context,
     slowerThanMs: slowQueryThreshold({ recordDbQueries, parented: false }) });
-  const dbSpan: StartDbSpan = input => recordDbQueries === 'all' && context.getStore() ? span(input) : filteredDbSpan(input);
+  const dbSpan: StartDbSpan = input => recordDbQueries === 'every' || (recordDbQueries === 'all' && context.getStore()) ? span(input) : filteredDbSpan(input);
   const totals = new AsyncLocalStorage<QueryTotals>();
   const noop = createNoopObservabilityPort({});
   const finished = finishedRecording({ store: spans, external: store.recordSpan, mint, keepDbQuery: ({ failed, durationMs, parented }) => failed || durationMs > slowQueryThreshold({ recordDbQueries, parented }) });

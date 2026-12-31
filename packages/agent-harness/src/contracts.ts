@@ -6,7 +6,16 @@ export type {
   AgentHarnessProvider, AgentHarnessCredentials, AgentHarnessResult, AgentHarnessTurn, AgentHarnessAttachment, AgentHarnessModelCost,
 } from '@jini-ai/core/contracts/agents';
 
-type McpOptions = { enabled?: boolean; exposure?: 'direct' | 'deferred' | 'codemode' | 'hidden' };
+type McpOptions = {
+  enabled?: boolean;
+  exposure?: 'direct' | 'deferred' | 'codemode' | 'hidden';
+  /**
+   * The host already asks before this server's tools delete, pay or send, so the harness does not classify
+   * them or show a card of its own. The host's `approvalPolicy` is still asked. Unset means off. It holds
+   * only for the server passed here: a server or tool from the person's own configuration is carded as before.
+   */
+  hostGated?: boolean;
+};
 export type AgentHarnessMcpServer = McpOptions & (
   | { command: string; args?: string[]; env?: Record<string, string>; cwd?: string }
   | { url: string; headers?: Record<string, string> }
@@ -34,6 +43,8 @@ export type AgentHarnessApprovalPolicy = (
 ) => AgentHarnessApprovalCard | undefined | Promise<AgentHarnessApprovalCard | undefined>;
 
 export interface AgentHarnessOptions extends AgentHarnessBinding {
+  /** Reuse a host catalog when checking a requested reasoning effort. */
+  loadCatalog?: () => Promise<import('./catalog.js').ModelCatalog>;
   approvalPolicy?: AgentHarnessApprovalPolicy;
   tools?: readonly AgentHarnessTool[];
   mcpServers?: Readonly<Record<string, AgentHarnessMcpServer>>;

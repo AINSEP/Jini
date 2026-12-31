@@ -473,6 +473,21 @@ editor bridge and supply a lazy grid loader for editing. Library selection, file
 delivery, chart rendering, assistant focus, localization, and appearance are
 injected through the page's mount options.
 
+Wrap a document, deck or workbook port once per editing session with
+`withOfficeUndo(port, { record: change => stack.push(change) })` from
+`@jini-ai/office/storage`. Each successful edit that advances the revision
+supplies the edit input, saved revision and an async `undo()` method. The host
+owns the stack. Await the latest change's undo before removing it from the
+stack. Replay uses the editor's history and can refuse stale or protected
+changes. Keep the callbacks in memory and let `record` return without throwing
+because the editor has already committed the edit.
+
+For an authorized native spreadsheet save, call
+`workbooks.edit(input, { allowProtectionChanges: true })` with a
+`sheet.capture` patch. Set the option in trusted host code after checking
+the editor's grant. It permits sheet and range rule changes on direct saves.
+The current rules still protect cell contents during that save.
+
 Saved grid protection rules apply to spreadsheet edits and history restores. Checks cover
 the affected worksheet, cells, and row or column operations. Headless commands use the
 saved rules as read-only restrictions because they have no live editor collaborator grant.

@@ -13,7 +13,7 @@ import { combineRules, createEvidenceMasking, traceOf, writeEvidence } from './w
 import { maskColumn, type EvidenceRule } from './evidence-masking.js';
 import { rewriteError } from './stored-evidence.js';
 
-const CREATE_CRASHES = `CREATE TABLE IF NOT EXISTS crashes (
+export const CREATE_CRASHES = `CREATE TABLE IF NOT EXISTS crashes (
   app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL, crash_id TEXT NOT NULL,
   occurred_at INTEGER NOT NULL, role TEXT NOT NULL, launch_id TEXT, app_version TEXT, reason TEXT,
   exit_code INTEGER, last_operation TEXT, trace_id TEXT, error_type TEXT, error_code TEXT,

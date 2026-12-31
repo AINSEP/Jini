@@ -50,10 +50,17 @@ function typedCode(error: unknown): string | undefined {
   return typeof code === 'string' && /^[a-z][a-z0-9_]*$/.test(code) ? code : undefined;
 }
 
+function failureMessage(route: RouteDefinition, error: unknown, code: string | undefined): string {
+  if (error instanceof Error && code !== undefined && error.message !== code) return redactErrorText({ text: error.message });
+  if (route.id === 'version_comparison') return 'The releases could not be compared.';
+  if (route.id === 'version_baseline') return 'The release baseline could not be saved.';
+  return `The observability route '${route.id}' failed.`;
+}
+
 function failureAnswer({ error, route, onError }: { error: unknown; route: RouteDefinition; onError: ObservabilityRouteFailure | undefined }): Response {
   if (error instanceof RouteRefusal) return refusal({ status: error.status, error: { ...error.answer, message: redactErrorText({ text: error.answer.message }) } });
   const code = typedCode(error);
-  const message = error instanceof Error && code !== undefined ? redactErrorText({ text: error.message }) : `The observability route '${route.id}' failed.`;
+  const message = failureMessage(route, error, code);
   // A store that refuses a value it was asked for (a limit over its own maximum) is the caller's to fix.
   if (code !== undefined && BAD_QUERY_CODES.has(code)) return refusal({ status: 400, error: { code, message } });
   const errorId = newErrorId();

@@ -1,3 +1,5 @@
+import type { TrackerOptions } from '../contracts/trackers.js';
+import { prepareConsentPage } from './hold-trackers.js';
 import type { ConsentConfig, DeclaredScript, RawContribution } from '@jini-ai/core/contracts/site/cookie-consent';
 import { scriptsDeliveredWhenConsentOff } from '../contracts/scripts.js';
 import { renderBanner, renderScriptAssets } from '../render/index.js';
@@ -15,31 +17,46 @@ export async function siteConsentDocumentAssets(required: {
   plugins: (required: { live: boolean }) => Promise<readonly RawContribution[]>;
   scripts: readonly DeclaredScript[];
   static?: true;
+  activate?: (policy: ConsentConfig) => void;
+  trackers?: TrackerOptions['trackers'];
+  html?: string;
+  videoPlaceholder?: boolean;
+  formNeedsConsent?: boolean;
   clientSrc: string | undefined;
   extensionSrc: string;
   loaderSrc: string;
   endpoint: string;
-}, _optional = {}): Promise<{ head: string; body: string }> {
-  const { scripts, static: staticDocument } = required;
-  const config = await required.readPolicy();
-  if (staticDocument) return staticDocumentAssets({ config, required, scripts });
-  const allScripts = [...scripts, ...await required.readDeclarations()];
-  if (required.preview() || !config || !required.hasConsent) return { head: renderScriptAssets({ scripts: allScripts.filter(script => script.consent === undefined) }, { choices: config?.hostChoices }), body: '' };
-  if (siteBannerMode({ config }) === 'off') return { head: renderScriptAssets({ scripts: scriptsDeliveredWhenConsentOff({ scripts: allScripts, config }) }, { choices: config.hostChoices }), body: '' };
-  return renderDocumentConsent({ required, config, scripts: allScripts });
+}, _optional = {}): Promise<{ head: string; body: string; html?: string; reason?: string }> {
+  const policy = await required.readPolicy();
+  /** Static documents share managed shells' cached publication; off-mode declarations need no consent runtime.
+   * @complexity O(declared scripts) time/space when off; reuses the cached declaration Promise without I/O. */
+  const skipDeclarations = required.static && (!policy || required.preview() || siteBannerMode({ config: policy }) !== 'off');
+  const pluginScripts = skipDeclarations ? [] : await required.readDeclarations();
+  const scripts = [...required.scripts, ...pluginScripts];
+  const page = prepareConsentPage({ ...required, html: required.html ?? '', scripts, config: policy ?? { enabled: false } }, required);
+  const config = activePolicy(required, policy, page.enabled);
+  const assets = await documentAssets(required, config, scripts);
+  return { ...assets, ...(required.html === undefined ? {} : { html: page.html }), ...(page.reason ? { reason: page.reason } : {}) };
 }
 
-/** Static documents share managed shells' cached publication; off-mode declarations need no consent runtime.
- * @complexity O(declared scripts) time/space when off; reuses the cached declaration Promise without I/O. */
-async function staticDocumentAssets({ config, required, scripts }: {
-  config: ConsentConfig | null; required: Parameters<typeof siteConsentDocumentAssets>[0]; scripts: readonly DeclaredScript[];
-}): Promise<{ head: string; body: string }> {
-  if (!config || required.preview()) return { head: '', body: '' };
-  if (siteBannerMode({ config }) === 'off') {
-    const allScripts = [...scripts, ...await required.readDeclarations()];
-    return { head: renderScriptAssets({ scripts: scriptsDeliveredWhenConsentOff({ scripts: allScripts, config }) }, { choices: config.hostChoices }), body: '' };
+function activePolicy(required: Parameters<typeof siteConsentDocumentAssets>[0], policy: ConsentConfig | null, enabled: boolean) {
+  if (!policy || policy.enabled || !enabled) return policy;
+  if (!required.preview() && !required.exporting()) required.activate?.(policy);
+  return { ...policy, enabled };
+}
+
+async function documentAssets(required: Parameters<typeof siteConsentDocumentAssets>[0], config: ConsentConfig | null, scripts: readonly DeclaredScript[]) {
+  const options = { choices: config?.hostChoices, trackers: required.trackers };
+  if (required.static && (!config || required.preview())) return { head: '', body: '' };
+  if (required.preview() || !config || !required.hasConsent) {
+    return { head: renderScriptAssets({ scripts: scripts.filter(script => script.consent === undefined) }, options), body: '' };
   }
-  return { head: `<script src="${required.loaderSrc}" defer data-jini-consent-loader></script>`, body: '' };
+  if (siteBannerMode({ config }) === 'off') {
+    const delivered = scriptsDeliveredWhenConsentOff({ scripts, config }, options);
+    return { head: renderScriptAssets({ scripts: delivered }, options), body: '' };
+  }
+  if (required.static) return { head: `<script src="${required.loaderSrc}" defer data-jini-consent-loader></script>`, body: '' };
+  return renderDocumentConsent({ required, config, scripts });
 }
 
 /** Render the shared banner and client assets once a usable snapshot has been selected. */
@@ -50,14 +67,15 @@ async function renderDocumentConsent({ required, config, scripts }: {
   const plugins = await required.plugins({ live });
   const { banner, options } = toSiteCookieConsent({ config, policy: config.policyVersion }, { plugins });
   const rendered = renderBanner({ ...banner, client: { ...banner.client, scripts, ...(live ? { context: `${required.endpoint}/context` } : {}) } }, {
-    ...options, ...(required.clientSrc === undefined ? {} : { clientSrc: required.clientSrc }), extensionSrc: required.extensionSrc,
+    ...options, trackers: required.trackers, ...(required.clientSrc === undefined ? {} : { clientSrc: required.clientSrc }), extensionSrc: required.extensionSrc,
     evidence: live ? { mode: 'durable', endpoint: required.endpoint } : { mode: 'local' },
   });
   return { head: rendered.head, body: rendered.body + '<a class="jini-consent-settings" href="#privacy-choices" data-consent-open>Cookie settings</a>' };
 }
 
 /** JSON declaration URLs are invisible to an HTML crawler. No live collectors enter an export. */
-export async function siteConsentExportAssets({ readPolicy, readDeclarations, hasConsent, client, extensionSrc }: {
+export async function siteConsentExportAssets({ readPolicy, readDeclarations, hasConsent, client, extensionSrc, trackers }: {
+  trackers?: TrackerOptions['trackers'];
   readPolicy: () => Promise<ConsentConfig | null>;
   readDeclarations: () => Promise<readonly DeclaredScript[]>;
   hasConsent: () => boolean;
@@ -66,8 +84,9 @@ export async function siteConsentExportAssets({ readPolicy, readDeclarations, ha
 }, _optional = {}): Promise<readonly string[]> {
   const config = await readPolicy();
   const declared = await readDeclarations();
-  const mode = config ? siteBannerMode({ config }) : 'off';
-  const delivered = config && mode === 'off' ? scriptsDeliveredWhenConsentOff({ scripts: declared, config }) : declared;
+  const active = config && prepareConsentPage({ html: '', scripts: declared, config }, { trackers }).enabled;
+  const mode = config ? siteBannerMode({ config: { ...config, enabled: config.enabled || Boolean(active) } }) : 'off';
+  const delivered = config && mode === 'off' ? scriptsDeliveredWhenConsentOff({ scripts: declared, config }, { trackers }) : declared;
   const local = delivered.filter(script => script.src.startsWith('/') && (config || script.consent === undefined)).map(script => script.src);
   if (mode === 'off') return local;
   if (!hasConsent()) throw new Error('cookie consent export has no consent configuration');

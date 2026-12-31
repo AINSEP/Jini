@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createFakeExecutionPort } from '../../../dependencies.js';
 import type { ByokConfig, ExecutionPort } from '@jini-ai/core/contracts/execution';
 import { useExecutionTab } from '../../../react/hooks/useExecutionTab.js';
+import { syntheticKey } from '../../synthetic-key.js';
 
 /**
  * @file Error-reporting contract coverage (`ADS-memory/governance/contracts/error-reporting.md`)
@@ -262,4 +263,33 @@ it('retains newer successful probes when older connection and discovery requests
   await act(async () => { connectionRejects[0]!(new Error('old connection')); modelRejects[0]!(new Error('old discovery')); });
   expect(result.current.connectionTest).toEqual({ status: 'ok', message: 'new connection' });
   expect(result.current.modelDiscovery).toEqual({ status: 'ok', models: ['new-model'] });
+});
+
+describe('useExecutionTab — a provider error that repeats the typed key', () => {
+  const typedKey = syntheticKey({ start: 'sk-', rest: 'typed-' });
+  const config: ByokConfig = { ...byok, apiKey: ` ${typedKey} ` };
+  const echo = `Key ${typedKey} was rejected.`;
+  const masked = 'Key [key hidden] was rejected.';
+
+  it.each([
+    ['a failed result', async () => ({ ok: false, message: echo }), 'error'],
+    ['a rejected call', async () => Promise.reject(new Error(echo)), 'error'],
+    ['a passing result', async () => ({ ok: true, message: echo }), 'ok'],
+  ] as const)('hides the key in the connection status after %s', async (_name, testConnection, status) => {
+    const port: ExecutionPort = { ...createFakeExecutionPort(), testConnection };
+    const { result } = renderHook(() => useExecutionTab({ port, autoDetect: false }));
+
+    result.current.testConnection(config);
+    await waitFor(() => expect(result.current.connectionTest.status).toBe(status));
+    expect(result.current.connectionTest).toEqual({ status, message: masked });
+  });
+
+  it('hides the key in the model discovery status', async () => {
+    const port = createFakeExecutionPort({ modelsError: echo });
+    const { result } = renderHook(() => useExecutionTab({ port, autoDetect: false }));
+
+    result.current.loadModels(config);
+    await waitFor(() => expect(result.current.modelDiscovery.status).toBe('error'));
+    expect(result.current.modelDiscovery).toEqual({ status: 'error', message: masked });
+  });
 });

@@ -51,7 +51,7 @@ describe('media components render from their injected hooks', () => {
       consequence: 'FAKE-CONSEQUENCE', actionAccessibleNames: { cancel: 'FAKE-CANCEL', confirm: 'FAKE-CONFIRM' },
     });
     render(<MediaPurgeDialog open pending={false} filename="REAL" onCancel={vi.fn()} onConfirm={vi.fn()} useMediaPurgeDialogHook={hook} />);
-    expect(screen.getByText('FAKE-CONSEQUENCE')).toBeTruthy();
+    expect(screen.getByText('FAKE-CONSEQUENCE.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'FAKE-CANCEL' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'FAKE-CONFIRM' })).toBeTruthy();
   });

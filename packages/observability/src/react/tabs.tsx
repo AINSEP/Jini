@@ -42,11 +42,18 @@ export function TabRow({ items, selected, label, idPrefix, panelId, onSelect, se
           aria-selected={item.id === selected}
           aria-controls={panelId}
           tabIndex={item.id === selected ? 0 : -1}
-          onClick={() => onSelect(item.id)}
+          // A browser counts a clicked tab as keyboard-focused from the next key press on, and would
+          // box it then. The mark keeps that box off until the arrow keys or a new focus move here.
+          onClick={event => {
+            if (event.detail > 0) event.currentTarget.dataset.pointer = '';
+            onSelect(item.id);
+          }}
+          onBlur={event => { delete event.currentTarget.dataset.pointer; }}
           onKeyDown={event => {
             const target = items[destination(event.key, index, items.length) ?? -1];
             if (target === undefined) return;
             event.preventDefault();
+            delete event.currentTarget.dataset.pointer;
             onSelect(target.id);
             event.currentTarget.ownerDocument.getElementById(`${idPrefix}-${target.id}`)?.focus();
           }}

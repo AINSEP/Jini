@@ -68,7 +68,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Review all delete targets in one assistant message | `@jini-ai/agent-runtime` | `runProviderToolTurn`, `prepareDeleteMessage`, `DeleteApprovalPort`, `readDeleteRevision`, `createNativeDeleteHook`, `createMcpDeleteHook` Search for approve one delete that covers several files or bulk delete approval. |
 | Check shell and native file deletes before launch | `@jini-ai/agent-runtime/native-tool-policy` | `executeNativeWithPolicy`, `classifyDeleteShell` |
 | Gate direct and delegated MCP deletes before dispatch | `@jini-ai/mcp` | `createMcpToolServer`, `assembleRunToolHost` |
-| Start a restricted OpenCode run with a fresh config home and an admitted provider map | `@jini-ai/daemon` | the agent executor run option openCodeIsolatedProviders (built on isolatedOpenCodeEnv from @jini-ai/agent-runtime) |
+| Start a restricted or full-access OpenCode run with a fresh config home and an admitted provider map | `@jini-ai/daemon` | the agent executor run option openCodeIsolatedProviders (built on isolatedOpenCodeEnv from @jini-ai/agent-runtime) |
 | Disable all Claude Code built-ins for an MCP-only run | `@jini-ai/daemon`, `@jini-ai/agent-runtime` | `disableNativeBuiltins: true` |
 | Let an agent manage routines through the host scheduler and approval policy | `@jini-ai/daemon/http` | `createRoutineToolRegistrations` |
 | Mount a native agent’s run-scoped command surface | `@jini-ai/daemon/host` | `createAssistantHost` with its MCP mountCommandSurface option |
@@ -114,6 +114,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Type a tool-using BYOK harness without installing an engine | `@jini-ai/agent-harness` | Shared types; `createAgentHarness` here only throws, naming the engine subpath to import |
 | Embed OpenCode in a Node host | `@jini-ai/agent-harness/opencode` | `createAgentHarness` with isolated configuration, a provider relay, and a managed server; optional OpenCode packages |
 | Embed Pi in a Node host | `@jini-ai/agent-harness/pi` | `createAgentHarness` with optional Pi peers and in-memory sessions |
+| Ask once for the tools of a host MCP server that shows its own approval cards | `@jini-ai/agent-harness` | Set hostGated on that entry of mcpServers; the person's own servers are carded as before |
 | Reuse live delete policy and Pi event mapping in an agent harness | `@jini-ai/agent-runtime/harness-hooks` | `NativeDeleteTurn`, `classifyDeleteShell`, `mapPiRpcEvent` |
 | Start the scripted MCP fixture as a Node subprocess. | `@jini-ai/agent-runtime/eval/fake-mcp-cli` | Resolve this entry and pass it to Node to start the stdio fixture. |
 | Run a scripted stdio MCP fixture and read its tool-call log. | `@jini-ai/agent-runtime/eval/fake-mcp` | `runFakeMcpServer`, `fakeMcpCalls` |
@@ -361,6 +362,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/redaction` | Apply streaming redaction across text deltas. | `createStreamingRedactor`, `redactVendorKeys`, `VENDOR_KEY_RULES` |
 | `@jini-ai/core/redaction` | Redact environment values, paths and opaque credentials before returning a bounded diagnostic line. | `redactDiagnosticDetail` |
 | `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID | `mintToolErrorId` |
+| `@jini-ai/core/primitives/incoming` | Record verified webhook events once and retry failed transactions in Node. | `receiveIncomingEvents`, `incomingRetry`, `runIncomingTransaction`, `applyIncomingEvent` |
 | `@jini-ai/core/primitives/errors` | Read the code and a readable message from an unknown thrown value. | `errorCodeOf`, `errorMessageOf` |
 | `@jini-ai/core/primitives/logger` | Log through a host-independent contract; the console adapter prints safe metadata and hands full records to a host sink. | `Logger`, `LogDiagnosticRecord`, `LogDiagnosticsSink`, `describeLogMeta`, `createConsoleLogger` |
 | `@jini-ai/core/text/line-tail` | Capture the rest of a line in linear time, without a backtracking regex. | `captureLineTail` |
@@ -876,7 +878,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`recovery/hooks`|`recovery-port.hooks` `restore-flow-port.hooks` `use-recovery-navigation.hooks` `use-recovery.hooks` `use-restore-flow.hooks`|
 |`redirects`|`adapters/http` `adapters/memory` `conformance` `react`|
 |`roles`|`PolicyRow` `Roles` `Roles.hooks` `RolesSection` `hooks/use-roles.hooks` `i18n/roles-sentence-parts` `roles-i18n` `rules`|
-|`screens`|`analytics` `comments` `comments/api/comments-api` `comments/api/comments-api.types` `forms` `redirects` `redirects/redirects-i18n` `seo` `seo/seo-i18n` `webmcp/BrowserAgentSettingsPanel`|
+|`screens`|`analytics` `comments` `comments/api/comments-api` `comments/api/comments-api.types` `forms` `locale` `redirects` `redirects/redirects-i18n` `seo` `seo/seo-i18n` `webmcp/BrowserAgentSettingsPanel`|
 |`screens`|`webmcp/browser-agent-settings.hooks` `webmcp/webmcp-i18n` `widgets` `widgets/api/widgets-api` `widgets/api/widgets-api.types`|
 |`screens/analytics`|`analytics-i18n` `api/analytics-api` `api/analytics-api.types` `hooks/analytics-dependencies.hooks` `hooks/analytics-port.hooks` `hooks/use-analytics.hooks`|
 |`screens/assistant-settings`|`AdminAssistantSwitch` `AdminPermanentDeletes` `AdminSubagents` `AssistantDaemonRestart` `AssistantToggleRow` `OwnerGrantStatus` `VisitorAssistantPanel` `VisitorAssistantTabs` `VisitorToolsPanel` `admin-subagents.types`|
@@ -1747,6 +1749,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Page through a conversation timeline or memory evidence by incident, run, or trace ID, including resumed segments. | `readTraceTimeline`, `readTraceMemory` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Report p50/p90/p95/p99 timings per request, query, tool call, turn or run, and open the slowest ones into their child spans. | `readTraceTimings`, `readSlowestTraces`, `readTraceTimingExamples`, `createTraceTimingsReader` |
 | `@jini-ai/core/contracts/observability` | Store work that was timed somewhere else (a browser page, another process) with its own start and duration. | `recordFinishedOperation`, `ObservabilityPort.recordFinished` |
+| `@jini-ai/core/contracts/trace-message` | Carry the active trace context across worker and child messages. | `captureTraceContext`, `runTracedMessage` |
 | `@jini-ai/core/contracts/observability-module` | Types for one reusable observability module: signals, store, reader, exporter, routes and page slots. `@jini-ai/observability` and the SQLite trace provider implement them; a shape may still change. | `ObservabilitySignalSink`, `ObservabilityStore`, `ObservabilityReader`, `ObservabilityExporter`, `ObservabilityRouteHost`, `ObservabilityPageOptions` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Open AI tracing and operational telemetry together in a SQLite file from a packaged provider. | `openSqliteTrace` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/default` | Open the optional SQLite driver and share a retained trace store across operational and AI traces. | `openDefaultLocalTrace` |

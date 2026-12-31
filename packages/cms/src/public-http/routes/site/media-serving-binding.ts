@@ -17,6 +17,7 @@ export type PublicMediaBindingDeps = Omit<ResolveMediaRenditionDeps, 'createHash
   assetRenditionRepo: ResolveMediaRenditionDeps['renditionRepo'];
   transformDefinitionRepo: ResolveMediaRenditionDeps['transformRepo'];
   postRepo: { list: AccessPorts['readEntries'] };
+  videoCopy?: Parameters<typeof createPublicMediaHandlers>[0]['deps']['videoCopy'];
   mediaAccessEvidence: MediaAccessEvidence;
 };
 
@@ -53,6 +54,7 @@ _optional: Record<string, never> = {}) {
       get workspaceId() { return required.deps.workspaceId; },
       rendition: renditionDependencies(required), original: required.deps,
       get blobStore() { return required.deps.blobStore; },
+      videoCopy: required.deps.videoCopy,
       resolveMediaRendition, sanitizeOriginalBytes, parseRangeHeader: required.parseRangeHeader, ...required.errors,
       hash: ({ identity, bytes }) => {
         const hash = required.createHash('sha256').update(identity);
@@ -91,3 +93,5 @@ function accessDependencies({ deps, readWidgets, resolveAccess }: {
     isGated: ({ entry }) => resolveAccess({ raw: entry.memberAccessJson }).visibility !== 'public',
   };
 }
+
+export { publicVideoCopy } from "../../../media/public-video-copy.js";

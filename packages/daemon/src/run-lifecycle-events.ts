@@ -1,5 +1,5 @@
 import { runErrorPayload, safeStderrChunk, heldStderrPiece } from './run-failure.js';
-import { keepTextEnd, redactSecrets, redactStandaloneCardNumbers } from '@jini-ai/core/redaction';
+import { fromThrown, keepTextEnd, redactSecrets, redactStandaloneCardNumbers } from '@jini-ai/core/redaction';
 import { RUN_PROTOCOL_VERSION, isTerminalRunState } from '@jini-ai/protocol';
 import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
 import type { EventLog, EventLogEntry } from './event-log.js';
@@ -136,11 +136,16 @@ function recordedAgentPayload(record: RunRecord, data: RunAgentPayload): RunAgen
 type RecordedToolResult = Extract<RunAgentPayload, { type: 'tool_result' }>;
 
 function safeChildThreads(record: RunRecord, data: RecordedToolResult): RecordedToolResult {
-  if (!Array.isArray(data.childThreads) || record.readSecrets === undefined) return data;
+  if (!Array.isArray(data.childThreads)) return data;
   const { childThreads, ...result } = data;
-  const exactSecrets = record.readSecrets();
+  const exactSecrets = record.readSecrets === undefined ? [] : record.readSecrets();
   if (exactSecrets === undefined) return result;
-  const safe = childThreads.filter(({ threadId }) => redactSecrets({ input: threadId }, { exactSecrets }) === threadId);
+  const safe = childThreads.flatMap(child => {
+    const { threadId, status } = child;
+    if (redactSecrets({ input: threadId }, { exactSecrets }) !== threadId) return [];
+    const { nativeEventType, nativeEventText } = fromThrown({ error: child }, { exactSecrets, redactCards: true });
+    return [{ threadId, ...(status && { status }), ...(nativeEventType && { nativeEventType }), ...(nativeEventText && { nativeEventText }) }];
+  });
   return safe.length === 0 ? result : { ...result, childThreads: safe };
 }
 

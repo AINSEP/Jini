@@ -7,7 +7,8 @@ import { agentCapabilities } from '../../runtime-state.js';
 import { setClaudeCodeModelIoForTesting, type ClaudeCodeModelIo } from '../../claude-code-models.js';
 import { claudeAgentDef } from '../claude/index.js';
 import { sanitizeCustomModel } from '../../models.js';
-import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
+import { cliOutputDiscoveryDeps, discoverThenRefresh, discoveryContext, initializeStdout, offlineDiscoveryDeps } from './discovery-fakes.js';
+import { DEFAULT_MODEL_OPTION } from '../shared.js';
 
 // These tests stub the global `fetch`, so the default pinned transport is routed back to it.
 vi.mock('../../providers/connection-guard.js', async (importOriginal) => ({
@@ -41,32 +42,10 @@ describe('claudeAgentDef shape', () => {
     expect(claudeAgentDef.externalMcpInjection).toBe('claude-mcp-json');
     expect(claudeAgentDef.resumesSessionViaCli).toBe(true);
     expect(claudeAgentDef.authProbe).toEqual({ args: ['auth', 'status'], timeoutMs: 5000 });
-    expect(claudeAgentDef.fallbackModels.map((m) => m.id)).toEqual([
-      'default',
-      'fable',
-      'sonnet',
-      'opus',
-      'haiku',
+    // Previous expectations for the offline list.
       // The 2026-10-07 picker refresh adds current IDs ahead of retained pinned selections.
-      'claude-opus-5-6',
-      'claude-sonnet-5-6',
-      'claude-opus-5-5',
-      'claude-sonnet-5-5',
-      'claude-haiku-5-5',
-      'claude-haiku-4-5-20251001',
-      'claude-fable-5-2',
-      'claude-fable-5-1',
-      'claude-fable-5',
-      'claude-opus-5',
-      'claude-sonnet-5',
-      'claude-haiku-4-5',
-      'claude-opus-4-8',
-      'claude-opus-4-7',
-      'claude-opus-4-6',
-      'claude-sonnet-4-6',
-      'claude-opus-4-5',
-      'claude-sonnet-4-5',
-    ]);
+
+    expect(claudeAgentDef.fallbackModels).toEqual([DEFAULT_MODEL_OPTION]);
   });
 
   // owner decision 2026-11-30: personal servers can be large; preserve native ToolSearch defaults.
@@ -122,6 +101,11 @@ describe('claudeAgentDef.buildArgs', () => {
   // not merely be stored: `claude --effort <level>` is the flag, and it is
   // probe-gated on `capabilityFlags['--effort']` because an older build
   // rejects an unknown option with exit 1 rather than degrading.
+  it.each([undefined, "default"])("leaves effort to the CLI without a model pick (%s)", model => {
+    const options = { capabilities: { effort: true }, ...(model ? { model } : {}) };
+    expect(claudeAgentDef.buildArgs({ prompt: "hi", imagePaths: [] }, { options })).not.toContain("--effort");
+  });
+
   it('adds --effort <level> for every picker level, once the probe recorded the capability', () => {
     for (const level of ['low', 'medium', 'high', 'xhigh']) {
       agentCapabilities.set('claude', { effort: true });
@@ -462,38 +446,49 @@ describe('claudeAgentDef.fetchModels', () => {
 });
 
 
+/** What the Local-CLI picker offers: the rows of the CLI's own `initialize` answer. */
+describe('claudeAgentDef.discoverModels', () => {
+  const discover = (models: unknown[]) => claudeAgentDef.discoverModels(
+    { context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: initializeStdout({ models }) }) });
+
+  // These cases previously exercised the packaged picker rows.
 /**
  * The reported symptom, pinned. The Local-CLI picker renders `fallbackModels` verbatim whenever no
  * live source answers, which is the ordinary case for a subscription-authenticated `claude` with no
  * mmd routes file and no API key — so an id absent from this list is an id the operator cannot pick.
  */
-describe('claudeAgentDef.fallbackModels — the list the picker actually renders', () => {
-  it('offers the current Fable models and the `fable` CLI alias', () => {
-    const ids = claudeAgentDef.fallbackModels.map((m) => m.id);
-    expect(ids).toContain('claude-fable-5-2');
-    expect(ids).toContain('claude-fable-5-1');
-    expect(ids).toContain('claude-fable-5');
-    expect(ids).toContain('fable');
-  });
 
-  it('never drops the CLI aliases or the default sentinel while gaining new ids', () => {
-    const ids = claudeAgentDef.fallbackModels.map((m) => m.id);
-    expect(ids.slice(0, 5)).toEqual(['default', 'fable', 'sonnet', 'opus', 'haiku']);
-  });
-
-  it('carries no bracketed long-context suffix, which `sanitizeCustomModel` would reject', () => {
     // `~/.claude.json`'s server-fetched cache spells Fable `claude-fable-5-1[1m]`. Copying that
     // verbatim would put an id in the picker that the chat path then refuses.
-    for (const model of claudeAgentDef.fallbackModels) {
-      expect(sanitizeCustomModel({ id: model.id })).toBe(model.id);
-    }
-  });
-});
 
-describe('claudeAgentDef.discoverModels', () => {
-  it('falls back to the def\'s fallbackModels when every probe is offline', async () => {
-    const catalog = await claudeAgentDef.discoverModels({ context: discoveryContext }, { deps: offlineDiscoveryDeps() });
-    expect(catalog.freshness).toBe('offline-fallback');
-    expect(catalog.models.map((model) => model.id)).toContain('claude-opus-5-5');
+  it('lists an alias beside the concrete model it resolves to', async () => {
+    const catalog = await discover([
+      { value: 'fable', resolvedModel: 'claude-fable-5-2', displayName: 'Fable' },
+      { value: 'claude-fable-5-1' },
+    ]);
+    expect(catalog.freshness).toBe('fresh');
+    expect(catalog.models.map((model) => model.id)).toEqual(['fable', 'claude-fable-5-2', 'claude-fable-5-1']);
+  });
+
+  it('lists the default row as the model it resolves to and preselects it', async () => {
+    const catalog = await discover([{ value: 'default', resolvedModel: 'claude-opus-5-6' }, { value: 'sonnet' }]);
+    expect(catalog.models.map((model) => model.id)).toEqual(['claude-opus-5-6', 'sonnet']);
+    expect(catalog.defaultSelectionId).toBe('claude-opus-5-6');
+  });
+
+  it('keeps a bracketed long-context id, which `sanitizeCustomModel` accepts', async () => {
+    const catalog = await discover([{ value: 'claude-fable-5-1[1m]' }]);
+    expect(catalog.models.map((model) => model.id)).toEqual(['claude-fable-5-1[1m]']);
+    expect(sanitizeCustomModel({ id: 'claude-fable-5-1[1m]' })).toBe('claude-fable-5-1[1m]');
+  });
+
+  it('reports no models while every probe is offline, and keeps the last listing once it has one', async () => {
+    const cold = await claudeAgentDef.discoverModels({ context: discoveryContext }, { deps: offlineDiscoveryDeps() });
+    expect(cold.freshness).toBe('offline-fallback');
+    expect(cold.models).toEqual([]);
+    const stdout = initializeStdout({ models: [{ value: 'claude-opus-5-5' }] });
+    const { second } = await discoverThenRefresh({ def: claudeAgentDef, deps: cliOutputDiscoveryDeps({ stdout }) });
+    expect(second.freshness).toBe('stale');
+    expect(second.models.map((model) => model.id)).toEqual(['claude-opus-5-5']);
   });
 });

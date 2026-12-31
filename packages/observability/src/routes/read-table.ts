@@ -12,8 +12,8 @@ export interface ReadDefinition {
   readonly wrap?: string;
 }
 
-const RANGE = ['since', 'until', 'appVersion', 'limit'] as const;
-const LAUNCH = ['since', 'until', 'appVersion', 'arch', 'limit'] as const;
+const RANGE = ['since', 'until', 'appVersion', 'arch', 'computerFamily', 'limit'] as const;
+const LAUNCH = RANGE;
 const TIMING = [...LAUNCH, 'kinds', 'nameContains'] as const;
 const AI = [...RANGE, 'agentId', 'model', 'outcome'] as const;
 const PROCESS = [...RANGE, 'roles'] as const;
@@ -26,7 +26,7 @@ export const READS: readonly ReadDefinition[] = [
   { id: 'timings', path: '/timings', method: 'readTimings', keys: [...TIMING, 'sort', 'minCount', 'activeFailures'] },
   { id: 'timing_examples', path: '/timings/examples', method: 'readExamples', keys: [...LAUNCH, 'kind', 'name'], required: ['kind', 'name'], wrap: 'examples' },
   { id: 'timing_slowest', path: '/timings/slowest', method: 'readSlowest', keys: TIMING, wrap: 'traces' },
-  { id: 'trace_spans', path: '/timings/spans', method: 'readTraceSpans', keys: ['traceId', 'limit'], required: ['traceId'] },
+  { id: 'trace_spans', path: '/timings/spans', method: 'readTraceSpans', keys: ['traceId', 'limit', 'includeFailedCalls'], required: ['traceId'] },
   { id: 'launches', path: '/timings/launches', method: 'readLaunches', keys: LAUNCH },
   { id: 'ai_runs', path: '/ai/runs', method: 'readAiRuns', keys: AI },
   { id: 'ai_totals', path: '/ai/totals', method: 'readAiTotals', keys: [...AI, 'activeFailures'] },
@@ -40,7 +40,7 @@ export const READS: readonly ReadDefinition[] = [
   { id: 'freezes', path: '/freezes', method: 'readFreezes', keys: PROCESS },
   { id: 'warnings', path: '/warnings', method: 'readWarnings', keys: RANGE },
   { id: 'jobs', path: '/jobs', method: 'readJobs', keys: [...RANGE, 'states', 'stuckAfterMs'] },
-  { id: 'job_totals', path: '/jobs/totals', method: 'readJobTotals', keys: ['since', 'until', 'appVersion', 'stuckAfterMs', 'activeFailures'] },
+  { id: 'job_totals', path: '/jobs/totals', method: 'readJobTotals', keys: ['since', 'until', 'appVersion', 'arch', 'computerFamily', 'stuckAfterMs', 'activeFailures'] },
   { id: 'product_usage', path: '/product-usage', method: 'readProductUsage', keys: RANGE },
   { id: 'startup_steps', path: '/startup', method: 'readStartupSteps', keys: [...PROCESS, 'launchId'] },
   { id: 'page_paints', path: '/page-paints', method: 'readPagePaints', keys: RANGE },

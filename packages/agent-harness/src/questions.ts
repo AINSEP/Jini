@@ -39,6 +39,7 @@ export async function answerQuestions(
   port: AgentQuestionPort | undefined, questions: readonly AgentQuestion[], context: { turnId: string; signal: AbortSignal },
 ): Promise<string[][]> {
   const say = (text: string) => questions.map(() => [text]);
+  // Pi treats a thrown tool error as a tool result and otherwise asks the model again.
   if (!port) return say(nobody);
   const answer = await abortable(context.signal, () => port.ask(questions.map(choiceQuestion), context));
   if (!answer.answered) return say(answer.reason ?? unanswered);

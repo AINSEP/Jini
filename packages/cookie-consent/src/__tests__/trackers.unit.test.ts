@@ -29,6 +29,15 @@ describe('known trackers', () => {
     expect(matchTracker({ src })).toBeUndefined();
   });
 
+  it('supports a per-site replacement or extension', () => {
+    for (const { vendor, purpose } of KNOWN_TRACKERS) expect(vendor && purpose).toBeTruthy();
+    const extra = { ...KNOWN_TRACKERS[0]!, host: 'metrics.example' };
+    const src = 'https://metrics.example/count';
+    expect(matchTracker({ src }, { trackers: [...KNOWN_TRACKERS, extra] })).toBe(extra);
+    expect(renderScriptAssets({ scripts: [{ src }] }, { trackers: [extra] })).toBe('');
+    expect(matchTracker({ src: '//bat.bing.com/bat.js' }, { trackers: [extra] })).toBeUndefined();
+  });
+
   it('holds by default and follows the owner choice', () => {
     const src = 'https://bat.bing.com/bat.js';
     expect(trackerHold({ src })?.category).toBe('marketing');
@@ -63,10 +72,26 @@ describe('a declared known tracker', () => {
     expect(delivery.scripts).toEqual([ads]);
   });
 
+  it('uses the owner category ahead of the declared purpose', () => {
+    const choices = { 'googletagmanager.com': { choice: 'ask' as const, category: 'functional' as const } };
+    const scripts = [{ ...gtag, consent: ['marketing' as const] }];
+    expect(declaredScriptDelivery({ scripts }, { choices }).scripts).toEqual([{ ...gtag, consent: ['functional'] }]);
+  });
+
   it('is reported with its own code and host so the host can show a card', () => {
     const report = consentDeclarationReadiness({ html: '', scripts: [gtag, { src: '/ads.js', consent: ['marketing'] }], runtimeSlot: true, bannerMode: 'off' });
     expect(report.warnings.map(({ code, host }) => [code, host])).toEqual([
       ['KNOWN_TRACKER_PAUSED', 'googletagmanager.com'], ['CONSENT_OFF_SCRIPT_HELD', undefined],
     ]);
   });
+});
+
+it('applies saved choices to optional external declarations outside the catalog', () => {
+  const src = 'https://metrics.example/data.js';
+  const scripts = [{ src, consent: ['analytics' as const] }];
+  const choices = { 'metrics.example': { choice: 'remove' as const } };
+  expect.soft(declaredScriptDelivery({ scripts }, { choices }).scripts).toEqual([]);
+  expect(consentDeclarationReadiness({ html: '', scripts, runtimeSlot: true, bannerMode: 'off', hostChoices: choices }).warnings).toEqual([]);
+  expect.soft(scriptsDeliveredWhenConsentOff({ scripts, config: { heldWhenConsentOff: false, hostChoices: choices } })).toEqual([]);
+  expect(declaredScriptDelivery({ scripts }, { choices: { 'metrics.example': { choice: 'keep' } } }).head).toContain(src);
 });

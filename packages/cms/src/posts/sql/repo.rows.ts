@@ -57,6 +57,7 @@ interface PostsTable {
   autosave_json: string | null;
   created_by_principal_id: string | null;
   created_at: string | null;
+  published_at?: ColumnType<string | null, string | null | undefined, string | null>;
   publish_at: string | null;
   created_by_kind: Generated<string>;
   featured_media_id: string | null;
@@ -67,7 +68,9 @@ interface PostsTable {
 
 export type PostTables = { posts: PostsTable; post_revisions: PostRevisionsTable };
 
-export type PostRow = Selectable<PostTables["posts"]>;
+// Older host rows predate the editorial date column.
+type CompatibleRow<Row extends { published_at: unknown }> = Omit<Row, "published_at"> & { published_at?: Row["published_at"] | undefined };
+export type PostRow = CompatibleRow<Selectable<PostTables["posts"]>>;
 export type PostRevisionRow = Selectable<PostTables["post_revisions"]>;
 
 /** SQL nullable metadata and boolean representations normalized at the row boundary. */
@@ -122,7 +125,7 @@ export function toRecord({ row }: { row: PostRow }, _optional: Record<string, ne
     version: row.version,
     ...readPostMetadata({ row }),
     // Present only when set — see `presentScheduleFields` in `post.ts` for why absent, not `null`.
-    ...presentScheduleFields({ publishAt: row.publish_at, featuredMediaId: row.featured_media_id }),
+    ...presentScheduleFields({ publishedAt: row.published_at, publishAt: row.publish_at, featuredMediaId: row.featured_media_id }),
     ...(ext !== undefined ? { ext } : {}),
   };
 }
@@ -154,6 +157,13 @@ function writePostMetadata({ record }: { record: PostRecord }, _options: Record<
   };
 }
 
+function scheduleColumns(record: PostRecord, { editorialDates = true } = {}) {
+  return {
+    published_at: editorialDates ? record.publishedAt ?? null : undefined,
+    publish_at: record.publishAt ?? null,
+  };
+}
+
 /**
  * `toRecord`'s inverse: the exact column values one whole-row write persists.
  *
@@ -164,7 +174,7 @@ function writePostMetadata({ record }: { record: PostRecord }, _options: Record<
  *
  * @complexity O(size of the record's JSON fields) — two `JSON.stringify` calls.
  */
-export function toRow({ record }: { record: PostRecord }, _optional: Record<string, never> = {}) {
+export function toRow({ record }: { record: PostRecord }, options: { editorialDates?: boolean } = {}) {
   return {
     id: record.id,
     workspace_id: record.workspaceId,
@@ -187,7 +197,7 @@ export function toRow({ record }: { record: PostRecord }, _optional: Record<stri
     updated_at: record.updatedAt,
     version: record.version,
     ...writePostMetadata({ record }),
-    publish_at: record.publishAt ?? null,
+    ...scheduleColumns(record, options),
     featured_media_id: record.featuredMediaId ?? null,
     author: record.author ?? null,
     show_author: record.showAuthor ?? false,
@@ -214,7 +224,7 @@ export function toRow({ record }: { record: PostRecord }, _optional: Record<stri
  *
  * @complexity O(1).
  */
-export function updatableColumns({ row }: { row: ReturnType<typeof toRow> }, _optional: Record<string, never> = {}) {
+export function updatableColumns({ row }: { row: CompatibleRow<ReturnType<typeof toRow>> }, _optional: Record<string, never> = {}) {
   return {
     workspace_id: row.workspace_id,
     title: row.title,
@@ -231,6 +241,7 @@ export function updatableColumns({ row }: { row: ReturnType<typeof toRow> }, _op
     template_choice: row.template_choice,
     overrides_theme_page: row.overrides_theme_page,
     member_access_json: row.member_access_json,
+    published_at: row.published_at,
     publish_at: row.publish_at,
     featured_media_id: row.featured_media_id,
     author: row.author,

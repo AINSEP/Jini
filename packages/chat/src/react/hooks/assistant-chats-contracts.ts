@@ -48,6 +48,8 @@ export interface AssistantChatsPort {
 }
 
 export interface UseAssistantChats {
+  /** Latest unsaved writes in the active conversation, keyed by message id. */
+  messageSaveFailures?: ReadonlyMap<string, Exclude<MessageSaveResult, { outcome: "saved" }>>;
   conversations: AssistantConversation[];
   activeId: string | null;
   /**

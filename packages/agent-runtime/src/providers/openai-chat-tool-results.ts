@@ -1,4 +1,5 @@
 import { type OpenAiContentPart, type OpenAiToolResult, type OpenAiTextPart, type OpenAiImageUrlPart, type OpenAiMessageParam, type OpenAiToolExecutor, type OpenAiToolCall, type OpenAiTurnEvent, type OpenAiToolCallParam } from './openai-chat-types.js';
+import { recordedToolContent } from './recorded-tool-content.js';
 const OPENAI_ALLOWED_IMAGE_MEDIA_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 /**
@@ -120,7 +121,7 @@ export async function executeOpenAiToolCalls({ executeTool, calls, onEvent }: { 
   for (const call of calls) {
     const result = await executeTool(call);
     const sanitized = sanitizeOpenAiToolResult({ result }, options);
-    onEvent({ type: 'tool_result', toolUseId: call.id, content: sanitized.content, isError: sanitized.isError });
+    onEvent({ type: 'tool_result', toolUseId: call.id, content: recordedToolContent({ content: sanitized.content }), isError: sanitized.isError });
     const split = splitOpenAiToolResultContent({ content: sanitized.content });
     toolResultMessages.push({ role: 'tool', content: split.toolMessageContent, tool_call_id: call.id });
     if (split.imageParts.length > 0) {

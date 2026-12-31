@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import Database from "better-sqlite3";
@@ -18,7 +19,8 @@ test("BUG Q-JB02-5: an unversioned edit cannot revive a post trashed during its 
       kind TEXT, body_format TEXT, body_html TEXT, updated_at TEXT, version INTEGER, seo_ext_json TEXT, ext TEXT, deleted_at TEXT,
       template_choice TEXT, overrides_theme_page BOOLEAN, member_access_json TEXT, autosave_json TEXT,
       created_by_principal_id TEXT, created_at TEXT, publish_at TEXT, created_by_kind TEXT, featured_media_id TEXT, author TEXT, show_author BOOLEAN)`);
-    await kernel.execute(sql`CREATE TABLE post_revisions (id TEXT PRIMARY KEY, post_id TEXT, workspace_id TEXT, seq INTEGER, op TEXT,
+    await kernel.execute(sql.raw(readFileSync(new URL("../../../../migrations/posts-published-at.sql", import.meta.url), "utf8")));
+  await kernel.execute(sql`CREATE TABLE post_revisions (id TEXT PRIMARY KEY, post_id TEXT, workspace_id TEXT, seq INTEGER, op TEXT,
       state_json TEXT, content_hash TEXT, actor_id TEXT, delegated_by_workspace_id TEXT, delegated_by_id TEXT, restored_from TEXT, recorded_at TEXT, actor_kind TEXT)`);
     await kernel.execute(sql`CREATE TABLE post_search_document (post_id TEXT PRIMARY KEY, title TEXT, slug TEXT, body_text TEXT)`);
     const nowIso = () => "2026-11-28T12:01:00.000Z";

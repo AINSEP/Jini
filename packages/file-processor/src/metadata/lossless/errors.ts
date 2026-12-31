@@ -9,6 +9,16 @@ export class ImageMetadataScrubError extends Error {
   }
 }
 
+/** Keeps the general invalid-image code for existing callers. */
+export class MalformedExifError extends ImageMetadataScrubError {
+  readonly reason = 'malformed-exif';
+  constructor(cause: unknown) {
+    super('invalid-image', { cause });
+    this.name = 'MalformedExifError';
+    this.message = 'The image contains unreadable EXIF metadata';
+  }
+}
+
 export function malformed(): never {
   throw new ImageMetadataScrubError('invalid-image');
 }

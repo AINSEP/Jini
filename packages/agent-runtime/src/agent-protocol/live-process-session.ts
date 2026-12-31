@@ -48,7 +48,7 @@ class LiveProcessSession implements Session {
   private unobserve: (() => void) | undefined;
   private scratch: string | undefined;
   private onExit: Parameters<Rpc['onExit']>[0] | undefined;
-  private detachStream: (() => void) | undefined;
+  private detachStream: ((flush?: boolean) => void) | undefined;
   private waiters: Array<() => void> = [];
 
   private deleteHook: ReturnType<typeof createOpenCodeDeleteHook> | undefined;
@@ -161,9 +161,13 @@ class LiveProcessSession implements Session {
     const stderr = (chunk: Buffer) => sink.stderr(chunk);
     child.stdout?.on('data', stdout);
     child.stderr?.on('data', stderr);
-    this.detachStream = () => {
+    this.detachStream = (flush = false) => {
       child.stdout?.off('data', stdout);
       child.stderr?.off('data', stderr);
+      if (flush) {
+        scanner.scanControlLines(decoder.end());
+        scanner.flushControlTail();
+      }
     };
     this.onExit = sink.finish;
   }
@@ -209,7 +213,7 @@ class LiveProcessSession implements Session {
     // Shutdown can win while the registry is still reserving a slot.
     if (!child) return;
     child.off('close', this.closed);
-    this.detachStream?.();
+    this.detachStream?.(exited);
     try {
       // The daemon owns process-tree termination on delete and shutdown.
       if (!exited) await this.ports.terminateChild({ child, runId });

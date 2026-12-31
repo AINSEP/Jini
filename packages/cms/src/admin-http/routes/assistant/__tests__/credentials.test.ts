@@ -167,3 +167,24 @@ describe("execution credential routes", () => {
     expect(calls).toEqual([]);
   });
 });
+
+it("scopes status and removal to the selected provider and strips key material", async () => {
+  const seen: unknown[] = [];
+  const observe = async (input: unknown) => {
+    seen.push(input);
+    return { ...VIEW, apiKey: "private", savedByProviderId: { example: "private" } };
+  };
+  const deps = { workspaceId: WORKSPACE_ID, readExecutionCredential: observe, clearExecutionCredential: observe };
+  for (const route of [assistantGetExecutionCredentialRoute, assistantDeleteExecutionCredentialRoute]) {
+    const parsed = route.parse({ ...raw(), query: { providerId: "example", principalId: "other" } });
+    if (!parsed.ok) throw new Error("Expected a provider");
+    expect(await route.handle({ input: parsed.value, deps, context: PRINCIPAL })).toEqual({ ok: true, value: { data: VIEW } });
+  }
+  expect(seen).toEqual(Array(2).fill({ workspaceId: WORKSPACE_ID, principalId: PRINCIPAL.id, providerId: "example" }));
+});
+
+it("never treats an ambiguous provider as an unscoped delete", () => {
+  for (const providerId of [" ", ["first", "second"]]) {
+    expect(assistantDeleteExecutionCredentialRoute.parse({ ...raw(), query: { providerId } }).ok).toBe(false);
+  }
+});

@@ -54,7 +54,7 @@ function unsupported(feature: string): never {
   return rejectInput('canvas.export.unsupported', `Cannot represent ${feature} in offline screen SVG. Use PNG.`);
 }
 
-function assertDocument(doc: Document): void {
+function assertDocument(doc: Document): string {
   // A fresh snapshot never retains a live control or refresh, even inside hidden content.
   if (doc.querySelector('form,input,select,button,textarea,option,portal,fencedframe,applet')) {
     unsupported('interactive controls');
@@ -64,7 +64,18 @@ function assertDocument(doc: Document): void {
   if (rules.some(rule => rule.type === 3) || doc.querySelector('link[rel~="stylesheet" i]')) {
     unsupported('external stylesheets');
   }
-  if (doc.fonts.size) unsupported('embedded fonts');
+  const fonts = rules.filter((rule): rule is CSSFontFaceRule => rule.type === 5);
+  if (fonts.length !== doc.fonts.size) unsupported('unresolved fonts');
+  return fonts.map(embeddedFont).join('\n');
+}
+
+function embeddedFont(rule: CSSFontFaceRule): string {
+  const src = rule.style.getPropertyValue('src').trim();
+  const end = src.indexOf(')') + 1;
+  const font = /^url\(["']?data:font\/(?:woff2?|ttf|otf);base64,[a-z0-9+/]+={0,2}["']?\)$/iu;
+  const format = /^\s+format\(["']?[a-z0-9-]+["']?\)$/iu;
+  if (!font.test(src.slice(0, end)) || (end < src.length && !format.test(src.slice(end)))) unsupported('unresolved fonts');
+  return rule.cssText;
 }
 
 function assertStyles(element: Element, view: Window, style: CSSStyleDeclaration): void {
@@ -173,7 +184,7 @@ function viewportTree(source: Document, tree: SnapshotTree): HTMLElement {
 }
 
 function snapshot(source: Document): { bytes: Uint8Array; mime: 'image/svg+xml' } {
-  assertDocument(source);
+  const fonts = assertDocument(source);
   const view = source.defaultView!;
   const viewport = snapshotGeometry(source);
   const doc = source.implementation.createDocument(SVG, 'svg');
@@ -184,7 +195,13 @@ function snapshot(source: Document): { bytes: Uint8Array; mime: 'image/svg+xml' 
     element.setAttribute('height', String(viewport.height));
   }
   root.setAttribute('viewBox', `0 0 ${viewport.width} ${viewport.height}`);
-  foreign.append(viewportTree(source, { doc, viewport, view, nodes: 0 }));
+  const content = viewportTree(source, { doc, viewport, view, nodes: 0 });
+  if (fonts) {
+    const style = doc.createElementNS(XHTML, 'style');
+    style.textContent = fonts;
+    content.prepend(style);
+  }
+  foreign.append(content);
   root.append(foreign);
   const bytes = new TextEncoder().encode(new XMLSerializer().serializeToString(doc));
   if (bytes.length > maxBytes) rejectInput('canvas.export.bytes', 'SVG must contain 1–8388608 bytes.');

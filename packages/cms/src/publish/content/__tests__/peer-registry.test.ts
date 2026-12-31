@@ -246,3 +246,19 @@ it("returns a credential-store refusal without writing a peer when the vault fai
     put.mockRestore();
   }
 });
+
+it("keeps the new credential when rotation finishes during a rename", async () => {
+  const { deps, repo } = setup();
+  const { id } = await createPublishContentPeer({ deps, input: INPUT });
+  const target = { workspaceId: INPUT.workspaceId, id };
+  const replacement = "fixture-replacement-9876";
+  const find = repo.findById.bind(repo);
+  vi.spyOn(repo, "findById").mockImplementationOnce(async input => {
+    const earlier = await find(input);
+    await updatePublishContentPeer({ deps, input: { ...target, apiKey: replacement } });
+    return earlier;
+  });
+  const renamed = await updatePublishContentPeer({ deps, input: { ...target, label: "Production" } });
+  expect(await resolvePeerCredential({ deps, input: target })).toMatchObject({ label: "Production", apiKey: replacement });
+  expect(renamed.masked).toBe("••••9876");
+});

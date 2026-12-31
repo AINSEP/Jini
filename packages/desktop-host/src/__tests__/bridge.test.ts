@@ -241,3 +241,13 @@ describe('installMockJiniHost', () => {
     uninstallNonError();
   });
 });
+
+it('keeps the shell and updater available with unrelated host controls', async () => {
+  const host = createMockJiniHost({});
+  const updater = { controls: { theme: 'dark' }, checkAvailability: async () => ({ available: true }) };
+  const scope = { [JINI_HOST_GLOBAL]: { ...host, updater } };
+  expect(detectJiniHostClientType({}, { scope })).toBe('electron');
+  expect(getJiniHost({}, { scope })?.shell).toBe(host.shell);
+  expect(getJiniHost({}, { scope })?.updater?.controls).toBeUndefined();
+  expect(await checkJiniHostUpdaterAvailability({}, { scope })).toEqual({ available: true });
+});

@@ -42,6 +42,9 @@ import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { createTraceIdentifiers } from './identifiers.js';
 import { createFailureDiagnostics, SqliteTraceFailure, type SqliteTraceDiagnostic, type SqliteTraceFailureObservability } from './failures.js';
 
+import { importTraceFile } from './import-trace.js';
+import type { OpenTraceReadConnection } from './timings.js';
+
 export interface SqliteTraceStore {
   readonly capture: AiContentCapture;
   /** What a saved error keeps: its type and code locations, or also its masked message. */
@@ -420,6 +423,7 @@ type StoreExtras = {
 };
 
 type LocalTraceStore = SqliteTraceStore & {
+  importTrace(request: { path: string }, open?: OpenTraceReadConnection): Promise<{ inserted: number }>;
   /** Saves just the error and its grouping evidence, without a trace row. */
   recordAiFailure(event: Extract<AiTraceEvent, { kind: 'run_finished' }>): void;
   readonly signals: ObservabilitySignalSink; readonly samplesResources?: true;
@@ -538,6 +542,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     ...spanPorts({ queue, settings, ids, admit, evidence }),
     recordError: input => writeError(input) ?? false,
     recordResourceSample: admit(ids.sample, recordSample),
+    importTrace: ({ path }, open) => importTraceFile({ path, destination: required.path, open, use: queue.use }),
     flush: queue.flush,
     droppedWrites: queue.droppedWrites,
     countLost: lostRecord(queue, report),

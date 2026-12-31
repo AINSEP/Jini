@@ -110,8 +110,9 @@ function boundedCandidates(indexedStarts: ReadonlySet<string>, only: string) {
 }
 
 /** The `launches` rows a version or architecture filter picks. */
-function launchConditions({ appVersion, arch }: TraceLaunchFilter): { sql: string[]; params: SqlValue[] } {
-  const used = Object.entries({ 'app_version = ?': appVersion, 'arch = ?': arch })
+export function launchConditions({ appVersion, arch, computerFamily }: TraceLaunchFilter): { sql: string[]; params: SqlValue[] } {
+  const used = Object.entries({ 'app_version = ?': appVersion, 'arch = ?': arch,
+    'instr(computer_model, ?) = 1': computerFamily })
     .filter((entry): entry is [string, string] => Boolean(entry[1]));
   return { sql: used.map(([sql]) => sql), params: used.map(([, value]) => value) };
 }
@@ -207,7 +208,7 @@ const openWithNodeSqlite: OpenTraceReadConnection = ({ path }) => {
 
 /** Runs `work` on one read snapshot, so a writing app cannot change the data between its queries. */
 export async function withTraceFile<T>(
-  { path, open = openWithNodeSqlite, beforeRead }: TraceTimingSource, work: (query: Query, shape: FileShape) => T,
+  { path, open = openWithNodeSqlite, beforeRead }: TraceTimingSource, work: (query: Query, shape: FileShape) => T | Promise<T>,
 ): Promise<T> {
   await beforeRead?.();
   if (!existsSync(path)) throw new TraceTimingError('sqlite_trace_file_not_found', `Trace file not found: ${basename(path)}`);
@@ -221,7 +222,7 @@ export async function withTraceFile<T>(
     const hasLaunches = query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'launches'").length > 0;
     const indexedStarts = new Set(query("SELECT name FROM sqlite_schema WHERE type = 'index' AND name GLOB '*_by_started'")
       .map(row => String(row.name)));
-    return work(protectEvidenceSnapshot(query), { indexedStarts, hasAbandoned: columns.includes('abandoned'), hasLaunches, hasAiDiagnostics: columns.includes('diagnostic_message') });
+    return await work(protectEvidenceSnapshot(query), { indexedStarts, hasAbandoned: columns.includes('abandoned'), hasLaunches, hasAiDiagnostics: columns.includes('diagnostic_message') });
   } finally {
     sqlite.close();
   }
@@ -336,8 +337,9 @@ const SPAN_COLUMNS = `app, scenario, "commit", trace_id, span_id, parent_span_id
 
 function timedSpan(row: SqliteTraceRow): TimedTraceSpan {
   const reason = typeof row.reason === 'string' && row.reason !== '' ? { reason: row.reason } : {};
+  const input = typeof row.input === 'string' && row.input !== '' ? { input: row.input } : {};
   return {
-    ...reason, spanId: String(row.span_id), parentSpanId: row.parent_span_id === null ? null : String(row.parent_span_id),
+    ...reason, ...input, spanId: String(row.span_id), parentSpanId: row.parent_span_id === null ? null : String(row.parent_span_id),
     kind: String(row.kind), name: String(row.name), startedAt: Number(row.started_at),
     durationMs: row.duration === null ? null : Number(row.duration), failed: Number(row.failed) === 1,
     ...requestDatabaseWork(attributesOf(row.attributes)),
@@ -425,35 +427,48 @@ export async function readTraceTimingExamples(
   });
 }
 
+const MAX_INPUT_CHARS = 2_000;
+/** What a failed call was given, cut to a length a screen can hold. */
+const FAILED_INPUT_SQL = `CASE WHEN NOT is_error THEN NULL WHEN length(input_text) > ${MAX_INPUT_CHARS}
+  THEN substr(input_text, 1, ${MAX_INPUT_CHARS}) || '…' ELSE input_text END`;
+
 /** The AI trace keeps its own steps; project them alongside instrumentation under the same ID. */
-function aiStepSql({ hasDiagnostics, scope }: { hasDiagnostics: boolean; scope: string }): string {
+function aiStepSql({ hasDiagnostics, scope, inputs }: { hasDiagnostics: boolean; scope: string; inputs: boolean }): string {
+  const input = inputs ? FAILED_INPUT_SQL : 'NULL';
   const diagnostic = hasDiagnostics ? "nullif(diagnostic_message, ''), " : '';
   return `
     UNION ALL SELECT 'turns:' || rowid, NULL, 'turn', coalesce(nullif(model, ''), 'model'), started_at,
       CASE WHEN ended_at IS NOT NULL THEN max(ended_at - started_at, 0) END,
-      error_code IS NOT NULL OR error_message IS NOT NULL, '{}', coalesce(${diagnostic}error_code, NULL)
+      error_code IS NOT NULL OR error_message IS NOT NULL, '{}', coalesce(${diagnostic}error_code, NULL), NULL
       FROM turns WHERE trace_id = ?${scope}
     UNION ALL SELECT 'tool_calls:' || rowid, 'turns:' || (SELECT t.rowid FROM turns t
       WHERE t.app = tool_calls.app AND t.scenario = tool_calls.scenario AND t."commit" = tool_calls."commit"
         AND t.trace_id = tool_calls.trace_id AND t.turn_id = tool_calls.turn_id), 'tool_call', name, started_at,
       CASE WHEN ended_at IS NOT NULL THEN max(ended_at - started_at, 0) END, is_error, '{}',
-      CASE WHEN is_error THEN coalesce(${diagnostic}failure_stage, error_class) END
+      CASE WHEN is_error THEN coalesce(${diagnostic}failure_stage, error_class) END, ${input}
       FROM tool_calls WHERE trace_id = ?${scope}`;
 }
 
-export function traceSpansInSnapshot(run: Query, query: TraceSpansQuery, tags?: SqliteTraceTags): TraceSpans {
+export function traceSpansInSnapshot(run: Query, query: TraceSpansQuery, tags?: SqliteTraceTags,
+  { inputs = false }: { inputs?: boolean } = {}): TraceSpans {
   const limit = boundedLimit({ limit: query.limit, fallback: DEFAULT_TRACE_SPANS, max: MAX_TRACE_SPANS });
   const scope = tags === undefined ? '' : ` AND ${SAME_TAGS}`;
   const params = tags === undefined ? [] : [tags.app, tags.scenario, tags.commit];
   const stopped = 'CASE WHEN ended_at IS NOT NULL THEN max(ended_at - started_at, 0) END';
   // Older snapshots have no diagnostic columns. Never fall back to captured model or tool output.
   const hasDiagnostics = run("SELECT 1 FROM pragma_table_info('tool_calls') WHERE name = 'diagnostic_message'").length > 0;
-  const aiSteps = aiStepSql({ hasDiagnostics, scope });
+  const aiSteps = aiStepSql({ hasDiagnostics, scope, inputs });
   const scopedTrace = [query.traceId, ...params];
-  const rows = run(`SELECT span_id, parent_span_id, kind, ${TIMING_SPAN_NAME} AS name, started_at,
-      ${stopped} AS duration, failed, attributes, NULL AS reason FROM spans WHERE trace_id = ?${scope}
-    ${aiSteps} ORDER BY started_at, span_id LIMIT ?`, [...scopedTrace, ...scopedTrace, ...scopedTrace, limit + 1]);
-  return { spans: rows.slice(0, limit).map(timedSpan), truncated: rows.length > limit };
+  const steps = `SELECT span_id, parent_span_id, kind, ${TIMING_SPAN_NAME} AS name, started_at,
+      ${stopped} AS duration, failed, attributes, NULL AS reason, NULL AS input FROM spans WHERE trace_id = ?${scope}
+    ${aiSteps}`;
+  const args = [...scopedTrace, ...scopedTrace, ...scopedTrace];
+  const order = 'ORDER BY started_at, span_id LIMIT ?';
+  const rows = run(`${steps} ${order}`, [...args, limit + 1]);
+  const result = { spans: rows.slice(0, limit).map(timedSpan), truncated: rows.length > limit };
+  if (!query.includeFailedCalls || !result.truncated) return result;
+  const failed = run(`SELECT * FROM (${steps}) WHERE kind = 'tool_call' AND failed ${order}`, [...args, limit]);
+  return { ...result, failedCalls: failed.map(timedSpan) };
 }
 
 /**
@@ -461,7 +476,7 @@ export function traceSpansInSnapshot(run: Query, query: TraceSpansQuery, tags?: 
  * @complexity O(k log k) for the trace's k spans, by the trace-id index.
  */
 export async function readTraceSpans(source: TraceTimingSource, query: TraceSpansQuery): Promise<TraceSpans> {
-  return withTraceFile(source, run => traceSpansInSnapshot(run, query));
+  return withTraceFile(source, run => traceSpansInSnapshot(run, query, undefined, { inputs: true }));
 }
 
 const text = (value: unknown) => (value === null ? null : String(value));

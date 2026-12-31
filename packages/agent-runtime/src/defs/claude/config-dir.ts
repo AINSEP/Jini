@@ -1,3 +1,4 @@
+import { createLaunchTempDirectory } from '@jini-ai/platform/process';
 import { promises as fsPromises } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,7 +23,7 @@ export interface ClaudeConfigDirSeams {
 }
 
 function defaultMkdtempClaudeConfigDir({ prefix }: { readonly prefix: string }): Promise<string> {
-  return fsPromises.mkdtemp(join(tmpdir(), prefix));
+  return createLaunchTempDirectory({ prefix: join(tmpdir(), prefix) });
 }
 
 function defaultRemoveClaudeConfigDir({ path }: { readonly path: string }): Promise<void> {

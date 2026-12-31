@@ -78,6 +78,7 @@ function shouldCheckNow(input: CheckInput): boolean {
 type FinalQuitAction = "proceed" | "install-on-quit" | "stage-then-quit" | "install-and-relaunch";
 
 interface FinalQuitInput {
+  installPolicy?: "on-quit" | "click-only";
   platform: NodeJS.Platform;
   updateReady: boolean;
 
@@ -94,6 +95,7 @@ function decideFinalQuit(input: FinalQuitInput): FinalQuitAction {
   // including an exit while siblings are still open; stage only at this final quit boundary.
   if (input.installStarted || !input.updateReady || input.otherInstances > 0) return "proceed";
   if (input.restartRequested) return "install-and-relaunch";
+  if (input.installPolicy === "click-only") return "proceed";
   return input.platform === "darwin" ? "stage-then-quit" : "install-on-quit";
 }
 

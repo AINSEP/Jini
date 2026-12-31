@@ -92,11 +92,14 @@ export function applyAgentHousekeeping({ env, agentId }: { env: NodeJS.ProcessEn
 }
 
 /** Isolate all OpenCode configuration sources that belong to the current user. */
-export function isolatedOpenCodeEnv({ env, home, providers, policy }: {
+export function isolatedOpenCodeEnv({ env, home, providers, policy, keyProvider }: {
+  keyProvider?: string | undefined;
   env: NodeJS.ProcessEnv; home: string; providers: Readonly<Record<string, unknown>>; policy: OpenCodeLaunchPolicy;
 }, _options = {}): NodeJS.ProcessEnv {
   const ownedKeys = new Set(['HOME', 'USERPROFILE', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME']);
   const isolated = Object.fromEntries(Object.entries(env).filter(([key]) => {
+    // The run environment already holds only delegated credentials. Keep this one for its admitted provider.
+    if (key === 'OPENCODE_API_KEY') return keyProvider !== undefined && Object.hasOwn(providers, keyProvider);
     const upper = key.toUpperCase();
     return !ownedKeys.has(upper) && upper !== 'OPENCODE' && !upper.startsWith('OPENCODE_');
   }));
@@ -109,7 +112,9 @@ export function isolatedOpenCodeEnv({ env, home, providers, policy }: {
     XDG_STATE_HOME: join(home, 'state'),
     XDG_CACHE_HOME: join(home, 'cache'),
     OPENCODE_DISABLE_PROJECT_CONFIG: 'true',
-    OPENCODE_PURE: 'true',
+    // Pure mode loads no plugin, the delete approval hook included, so a run that allows tools can not
+    // use it. Its private home and disabled project configuration hold no plugin of their own.
+    ...(policy.permissionMode === 'bypass' ? {} : { OPENCODE_PURE: 'true' }),
     OPENCODE_CONFIG_CONTENT: JSON.stringify({ provider: providers, enabled_providers: Object.keys(providers), permission: isolatedOpenCodePermissions(policy) }),
   };
 }

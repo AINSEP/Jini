@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { agentCapabilities } from '../../runtime-state.js';
 import { cursorAgentDef, parseCursorAgentModels } from '../cursor-agent/index.js';
-import { cliOutputDiscoveryDeps, discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
+import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { cliOutputDiscoveryDeps, discoverThenRefresh, discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 
 afterEach(() => {
   agentCapabilities.delete('cursor-agent');
@@ -14,13 +15,7 @@ describe('cursorAgentDef shape', () => {
     expect(cursorAgentDef.streamFormat).toBe('json-event-stream');
     expect(cursorAgentDef.eventParser).toBe('cursor-agent');
     expect(cursorAgentDef.authProbe).toEqual({ args: ['status'], timeoutMs: 5000 });
-    expect(cursorAgentDef.fallbackModels.map((m) => m.id)).toEqual([
-      'default',
-      'auto',
-      'sonnet-4',
-      'sonnet-4-thinking',
-      'gpt-5',
-    ]);
+    expect(cursorAgentDef.fallbackModels).toEqual([DEFAULT_MODEL_OPTION]);
   });
 });
 
@@ -198,10 +193,15 @@ describe('cursorAgentDef.buildArgs', () => {
   });
 });
 describe('cursorAgentDef.discoverModels', () => {
-  it('falls back to the def\'s fallbackModels (minus the synthetic default) when the CLI is offline', async () => {
-    const catalog = await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: offlineDiscoveryDeps() });
-    expect(catalog.freshness).toBe('offline-fallback');
-    expect(catalog.models.map((model) => model.id)).toEqual(['auto', 'sonnet-4', 'sonnet-4-thinking', 'gpt-5']);
+  const listing = () => cliOutputDiscoveryDeps({ stdout: 'Available models\nauto - Auto\ngpt-5 - GPT 5\n' });
+
+  it('reports no models while the CLI is offline, and keeps the last listing once it has one', async () => {
+    const cold = await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: offlineDiscoveryDeps() });
+    expect(cold.freshness).toBe('offline-fallback');
+    expect(cold.models).toEqual([]);
+    const { second } = await discoverThenRefresh({ def: cursorAgentDef, deps: listing() });
+    expect(second.freshness).toBe('stale');
+    expect(second.models.map((model) => model.id)).toEqual(['auto', 'gpt-5']);
   });
 
   it('parses `cursor-agent models` output through the def\'s listing parser', async () => {
@@ -213,6 +213,10 @@ describe('cursorAgentDef.discoverModels', () => {
   it('treats the unauthenticated "No models available" message as no listing and falls back', async () => {
     const catalog = await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: 'No models available for this account.\n' }) });
     expect(catalog.freshness).not.toBe('fresh');
-    expect(catalog.models.map((model) => model.id)).toEqual(['auto', 'sonnet-4', 'sonnet-4-thinking', 'gpt-5']);
+    expect(catalog.models).toEqual([]);
+    const refresh = cliOutputDiscoveryDeps({ stdout: 'No models available for this account.' });
+    const { second } = await discoverThenRefresh({ def: cursorAgentDef, deps: listing() }, { refresh });
+    expect(second.freshness).toBe('stale');
+    expect(second.models.map((model) => model.id)).toEqual(['auto', 'gpt-5']);
   });
 });

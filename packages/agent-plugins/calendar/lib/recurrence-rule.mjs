@@ -105,7 +105,7 @@ function* onDay(rule, day, first, floating) {
     const counter = day + offset;
     if (counter < first) continue;
     // An empty result skips a gap. In a fold only the earlier instant counts.
-    const [instant] = wallCandidates(new Date(counter).toISOString().slice(0, -1), rule.zone);
+    const [instant] = (rule.clock?.wallCandidates ?? wallCandidates)(new Date(counter).toISOString().slice(0, -1), rule.zone);
     if (instant === undefined) continue;
     yield floating ? day : instant;
     if (floating) return;

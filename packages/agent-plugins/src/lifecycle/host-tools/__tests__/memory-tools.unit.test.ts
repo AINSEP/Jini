@@ -171,6 +171,7 @@ test('note tool uses the host permission and writes user notes, not learned fact
     await expect(f.memory.list({ kind: 'learned' })).resolves.toEqual([]);
     expect(requirePermission.mock.calls).toEqual([[{ workspaceId, principalId: 'user-b', permission }, { entityType: 'agent-plugin', entityId: pluginId }]]);
     expect(f.ports.lifecycle.normalizePackageEntryPath.mock.calls).toEqual([[{ rawEntryPath: entryPath }]]);
+    expect(f.ports.lifecycle.listInstalledPlugins).toHaveBeenCalledWith(expect.anything(), { pluginId });
   } finally { await f.close(); }
 });
 

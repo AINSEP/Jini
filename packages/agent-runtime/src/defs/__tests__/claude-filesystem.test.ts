@@ -2,6 +2,10 @@ import { promises as fs } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { claudeFilesystemAdapter, type ClaudeFilesystemRunInput } from '../claude/filesystem.js';
 
+// The scratch paths here are synthetic. Record the ownership request before handing the path to the CLI.
+const record = vi.hoisted(() => vi.fn(async ({ directory }: { directory: string }) => directory));
+vi.mock('@jini-ai/platform/process', () => ({ recordLaunchTempOwner: record }));
+
 function withPlatform(platform: NodeJS.Platform): () => void {
   const original = Object.getOwnPropertyDescriptor(process, 'platform')!;
   Object.defineProperty(process, 'platform', { ...original, value: platform });
@@ -30,6 +34,7 @@ it('registers and canonicalizes scratch on Unix', async () => {
     await claudeFilesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
     expect(allocate.mock.calls).toEqual([['/var/tmp/jini-']]);
     expect(canonical.mock.calls).toEqual([['/var/tmp/jini-unit']]);
+    expect(record).toHaveBeenCalledWith({ directory: '/var/tmp/jini-unit' });
     expect(runtimeTemps).toEqual(['/var/tmp/jini-unit']);
     expect(input.filesystemRuntimeTempBase).toBe('/canonical/jini-unit');
     expect(spawnEnv.CLAUDE_CODE_TMPDIR).toBe('/canonical/jini-unit');
@@ -48,6 +53,7 @@ it('creates Windows scratch inside the user profile and registers it for cleanup
     const runtimeTemps: string[] = [];
     await claudeFilesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
     const expected = 'C:\\Users\\owner\\AppData\\Local\\Temp\\jini-Abc123';
+    expect(record).toHaveBeenCalledWith({ directory: expected });
     expect(runtimeTemps).toEqual([expected]);
     expect(input.filesystemRuntimeTempBase).toBe(expected);
     expect(spawnEnv.CLAUDE_CODE_TMPDIR).toBe(expected);
