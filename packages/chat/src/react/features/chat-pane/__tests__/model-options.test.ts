@@ -152,6 +152,10 @@ describe('shortModelLabel (composer bar)', () => {
     expect(shortModelLabel({ label: 'Sonnet 5.6', agentId: 'claude' })).toBe('Sonnet 5.6');
     const capped = shortModelLabel({ label: 'Gemini 4 Argon Ultra Thinking High', agentId: 'antigravity' });
     expect(capped).toBe('4 Argon Ul…');
+    expect(capped).toHaveLength(11);
+    expect(shortModelLabel({ label: 'Choose model' })).toBe('Choose model');
+    expect(shortModelLabel({ label: 'gpt-6-astra' })).toBe('6 Astra');
+    expect(shortModelLabel({ label: 'Model ABC🌙 Plus' })).toBe('Model ABC🌙…');
   });
 });
 

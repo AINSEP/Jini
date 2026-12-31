@@ -7,7 +7,7 @@ import { NativeToolPolicyWarning, RuntimeModeButtons, RuntimeAgentList, RuntimeB
 import { Icon } from '../../../components/Icon.js';
 import { useT } from '../../../hooks/context.js';
 import { definedProps } from '../../../util/defined-props.js';
-import { shortModelLabel } from '../model-options.js';
+import { shortModelLabel } from '../model-labels.js';
 import {
   useAgentRuntimePicker,
   type UseAgentRuntimePickerResult,
