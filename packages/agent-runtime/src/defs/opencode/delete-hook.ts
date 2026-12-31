@@ -1,7 +1,8 @@
+import { createLaunchTempDirectory } from '@jini-ai/platform/fs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -22,7 +23,7 @@ function configuredEnvironment(env: NodeJS.ProcessEnv, plugin: string): NodeJS.P
 
 /** OpenCode gets an ordinary local plugin URL. Its private credential stays out of the displayed config. */
 async function stageDeletePlugin(endpoint: string, credential: string) {
-  const directory = await mkdtemp(join(tmpdir(), 'jini-opencode-delete-'));
+  const directory = await createLaunchTempDirectory({ prefix: join(tmpdir(), 'jini-opencode-delete-') });
   const entry = join(directory, 'delete-plugin.mjs');
   try {
     const plugin = new URL('./delete-plugin.js', import.meta.url).href;
