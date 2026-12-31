@@ -198,13 +198,15 @@ function selectedModelId({ agent, modelId }: { agent: Pick<DetectedAgent, 'model
 }
 
 /** Refusal for an unknown model, or an effort the selected model does not offer. */
-export function validateRuntimeModelSelection({ agent, agentId, modelId, effort }: { agent: Pick<DetectedAgent, 'models' | 'reasoningOptions' | 'reasoningInModelId' | 'defaultModelResolution'>; agentId: string; modelId?: string | undefined; effort?: string | undefined }, _options = {}): string | null {
+export function validateRuntimeModelSelection({ agent, agentId, modelId, effort }: { agent: Pick<DetectedAgent, 'models' | 'reasoningOptions' | 'reasoningInModelId' | 'defaultModelResolution'>; agentId: string; modelId?: string | undefined; effort?: string | undefined }, options: { allowCliDefault?: boolean } = {}): string | null {
   const choices = concreteModelOptions(agent);
   const resolvedId = selectedModelId({ agent, modelId });
   const model = choices.find(candidate => candidate.id === resolvedId);
   if (modelId && modelId !== 'default' && !model) return `Unknown model '${modelId}' for '${agentId}'. Available models: ${choices.map(candidate => candidate.id).join(', ')}.`;
   // A legacy effort is not refused: launch maps it to the selected model's default level.
   if (!effort || LEGACY_REASONING_IDS.includes(effort)) return null;
+  // Only launch can delegate an unknown default. Picker validation still requires evidence.
+  if (!model && options.allowCliDefault && !agent.reasoningInModelId) return null;
   // Default must resolve before checking model-specific effort; agent-wide levels can differ.
   if (!model) return `Default model for '${agentId}' is unresolved. Pick a concrete model before choosing effort.`;
   // Suffix-based runtimes own effort in the model id; a second effort setting would disagree.
