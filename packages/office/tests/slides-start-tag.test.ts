@@ -25,6 +25,7 @@ describe('placeInStyle reads a start tag as the author wrote it', () => {
     ['a long run of spaces', `<div${' '.repeat(100_000)}=>`],
     ['a long run of spaces before no close', `<div a${' '.repeat(100_000)}b>`],
     ['many unclosed quotes', `<div${' a="'.repeat(20_000)}>`],
+    ['a long run of unclosed single quotes', `<div a='${' b='.repeat(20_000)}>`],
   ])('finishes quickly on %s', (_name, tag) => {
     const before = performance.now();
     expect(placeInStyle(tag, set)).toContain('left: 1px');
