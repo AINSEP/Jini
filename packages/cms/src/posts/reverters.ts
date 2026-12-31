@@ -111,8 +111,9 @@ async function restorableSlug(
 
 /** Fields introduced after the original inverse payload: absence keeps current values. */
 function restoredPresentationFields(
-  { inverse, currentPublishAt, currentFeatured }: {
-    inverse: Pick<PostRecord, "publishAt" | "featuredMediaId" | "author" | "showAuthor" | "featured" | "templateChoice">;
+  { inverse, currentPublishedAt, currentPublishAt, currentFeatured }: {
+    inverse: Pick<PostRecord, "publishAt" | "publishedAt" | "featuredMediaId" | "author" | "showAuthor" | "featured" | "templateChoice">;
+    currentPublishedAt: PostRecord["publishedAt"];
     currentPublishAt: PostRecord["publishAt"];
     currentFeatured: PostRecord["featuredMediaId"];
   },
@@ -123,6 +124,7 @@ function restoredPresentationFields(
     // carries them; a pre-image recorded before these fields existed has no key at all, and
     // then the current values stay (there is nothing older to restore them to).
     ...presentScheduleFields({
+      publishedAt: inverse.publishedAt === undefined ? currentPublishedAt : inverse.publishedAt,
       publishAt: inverse.publishAt === undefined ? currentPublishAt : inverse.publishAt,
       featuredMediaId: inverse.featuredMediaId === undefined ? currentFeatured : inverse.featuredMediaId,
     }),
@@ -162,6 +164,7 @@ function createPostUpdateReverter(deps: PostReverterDeps): Pick<EntityReverter, 
             bodyJson: Record<string, unknown>;
             status: PostStatus;
             ext?: Record<string, unknown>;
+            publishedAt?: string | null;
             publishAt?: string | null;
             featuredMediaId?: string | null;
             author?: string | null;
@@ -181,10 +184,10 @@ function createPostUpdateReverter(deps: PostReverterDeps): Pick<EntityReverter, 
 
       // `ext` is destructured off the current record so the conditional spread below is the single
       // source of truth: a pre-image without `ext` restores to an entry without `ext` (AC-17).
-      const { ext: _currentExt, publishAt: currentPublishAt, featuredMediaId: currentFeatured, ...carriedOver } = existing;
+      const { ext: _currentExt, publishedAt: currentPublishedAt, publishAt: currentPublishAt, featuredMediaId: currentFeatured, ...carriedOver } = existing;
       const restored: PostRecord = {
         ...carriedOver,
-        ...restoredPresentationFields({ inverse, currentPublishAt, currentFeatured }),
+        ...restoredPresentationFields({ inverse, currentPublishedAt, currentPublishAt, currentFeatured }),
         title: inverse.title,
         slug: inverse.slug,
         bodyJson: inverse.bodyJson as JsonObject,

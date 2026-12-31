@@ -52,6 +52,7 @@ interface AdminPostFields extends ContentPostFields {
   /** Scheduled publishing — ISO UTC go-live instant; absent when not scheduled. A
    *  `published` post whose `publishAt` is in the future is not yet visible on the public site. */
   publishAt?: string;
+  publishedAt?: string;
   /** Featured image — media asset id; absent when the post has none. */
   featuredMediaId?: string;
   featured?: boolean;

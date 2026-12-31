@@ -38,15 +38,15 @@ export function isScheduledAt({ record, nowIso }: { record: SchedulableRecord; n
 /** The date a post's date line shows (owner policy): its go-live time when it has one —
  *  so a scheduled post's Preview shows the day it will go live, and the same post shows that date once
  *  live — else `updatedAt`, since `PostRecord` has no separate published-at column. @complexity O(1). */
-export function postDisplayDateIso(record: { readonly publishAt?: string | null; readonly updatedAt: string }): string {
-  return record.publishAt ?? record.updatedAt;
+export function postDisplayDateIso(record: { readonly publishedAt?: string | null; readonly publishAt?: string | null; readonly updatedAt: string }): string {
+  return record.publishedAt ?? record.publishAt ?? record.updatedAt;
 }
 
 /** Newest display date first ({@link postDisplayDateIso}), then `id` ascending — the in-JS twin of
  *  the post repo's `ORDER BY coalesce(publish_at, updated_at) DESC, id ASC`. @complexity O(1). */
 export function comparePostsByDisplayDate(
-  a: { readonly id: string; readonly publishAt?: string | null; readonly updatedAt: string },
-  b: { readonly id: string; readonly publishAt?: string | null; readonly updatedAt: string }
+  a: { readonly id: string; readonly publishedAt?: string | null; readonly publishAt?: string | null; readonly updatedAt: string },
+  b: { readonly id: string; readonly publishedAt?: string | null; readonly publishAt?: string | null; readonly updatedAt: string }
 ): number {
   const left = postDisplayDateIso(a);
   const right = postDisplayDateIso(b);

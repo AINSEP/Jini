@@ -57,6 +57,7 @@ interface PostsTable {
   autosave_json: string | null;
   created_by_principal_id: string | null;
   created_at: string | null;
+  published_at: string | null;
   publish_at: string | null;
   created_by_kind: Generated<string>;
   featured_media_id: string | null;
@@ -122,7 +123,7 @@ export function toRecord({ row }: { row: PostRow }, _optional: Record<string, ne
     version: row.version,
     ...readPostMetadata({ row }),
     // Present only when set — see `presentScheduleFields` in `post.ts` for why absent, not `null`.
-    ...presentScheduleFields({ publishAt: row.publish_at, featuredMediaId: row.featured_media_id }),
+    ...presentScheduleFields({ publishedAt: row.published_at, publishAt: row.publish_at, featuredMediaId: row.featured_media_id }),
     ...(ext !== undefined ? { ext } : {}),
   };
 }
@@ -187,6 +188,7 @@ export function toRow({ record }: { record: PostRecord }, _optional: Record<stri
     updated_at: record.updatedAt,
     version: record.version,
     ...writePostMetadata({ record }),
+    published_at: record.publishedAt ?? null,
     publish_at: record.publishAt ?? null,
     featured_media_id: record.featuredMediaId ?? null,
     author: record.author ?? null,
@@ -231,6 +233,7 @@ export function updatableColumns({ row }: { row: ReturnType<typeof toRow> }, _op
     template_choice: row.template_choice,
     overrides_theme_page: row.overrides_theme_page,
     member_access_json: row.member_access_json,
+    published_at: row.published_at,
     publish_at: row.publish_at,
     featured_media_id: row.featured_media_id,
     author: row.author,

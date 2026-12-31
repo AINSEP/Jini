@@ -40,6 +40,7 @@ export function toHeadlessPost(record: PostRecord): AdminPost & { showAuthor: bo
     overridesThemePage: post.overridesThemePage ?? null,
     ...(post.ext !== undefined ? { ext: post.ext as Record<string, Record<string, unknown>> } : {}),
     // Present only when set, like `ext` — every pre-existing response stays byte-identical.
+    ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
     ...(post.publishAt ? { publishAt: post.publishAt } : {}),
     ...(post.featuredMediaId ? { featuredMediaId: post.featuredMediaId } : {}),
     ...withoutUndefined({ source: { featured: post.featured } }),

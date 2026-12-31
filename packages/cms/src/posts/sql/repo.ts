@@ -133,7 +133,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
         .where(notHeldAgentSchedule)
         // Display-date order (`postDisplayDateIso`): go-live time when set, else `updated_at`; `id`
         // breaks ties so OFFSET batches never repeat or skip a row.
-        .orderBy(sql`coalesce(publish_at, updated_at)`, "desc")
+        .orderBy(sql`coalesce(published_at, publish_at, updated_at)`, "desc")
         .orderBy("id", "asc")
         .limit(required.limit)
         .offset(required.offset ?? 0)

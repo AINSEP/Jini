@@ -59,7 +59,7 @@ export function featuredImageSchema({ tools }: { tools: PostSchemaToolNames }, _
 /** Supported compact listing keys, shared with the handler's projection validator. */
 export const POST_LIST_FIELDS = [
   "id", "kind", "title", "slug", "status", "updatedAt", "version", "publicUrl", "adminUrl", "excerpt", "bodyChars",
-  "publishAt", "featuredMediaId", "scheduled", "author", "showAuthor", "featured",
+  "publishAt", "publishedAt", "featuredMediaId", "scheduled", "author", "showAuthor", "featured",
 ] as const;
 
 export function postIdSchema({ tools }: { tools: PostSchemaToolNames }, _options: Record<string, never> = {}) {

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import { createHash, randomUUID } from "node:crypto";
 import { sql } from "kysely";
@@ -24,6 +25,7 @@ async function fixture() {
     kind TEXT DEFAULT 'post', body_format TEXT DEFAULT 'doc', body_html TEXT, updated_at TEXT, version INTEGER, seo_ext_json TEXT,
     ext TEXT DEFAULT '{}', deleted_at TEXT, template_choice TEXT, overrides_theme_page BOOLEAN, member_access_json TEXT, autosave_json TEXT,
     created_by_principal_id TEXT, created_at TEXT, publish_at TEXT, created_by_kind TEXT DEFAULT 'unknown', featured_media_id TEXT, author TEXT, show_author BOOLEAN DEFAULT 0)`);
+  await kernel.execute(sql.raw(readFileSync(new URL("../../../../migrations/posts-published-at.sql", import.meta.url), "utf8")));
   await kernel.execute(sql`CREATE TABLE post_revisions (id TEXT PRIMARY KEY, post_id TEXT, workspace_id TEXT, seq INTEGER, op TEXT,
     state_json TEXT, content_hash TEXT, actor_id TEXT, delegated_by_workspace_id TEXT, delegated_by_id TEXT, restored_from TEXT, recorded_at TEXT, actor_kind TEXT)`);
   await kernel.execute(sql`CREATE TABLE agent_pause_holds (workspace_id TEXT, held_since TEXT)`);
@@ -310,4 +312,17 @@ test("a featured post round-trips on the migrated schema and can be cleared with
   } finally {
     await kernel.close();
   }
+});
+
+test("both repositories order by editorial date before limiting previews", async () => {
+  const f = await fixture();
+  try {
+    for (const repo of [f.repo, f.memory]) {
+      await repo.save({ ...row, status: "published" });
+      await repo.save({ ...row, id: "older", slug: "older", status: "published", updatedAt: nowIso(), publishedAt: "2000-01-01T00:00:00.000Z" });
+      const rows = await repo.listPublishedPreviews({ workspaceId: row.workspaceId, limit: 2 });
+      expect(rows.map(item => item.id)).toEqual(["post", "older"]);
+      expect(rows[1]?.publishedAt).toBe("2000-01-01T00:00:00.000Z");
+    }
+  } finally { await f.kernel.close(); }
 });

@@ -2,7 +2,7 @@ import type { UUID } from "@jini-ai/core/primitives";
 import { type PublicPostRecord, type PostRepoPort, isPublicPost, PostNotFoundError } from "./post.js";
 import type { PublicPostKind } from "../core/index.js";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
-import { currentIso, isLiveAt } from "@jini-ai/core/scheduled-publish";
+import { comparePostsByDisplayDate, currentIso, isLiveAt } from "@jini-ai/core/scheduled-publish";
 
 /** Kind-filtered storage view; callers retain ownership of publication and trash visibility. */
 export interface PublicPostReaderPort {
@@ -87,7 +87,8 @@ export async function listAdminPosts(
   { kind = "post" }: GetPostOptional & { kind?: PublicPostKind | "all" } = {}
 ): Promise<{ posts: PublicPostRecord[] }> {
   const posts = await required.deps.repo.list({ workspaceId: required.input.workspaceId });
-  return { posts: posts.filter((post): post is PublicPostRecord => isPublicPost(post) && !isTrashed(post) && (kind === "all" || post.kind === kind)) };
+  const ordered = posts.some(post => post.publishedAt) ? [...posts].sort(comparePostsByDisplayDate) : posts;
+  return { posts: ordered.filter((post): post is PublicPostRecord => isPublicPost(post) && !isTrashed(post) && (kind === "all" || post.kind === kind)) };
 }
 
 /** List published posts for the public site. */
@@ -98,6 +99,7 @@ export async function listPublishedPosts(
   const posts = await required.deps.repo.list({ workspaceId: required.input.workspaceId });
   const nowIso = optional.nowIso ?? currentIso();
   const published = posts.filter((post): post is PublicPostRecord => isPublicPost(post) && isLiveAt({ record: post, nowIso }));
+  if (published.some(post => post.publishedAt)) published.sort(comparePostsByDisplayDate);
   // Stable sort preserves each host's existing list order inside the featured and ordinary groups.
   if (optional.featuredFirst) published.sort((a, b) => Number(b.featured === true) - Number(a.featured === true));
   return { posts: published };
@@ -126,6 +128,7 @@ export async function listPublishedPostPreviews(
     offset: required.input.offset ?? 0,
     nowIso: _optional.nowIso ?? currentIso(),
   });
+  const ordered = posts.some(post => post.publishedAt) ? [...posts].sort(comparePostsByDisplayDate) : posts;
   return { posts: posts.filter(isPublicPost) };
 }
 

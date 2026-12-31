@@ -91,7 +91,8 @@ export const postUpdateRoute = defineJsonRoute<{ postId: string; body: unknown; 
         execute: () => deps.updateEntry({ workspaceId: deps.workspaceId, id: postId, actorId, body: input.body }),
       });
       await deps.drainOutbox();
-      return ok({ value: deps.toAdminPostResponse({ post: result.post }) });
+      const response = deps.toAdminPostResponse({ post: result.post });
+      return ok({ value: result.post.publishedAt ? { ...response, publishedAt: result.post.publishedAt } : response });
     } catch (err) {
       return rejectContentWriteError({ err, rungs: postUpdateRungs({ errors: deps.postErrors }) }, { rejectPluginHookFailure: deps.rejectPluginHookFailure });
     }

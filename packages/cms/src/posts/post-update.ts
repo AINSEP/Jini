@@ -44,6 +44,8 @@ export interface UpdatePostInput {
    *  keeps the stored go-live time, `null` clears it (live as soon as published), a date string sets
    *  it. See {@link PostRecord.publishAt}. */
   publishAt?: string | null;
+  /** Editorial publication date in UTC. Future values schedule publication. */
+  publishedAt?: string | null;
   /** Same tri-state as {@link UpdatePostInput.publishAt}, for {@link PostRecord.featuredMediaId}. */
   featuredMediaId?: string | null;
   featured?: boolean;
@@ -177,14 +179,15 @@ function buildUpdatedPost(
   { existing, input, fields, ext, now }: { existing: PublicPostRecord; input: UpdatePostInput; fields: { title: string; slug: string }; ext: JsonObject | undefined; now: string },
   _optional: Record<string, never> = {}
 ): PublicPostRecord {
-  const { ext: _priorExt, publishAt: _priorPublishAt, featuredMediaId: _priorFeatured, ...carriedOver } = existing;
+  const { ext: _priorExt, publishAt: _priorPublishAt, publishedAt: _priorPublishedAt, featuredMediaId: _priorFeatured, ...carriedOver } = existing;
   return {
     ...carriedOver,
     // `undefined` keeps the stored value, `null` clears it — the same tri-state as `templateChoice`.
     ...presentScheduleFields({
+      publishedAt: input.publishedAt === undefined ? existing.publishedAt : normalizePublishAt({ value: input.publishedAt }),
       publishAt: input.publishAt === undefined ? existing.publishAt : normalizePublishAt({ value: input.publishAt }),
       featuredMediaId: input.featuredMediaId === undefined ? existing.featuredMediaId : normalizeFeaturedMediaId({ value: input.featuredMediaId }),
-    }),
+    }, { now }),
     ...(input.author !== undefined ? { author: normalizePostAuthor({ author: input.author }) } : {}),
     ...withoutUndefined({ source: { featured: input.featured, showAuthor: normalizeShowPostAuthor({ showAuthor: input.showAuthor }) } }),
     title: fields.title,
@@ -276,6 +279,7 @@ async function savePost(
   // Validated here, before any further repo access, so a bad date writes nothing; normalized again
   // (idempotently) where the record is built.
   normalizePublishAt({ value: input.publishAt });
+  normalizePublishAt({ value: input.publishedAt });
   normalizeFeaturedMediaId({ value: input.featuredMediaId });
   normalizePostAuthor({ author: input.author });
   normalizeShowPostAuthor({ showAuthor: input.showAuthor });

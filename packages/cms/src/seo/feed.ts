@@ -49,13 +49,15 @@ export async function buildFeed(required: { deps: SeoSitemapDeps; input: { works
   const items = entries
     .filter(({ post }) => post.kind === "post")
     .sort((a, b) => {
-      if (a.post.updatedAt < b.post.updatedAt) {
+      const left = a.post.publishedAt ?? a.post.updatedAt;
+      const right = b.post.publishedAt ?? b.post.updatedAt;
+      if (left < right) {
         return 1;
       }
-      return a.post.updatedAt > b.post.updatedAt ? -1 : 0;
+      return left > right ? -1 : 0;
     })
     .slice(0, FEED_ITEM_LIMIT)
-    .map(({ post, meta }) => ({ title: post.title, link: meta.canonical, publishedAt: deps.liveness.postDisplayDateIso({ post }), description: deriveExcerpt({ post, postRepo: deps.postRepo }) }));
+    .map(({ post, meta }) => ({ title: post.title, link: meta.canonical, publishedAt: post.publishedAt ?? deps.liveness.postDisplayDateIso({ post }), description: deriveExcerpt({ post, postRepo: deps.postRepo }) }));
   const origin = deps.renderBaseUrl ? undefined : await resolveWorkspaceOrigin({ originRegistry: deps.originRegistry, workspaceId: input.workspaceId, runtimeMode: deps.runtimeMode });
   return { siteTitle: input.siteTitle, siteLink: toAbsoluteUrl({ origin, baseUrl: deps.renderBaseUrl, path: "/" }), feedUrl: toAbsoluteUrl({ origin, baseUrl: deps.renderBaseUrl, path: FEED_PATH }), items };
 }
