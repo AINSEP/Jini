@@ -4,6 +4,7 @@
  * means the shell and the renderer cannot drift apart on the wire shape that crosses the IPC
  * boundary.
  */
+import type { OpenTranscriptionStream } from "./speech-stream.js";
 
 /** Successful recognition of silence returns empty text, never null; elapsedMs supports latency logs. */
 export interface TranscriptionResult { text: string; elapsedMs: number }
@@ -26,6 +27,8 @@ export interface SpeechTranscribeRequest { samples: Float32Array | readonly numb
 export interface SpeechBridge {
   isAvailable(): Promise<TranscriptionAvailability>;
   transcribe(args: SpeechTranscribeRequest): Promise<TranscriptionResult>;
+  /** Live words while the key is held. Absent where the shell cannot provide them. */
+  openStream?: OpenTranscriptionStream;
 }
 
 /** Encoded browser audio and the format actually produced by the recording device API. */
