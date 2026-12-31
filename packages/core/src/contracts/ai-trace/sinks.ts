@@ -58,9 +58,7 @@ function eventForCapture({ event, mode, keepsErrorText }: { event: AiTraceEvent;
   switch (event.kind) {
     case 'run_started': return { ...event, input: text(event.input) };
     case 'model_turn': return narrowTurn({ event, keepsErrorText, text });
-    case 'tool_call': {
-      return narrowToolCall({ event, text, keepsErrorText });
-    }
+    case 'tool_call': return narrowToolCall({ event, keepsErrorText, text });
     case 'run_finished': return { ...event, error: event.error === null ? null : narrowRunError({ error: event.error, keepsErrorText, content: text(event.error.content) }) };
     default: {
       // Unreachable: every AiTraceEvent kind has a case above, and a new kind fails typecheck here.

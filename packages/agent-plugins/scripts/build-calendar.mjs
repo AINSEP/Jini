@@ -9,6 +9,7 @@ const jsbi = pathToFileURL(createRequire(temporal).resolve('jsbi'));
 const notices = [temporal, jsbi].map(entry =>
   readFileSync(new URL('../LICENSE', entry), 'utf8')).join('\n');
 
+// An installed calendar folder has no access to the host's node_modules.
 await build({
   stdin: {
     contents: "export { Temporal } from '@js-temporal/polyfill';",
@@ -16,5 +17,5 @@ await build({
   },
   outfile: fileURLToPath(new URL('../calendar/lib/dist/temporal.mjs', import.meta.url)),
   banner: { js: '/*!\n' + notices + '\n*/' },
-  bundle: true, platform: 'neutral', mainFields: ['module', 'main'], format: 'esm', minify: true,
+  bundle: true, platform: 'neutral', mainFields: ['module', 'main'], format: 'esm', minify: true, legalComments: 'inline',
 });

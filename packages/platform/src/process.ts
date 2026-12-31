@@ -562,4 +562,4 @@ export {
 } from './process/helper-supervisor.js';
 export { engineLiveness } from "./process/engine-state.js";
 
-export { recordLaunchTempOwner, createLaunchTempDirectory, sweepLaunchTempDirectories } from "./fs/launch-temp.js";
+export { recordLaunchTempOwner, createLaunchTempDirectory, sweepLaunchTempDirectories } from "./core/launch-temp.js";

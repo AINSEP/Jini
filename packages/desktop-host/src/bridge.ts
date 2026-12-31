@@ -82,13 +82,8 @@ export interface JiniHostBridge {
 
 export type JiniHostGlobalScope = Record<string, unknown> & { window?: unknown };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value != null && !Array.isArray(value);
-}
-
-function hasFunction(record: Record<string, unknown>, key: string): boolean {
-  return typeof record[key] === 'function';
-}
+import { desktopUpdateControls, isRecord, hasFunction } from './core/update-controls.js';
+export { desktopUpdateControls };
 
 // OD's original `failure(reason, details?)` accepts an optional `details`
 // carried over from `packages/host/src/actions.ts`, but every call site in
@@ -207,14 +202,4 @@ export interface DesktopUpdateControls {
   check(): Promise<void>;
   download(): Promise<void>;
   install(): Promise<void>;
-}
-
-/** Detect optional update actions independently of the host shell and availability check. */
-export function desktopUpdateControls({ updater }: { updater: JiniHostUpdaterNamespace | undefined }, _optional = {}) {
-  const value = updater?.controls;
-  return isControls(value) ? value : undefined;
-}
-
-function isControls(value: unknown): value is DesktopUpdateControls {
-  return isRecord(value) && ['read', 'subscribe', 'check', 'download', 'install'].every(key => hasFunction(value, key));
 }

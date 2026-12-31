@@ -15,7 +15,6 @@
  * transport-agnostic (the probe/shutdown-request functions are the
  * caller's business, not a specific IPC wire format this package invents).
  */
-import type { NodeIpcPeer } from '@jini-ai/sidecar/supervisor/node';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { appendFile, mkdir, open, type FileHandle } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -175,7 +174,7 @@ export interface SidecarIpcOptions<T> extends SidecarLaunchOptions {
 
 export interface SidecarIpcHandle<T> extends SidecarHandle {
   /** Pass to createNodeIpcChannel. Shutdown disconnects the peer and rejects outstanding requests. */
-  readonly peer?: NodeIpcPeer;
+  readonly peer?: Pick<ChildProcess, 'connected' | 'send' | 'on' | 'removeListener'>;
   readonly ready: Promise<T>;
   readonly isRunning: boolean;
   /** Settles when the child has stopped and its IPC channel has closed. */

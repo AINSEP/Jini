@@ -4,7 +4,7 @@
  * brand usable, and IPC failures become fixed copy with an incident reference in state.
  */
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { createStore } from "./store.js";
+import { createStore } from "../core/store.js";
 
 /** The renderer's view of the version bridge; the method is optional so a stale preload still loads. */
 export interface AppVersionBridge {

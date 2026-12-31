@@ -13,13 +13,15 @@ function usageStopReasonLabel(reason: string | undefined): string {
   return /abort|interrupt|cancel|max_tool_turns|tool_use/i.test(value) ? 'Interrupted' : 'Done';
 }
 
-function terminalUsageLabel(message: ChatMessage | undefined): string | undefined {
+function terminalUsageLabel(message: ChatMessage | undefined, stopReason: string | undefined): string | undefined {
   if (!message) return undefined;
   if (message.runStatus === 'failed') return 'Failed';
   if (message.runStatus === 'canceled') {
     return /stopped/i.test(terminalMessageNotice({ message }) ?? '') ? 'Stopped' : 'Canceled';
   }
-  if (message.runStatus === 'succeeded') return outputLimitNotice(message.events) !== null ? 'Reply length limit reached' : 'Done';
+  if (message.runStatus !== 'succeeded') return undefined;
+  if (outputLimitNotice(message.events) !== null) return 'Reply length limit reached';
+  if (stopReason === 'tool_use') return 'Done';
   return undefined;
 }
 
@@ -28,7 +30,7 @@ function terminalUsageLabel(message: ChatMessage | undefined): string | undefine
 export function usageEndLabel(
   { usage, message, awaitingAnswer = false }: { usage: ChatUsageSummary; message?: ChatMessage | undefined; awaitingAnswer?: boolean | undefined }, _options = {},
 ): string {
-  return terminalUsageLabel(message) ?? (awaitingAnswer ? 'Waiting for your answer' : usageStopReasonLabel(usage.stopReason));
+  return terminalUsageLabel(message, usage.stopReason) ?? (awaitingAnswer ? 'Waiting for your answer' : usageStopReasonLabel(usage.stopReason));
 }
 
 /** The words for the end line: a plain success that had failed tool calls says how many. Other

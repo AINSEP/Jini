@@ -1445,13 +1445,13 @@ importers:
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform
-      '@jini-ai/sidecar':
-        specifier: workspace:^
-        version: link:../sidecar
       semver:
         specifier: ^7.8.6
         version: 7.8.6
     devDependencies:
+      '@jini-ai/sidecar':
+        specifier: workspace:^
+        version: link:../sidecar
       '@types/semver':
         specifier: ^7.5.8
         version: 7.8.0

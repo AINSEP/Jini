@@ -1,5 +1,5 @@
 import type { DesktopReleaseSource } from './release-source.js';
-import { createStore } from '../../app-version/store.js';
+import { createStore } from '../../core/store.js';
 import type { DesktopUpdateState } from '../../bridge.js';
 import { createAutoUpdateController, createElectronUpdaterAdapter, type ElectronUpdater,
   type AutoUpdateControllerOptions, type AutoUpdateControllerDeps } from './auto-update-controller.js';
