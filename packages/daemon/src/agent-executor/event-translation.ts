@@ -177,15 +177,17 @@ export function translateToolResultEvent({ rawEvent }: { readonly rawEvent: Reco
 }
 
 function nativeChildThreads(value: unknown): {
-  childThreads?: readonly { threadId: string; status?: string }[];
+  childThreads?: NonNullable<Extract<RunAgentPayload, { type: 'tool_result' }>['childThreads']>;
 } {
   if (!Array.isArray(value)) return {};
   const childThreads = value.slice(0, 32).flatMap((entry: unknown) => {
     const record = { value: entry };
     if (!isRecord(record)) return [];
     const { threadId, status } = record.value;
+    const { nativeEventType, nativeEventText } = fromThrown({ error: record.value }, { redactCards: true });
     if (typeof threadId !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,95}$/i.test(threadId)) return [];
-    return [{ threadId, ...(typeof status === 'string' && /^[a-z_]{1,24}$/.test(status) ? { status } : {}) }];
+    return [{ threadId, ...(nativeEventType && { nativeEventType }), ...(nativeEventText && { nativeEventText }),
+      ...(typeof status === 'string' && /^[a-z_]{1,24}$/.test(status) ? { status } : {}) }];
   });
   return childThreads.length === 0 ? {} : { childThreads };
 }

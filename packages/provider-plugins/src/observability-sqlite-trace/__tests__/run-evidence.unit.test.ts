@@ -96,3 +96,24 @@ it.each(['full', 'metadata', 'off'] as const)('writes one correlated failure inc
     ...(capture === 'full' && { stderrTail: 'stderr from process' }) });
   if (capture !== 'full') expect(JSON.stringify(timeline)).not.toContain('stderr from process');
 });
+
+it('persists child diagnostics only for destinations that keep error text', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:', capture: 'off' });
+  const { createFanOutAiTraceSink, createRecordingAiTraceSink } = await import('@jini-ai/core/contracts/ai-trace');
+  const metadata = createRecordingAiTraceSink();
+  const sink = createFanOutAiTraceSink({ sinks: [metadata, createSqliteAiTraceSink({ store })] });
+  const recorder = createAiTraceRecorder({ sink, runId: 'run', agentId: 'agent' });
+  recorder.start({});
+  recorder.observe({ type: 'tool_use', name: 'wait', id: 'call' });
+  recorder.observe({ type: 'tool_result', toolUseId: 'call', content: '', isError: true,
+    childThreads: [{ threadId: 'one', status: 'errored', nativeEventType: 'item.completed', nativeEventText: 'child failed' }] });
+  recorder.finish({ outcome: 'failed' });
+  await store.flush({});
+  const [row] = await db.query({ sql: 'SELECT child_threads_json FROM tool_calls' });
+  expect(JSON.parse(String(row?.child_threads_json))).toEqual([
+    { threadId: 'one', status: 'errored', nativeEventType: 'item.completed', nativeEventText: 'child failed' },
+  ]);
+  expect(JSON.stringify(metadata.events)).not.toContain('child failed');
+});

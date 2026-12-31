@@ -195,9 +195,16 @@ export function isRelease(source: string, directory: string, manifests: Manifest
   return walkCommands(source, directory, manifests).some(({ command }) => release(command));
 }
 
-export function commandFindings(source: string, directory: string, manifests: Manifest[]): string[] {
-  return walkCommands(source, directory, manifests).flatMap(({ command, previousCheck, origin }) =>
+function hidesSetupFailure(source: string): boolean {
+  return commands(source).some(({ text }, index, list) =>
+    list[index - 1]?.next === '||' && /^(?:true|:|exit 0)$/.test(text));
+}
+
+export function commandFindings(source: string, directory: string, manifests: Manifest[], markedSetup = false): string[] {
+  const findings = walkCommands(source, directory, manifests).flatMap(({ command, previousCheck, origin }) =>
     commandViolations(command, previousCheck).map(message => origin ? `${origin}: ${message}` : message));
+  if (markedSetup && hidesSetupFailure(source)) findings.push('a successful fallback hides a setup failure');
+  return findings;
 }
 
 function dependencyNames(manifest: Manifest): string[] {

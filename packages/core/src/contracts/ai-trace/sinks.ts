@@ -51,8 +51,9 @@ function eventForCapture({ event, mode, keepsErrorText }: { event: AiTraceEvent;
     case 'run_started': return { ...event, input: text(event.input) };
     case 'model_turn': return narrowTurn({ event, keepsErrorText, text });
     case 'tool_call': {
-      const { errorText, ...call } = event;
-      return { ...call, input: text(event.input), output: text(event.output), ...(keepsErrorText && errorText !== undefined ? { errorText: keepTextStart({ text: errorText, max: ERROR_TEXT_LIMIT }) } : {}) };
+      const { errorText, childThreads, ...call } = event;
+      const children = keepsErrorText ? childThreads : childThreads?.map(({ nativeEventText: _text, ...facts }) => facts);
+      return { ...call, ...(children && { childThreads: children }), input: text(event.input), output: text(event.output), ...(keepsErrorText && errorText !== undefined ? { errorText: keepTextStart({ text: errorText, max: ERROR_TEXT_LIMIT }) } : {}) };
     }
     case 'run_finished': return { ...event, error: event.error === null ? null : narrowRunError({ error: event.error, keepsErrorText, content: text(event.error.content) }) };
     default: {
