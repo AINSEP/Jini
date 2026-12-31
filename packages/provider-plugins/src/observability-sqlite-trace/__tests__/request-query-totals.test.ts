@@ -90,3 +90,14 @@ it('keeps a quiet request with repeated fast queries and saves only aggregate co
   expect(String(rows[0]!.attributes)).not.toMatch(/private-|WHERE|[0-9a-f]{16}/);
   await store.close({});
 });
+
+it('keeps even zero-duration standalone queries and repeats when explicitly requested', async () => {
+  using memory = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ open: () => memory.db, path: ':memory:', tags: { app: 'test', scenario: 'unit', commit: 'abc' } });
+  const port = createSqliteTraceObservabilityPort({ store }, { now: () => 1000, recordDbQueries: 'every' });
+  for (let i = 0; i < 15; i++) port.trackDbQuery({ system: 'sqlite' }).end({ operation: 'select' });
+  port.recordFinished!({ kind: 'db.query', name: 'db', startedAt: 1000, durationMs: 0, failed: false, outcome: 'select' });
+  await store.flush({});
+  expect(await memory.db.query({ sql: "SELECT span_id FROM spans WHERE kind = 'db.query' AND parent_span_id IS NULL" })).toHaveLength(16);
+  await store.close({});
+});

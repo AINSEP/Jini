@@ -52,7 +52,7 @@ interface TraceSettingsOptions extends Omit<LocalTraceOpenOptions, 'retention'> 
   capture?: 'full' | 'metadata';
   /** `'failed'` keeps only failed database queries; a number also keeps those slower than that many
    * milliseconds. Request spans count every query either way. @default 'all' */
-  recordDbQueries?: 'all' | 'failed' | number;
+  recordDbQueries?: 'all' | 'failed' | 'every' | number;
   repeatedQueryThreshold?: number;
   /** Keep redacted outbound exception messages if the error-text policy allows them. */
   recordOutboundFailureText?: boolean | undefined;

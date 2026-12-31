@@ -132,7 +132,7 @@ function settle(traces: ReturnType<typeof createHeldTraces>, tallies: Tallies, s
  * running minute and calls younger than `SLOW_WORK_MS`.
  * @complexity O(1) per call, plus the size of a held trace once. Memory is bounded by the caps.
  */
-export function foldRepeatedSpans({ store, mintIds }: { readonly store: SqliteTraceStore; readonly mintIds: () => TraceIds }): FoldingWriter {
+export function foldRepeatedSpans({ store, mintIds, everyQuery }: { everyQuery?: boolean; readonly store: SqliteTraceStore; readonly mintIds: () => TraceIds }): FoldingWriter {
   /** Saved at their start and not ended: their outcome still has to be counted. */
   const saved = new Map<string, SpanStart>();
   /** Spans with no row, so later work does not name them. */
@@ -161,7 +161,7 @@ export function foldRepeatedSpans({ store, mintIds }: { readonly store: SqliteTr
       const start = orphaned ? { ...given, parentSpanId: null } : given;
       const parent = start.parentSpanId === null ? undefined : traces.get(start.parentSpanId);
       const scopeId = scopeOf(start, parent);
-      if (!isFoldable(start)) {
+      if (!isFoldable(start) || (everyQuery && start.kind === 'db.query')) {
         if (parent !== undefined) traces.write(parent);
         return store.recordSpan(start);
       }

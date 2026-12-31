@@ -15,7 +15,7 @@ export interface SqliteTraceSettings extends SqliteTraceTags {
   readonly errorText?: TraceErrorText;
   readonly retention?: TraceRetention;
   /** Read by the observability entry only. Absent records every query. */
-  readonly recordDbQueries?: 'failed' | number;
+  readonly recordDbQueries?: 'failed' | 'every' | number;
   readonly repeatedQueryThreshold?: number;
 }
 
@@ -54,12 +54,12 @@ class SqliteTraceDbFilterConfigError extends RangeError {
   readonly code = 'sqlite_trace_invalid_db_filter' as const;
 }
 
-function recordDbQueriesOf({ value }: { value: unknown }): 'failed' | number | undefined {
+function recordDbQueriesOf({ value }: { value: unknown }): 'failed' | 'every' | number | undefined {
   if (value === undefined || value === '' || value === 'all') return undefined;
-  if (value === 'failed') return value;
+  if (value === 'failed' || value === 'every') return value;
   const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
   if (typeof number === 'number' && Number.isSafeInteger(number) && number >= 1) return number;
-  throw new SqliteTraceDbFilterConfigError("recordDbQueries must be 'all', 'failed' or a positive number of milliseconds.");
+  throw new SqliteTraceDbFilterConfigError("recordDbQueries must be 'all', 'every', 'failed' or a positive number of milliseconds.");
 }
 
 class SqliteTraceRetentionConfigError extends RangeError {

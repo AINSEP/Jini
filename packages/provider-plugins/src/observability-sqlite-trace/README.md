@@ -137,7 +137,7 @@ It returns `undefined` when the store cannot be opened.
 | `retention` | `{ maxAgeMs, maxBytes }`, or `false` to keep every record |
 | `onFailure` | Receives `{ error }` for every storage failure; the console warns once |
 | `capture` | `full` (default) or `metadata`: whether prompt, reply and tool text is saved |
-| `recordDbQueries` | `all` (default), `failed`, or a number of milliseconds |
+| `recordDbQueries` | `all` (default), `every` (including short standalone queries and repeats), `failed`, or a number of milliseconds |
 | `repeatedQueryThreshold` | Executions of one SQLite statement shape per request before reporting it (default 10) |
 | `errorText` | `redacted` (default) keeps an error's masked message and stack; `type` keeps only its type, code and location, even in `full`. `capture` does not change it |
 | `homeDir` | The user's home folder, hidden in stored error messages and stacks |
