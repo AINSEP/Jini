@@ -30,7 +30,19 @@ export const NAME_HASHES = new Set([
  * Renaming one needs a compatible migration, not an edit here.
  */
 export const ALLOWED = {
-
+  '.github/workflows/ci.yml': 1,
+  'packages/agent-plugins/higgsfield-media/plugin.json': 1,
+  'packages/provider-plugins/src/ai-trace-langfuse/jini.plugin.json': 1,
+  'packages/provider-plugins/src/analytics-posthog/jini.plugin.json': 1,
+  'packages/provider-plugins/src/observability-opentelemetry/jini.plugin.json': 1,
+  'packages/provider-plugins/src/observability-sentry/jini.plugin.json': 1,
+  'packages/provider-plugins/src/payments-stripe/jini.plugin.json': 1,
+  'packages/provider-plugins/src/xai/jini.plugin.json': 1,
+  'scripts/__tests__/integration/infra-retirement.integration.test.ts': 1,
+  'scripts/check-why-comments.mjs': 1,
+  'scripts/lib/publish-hygiene-self-test.ts': 3,
+  'scripts/lib/source-neutrality.ts': 1,
+  'scripts/sync-agentic-plugins.sh': 2,
 };
 
 // Lengths of the normalized names. Only joins of these lengths are hashed, or a run takes minutes.

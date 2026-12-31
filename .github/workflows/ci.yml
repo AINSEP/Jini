@@ -16,9 +16,9 @@
 # `pnpm check:size` applies the same blocking ratchet to production file and function sizes.
 #
 # 2026-08-17: `push: branches: [main]` meant this workflow had NEVER fired since it was added the
-# day before — all Jini work happens on `general-work` (Tovu and Jini are developed in lockstep on
+# day before — all Jini work happens on `general-work` (a host app and Jini are developed in lockstep on
 # same-named branches), which was already dozens of commits ahead with zero CI runs on any of them.
-# Identical bug to the one found and fixed in Tovu's own `ci.yml` the same evening. Fixed below:
+# Identical bug to the one found and fixed in that app's own `ci.yml` the same evening. Fixed below:
 # `push` now watches every branch, so no future branch is silently unwatched the same way.
 # `pull_request` already had no `branches` filter, so PR-triggered runs were never affected.
 
@@ -192,6 +192,11 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node --import tsx scripts/generate-capability-table.ts
 
+      # This repository is public: consumer apps are described, never named.
+      - name: consumer app names
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm check:consumer-names
+
       - name: guard (strict)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         id: guard
@@ -266,7 +271,7 @@ jobs:
       - name: why-comments (blocking ratchet)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         # Owner HARD rule: refactors MOVE "why" comments with the code, never delete them. Fails when a
-        # comment block deleted in this push/PR survives nowhere (this repo or the Tovu sibling) and has
+        # comment block deleted in this push/PR survives nowhere (this repo or the CMS host sibling) and has
         # no reasoned entry in scripts/why-comments-debt.json.
         env:
           WHY_COMMENTS_BASE_REF: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || format('origin/{0}', github.event.repository.default_branch) }}

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const jiniRoot = fileURLToPath(new URL('../../../', import.meta.url));
-const tovuRoot = resolve(jiniRoot, '../Tovu');
+const cmsHostRoot = resolve(jiniRoot, '../Tovu');
 const infraName = '@jini-ai/infra';
 const infraRoot = join(jiniRoot, 'packages/infra');
 const retainedEntries = [
@@ -68,8 +68,8 @@ const jiniConsumers = readdirSync(join(jiniRoot, 'packages'), { withFileTypes: t
 const consumers = [{ repo: 'Jini', files: jiniConsumers }];
 // Nightly checks out Jini alone. A sibling checkout extends the real inventory when present;
 // its absence must not prevent Jini's own assertions from loading and running.
-if (existsSync(tovuRoot)) consumers.push({ repo: 'Tovu',
-  files: ['apps', 'development'].flatMap(dir => filesUnder({ directory: join(tovuRoot, dir) })) });
+if (existsSync(cmsHostRoot)) consumers.push({ repo: 'CMS host',
+  files: ['apps', 'development'].flatMap(dir => filesUnder({ directory: join(cmsHostRoot, dir) })) });
 
 test('the import observation sees static, type-only, re-export, dynamic and CommonJS reaches', () => {
   // Positive controls prevent a negative scan passing because its parser cannot see imports.
@@ -117,7 +117,7 @@ for (const { repo, files } of consumers) {
 
   test(`${repo} consumer manifests declare infra only for retained public entry consumers`, () => {
     const manifests = files.filter(path => path.endsWith('/package.json'));
-    if (repo === 'Tovu') manifests.push(join(tovuRoot, 'package.json'));
+    if (repo === 'CMS host') manifests.push(join(cmsHostRoot, 'package.json'));
     assert.ok(manifests.length > 0, `${repo} manifest inventory must not be empty`);
     const dependencies = manifests.flatMap(path => {
       const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<string, Record<string, unknown>>;
