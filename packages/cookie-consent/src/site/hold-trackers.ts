@@ -4,7 +4,7 @@
 import { tokenizer, tokTypes } from 'acorn';
 import { parse, parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import { OPTIONAL, type ConsentConfig } from '../contract.js';
-import { siteConsentEnabled } from './settings.js';
+import { siteConsentEnabled } from '../contracts/activation.js';
 import { holdTrackerScripts, validateScripts } from '../contracts/scripts.js';
 import type { DeclaredScript } from '../contract.js';
 import { resolveTracker, type HostChoice, type TrackerOptions, type TrackerCategory, type TrackerHold } from '../contracts/trackers.js';
