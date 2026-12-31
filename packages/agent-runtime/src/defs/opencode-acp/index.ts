@@ -6,6 +6,7 @@ export const opencodeAcpAgentDef = {
   // Both transports share a discovery cache for this CLI. Populate it with the same evidence.
   discoverModels: opencodeAgentDef.discoverModels,
   resolveDefaultModel: opencodeAgentDef.resolveDefaultModel,
+  providerKeys: opencodeAgentDef.providerKeys,
   id: 'opencode-acp',
   name: 'OpenCode (ACP)',
   bin: opencodeAgentDef.bin,

@@ -1,3 +1,4 @@
+import { OPENCODE_PROVIDER_KEYS } from '../../provider-keys.js';
 import { parseOpenCodeModels } from './model-listing.js';
 import { readOpenCodeServiceFailure } from '../../opencode-log.js';
 import { probeOpenCodeConfiguredSettings, verifyOpenCodeLaunchModel } from './model-discovery.js';
@@ -37,6 +38,7 @@ export const opencodeAgentDef = {
     id: 'opencode',
     validateLaunchModel: verifyOpenCodeLaunchModel,
     supportsIsolatedNativeToolAccess: true,
+    providerKeys: OPENCODE_PROVIDER_KEYS,
     name: 'OpenCode',
     bin: 'opencode-cli',
     fallbackBins: ['opencode'],

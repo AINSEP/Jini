@@ -227,6 +227,55 @@ const { env, diagnostics } = await runtime.providerEnv!.credentialEnv({ agentId:
   a variable name or agent id is not echoed either, in case a value was pasted there. A failing
   login shell or source reads as unset and its error text is dropped.
 
+### Keys a person saves once
+
+A person picks a CLI and a provider, pastes the key into a secure card once, and every later run of
+that CLI gets it. Each CLI's providers are in `providerKeys` on its definition (today OpenCode with
+Google Gemini, saved as `GOOGLE_GENERATIVE_AI_API_KEY`). The host supplies the store.
+
+```ts
+import { AGENT_DEFS, createNativeAgentRuntime } from '@jini-ai/agent-runtime';
+import { createCliProviderKeySaveAdapter } from '@jini-ai/agent-plugins/connect';
+
+// 1. Save: the `credential_save` kind 'cli-provider-key', target "opencode/google".
+const cliProviderKey = createCliProviderKeySaveAdapter({
+  toolId: 'credential_save', app, cards, surfaceExchanges, askThenReport,
+  clis: () => AGENT_DEFS,
+  authorize: ({ ctx }) => requireCredentialPermission(ctx),
+  // Seal it, for example in a `@jini-ai/platform/secrets/credential-sets` row per CLI and name.
+  save: ({ agentId, envName, value }) => keyStore.put({ agentId, envName, value }),
+});
+// Pass it as `adapters.cliProviderKey` to `buildCredentialSaveRegistrations`.
+
+// 2. Read: asked per CLI on every probe and run; nothing is cached.
+const runtime = createNativeAgentRuntime({ env: process.env }, {
+  providerEnv: {
+    cliProviderKeys: {},
+    loginShell,
+    // Omit names with no saved key. Reject when a saved key may exist and cannot be read.
+    savedKeys: ({ agentId, names }, { signal }) => keyStore.read({ agentId, names }, { signal }),
+  },
+});
+
+// 3. Run.
+const { env, diagnostics, fingerprint } = await runtime.providerEnv!.credentialEnv({ agentId: 'opencode' });
+await executor.run({ runId, agentId: 'opencode', prompt, cwd }, { credentialEnv: env });
+```
+
+- **Opt-in and order.** Saving is the opt-in: no `cliProviderKeys` entry is needed. Only the exact names
+  in the CLI's table count. For each name the saved key wins, then the login shell, then the held map.
+- **Failures.** A read that rejects, or takes longer than `savedKeyTimeoutMs` (5 seconds), passes no
+  value under that CLI's table names and reports `PROVIDER_ENV_SAVED_KEY_UNREADABLE`.
+- **Policy.** `savedKeyPolicy` (by default `policy`) applies to saved names, so a host can block a prefix
+  for inherited variables and still allow a saved key. Engine, loader and proxy names stay denied.
+- **Without the native runtime.** `createProviderEnvResolver(..., { savedKeys })` alone gives the same
+  values from `resolve()` and `credentialEnv()`.
+- **Running sessions.** A process already running keeps its environment. Jini's own live-session and
+  model-probe keys include the child environment, so a changed key starts a fresh one. A host with its
+  own cache keys adds `fingerprint` (from `credentialEnv`, or `fingerprints` from `resolve`).
+- **Removal.** `credential_save` removes nothing, as for its other kinds. Delete the row in the store (or
+  from the host's own screen); the next run is without it.
+
 ## Filesystem access levels
 
 `RuntimeBuildOptions.filesystemAccess` selects how much of the machine a Claude Code run with a `filesystemRoot` can touch.

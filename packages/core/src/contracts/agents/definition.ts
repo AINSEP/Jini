@@ -309,6 +309,19 @@ export type RuntimeLockHold = {
   readonly waitForHandoff?: (context: RuntimeLockHandoffContext) => Promise<void>;
 };
 
+/** One provider a CLI can use with its own API key. */
+export interface RuntimeProviderKey {
+  readonly providerId: string;
+  /** The exact variable the CLI reads the key from. */
+  readonly envName: string;
+  readonly label: string;
+  /** Where a person gets a key. */
+  readonly helpUrl: string;
+  /** Other names a host may already forward for this key. The CLI does not read them, so their value
+   *  is passed under `envName` too when `envName` is absent. */
+  readonly alsoReadFrom?: readonly string[];
+}
+
 /**
  * A def-declared mutex around a *process-global* side effect its `buildArgs`
  * performs — the case that exists today being an adapter with no `--model`
@@ -414,6 +427,8 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   /** Persist startup timing marks in the run event log. */
   recordStartupTimings?: boolean;
   env?: Record<string, string>;
+  /** Providers whose API key a person can save for this CLI. Only these exact names receive a saved key. */
+  providerKeys?: readonly RuntimeProviderKey[];
   listModels?: RuntimeListModels;
   fetchModels?: (
     requiredArgs: { resolvedBin: string; env: RuntimeEnv },
