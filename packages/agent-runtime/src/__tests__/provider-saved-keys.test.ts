@@ -119,3 +119,31 @@ describe('saved provider keys', () => {
     expect(new Set(seen)).toEqual(new Set([saved]));
   });
 });
+
+it('reads and passes only the selected provider on a multi-provider CLI', async () => {
+  const { read } = store({ opencode: { [NAME]: saved, OPENAI_API_KEY: other } });
+  const env = resolver({ savedKeys: read }, { keys: { opencode: ['OPENAI_API_KEY', NAME] }, env: { OPENAI_API_KEY: exported } });
+  const selected = { agentId: 'opencode', providerId: 'google' };
+  const result = await env.credentialEnv(selected);
+  expect(result.env).toEqual({ [NAME]: saved });
+  expect(read).toHaveBeenCalledWith({ ...selected, names: [NAME] }, expect.anything());
+  expect(JSON.stringify(result.diagnostics)).not.toContain(saved);
+});
+
+it('reports a missing selected key without exposing unrelated saved values', async () => {
+  const { read } = store({ opencode: { OPENAI_API_KEY: other } });
+  const env = resolver({ savedKeys: read });
+  const selected = { agentId: 'opencode', providerId: 'google' };
+  await expect(env.credentialEnv(selected, { strict: true })).rejects.toThrow(/GOOGLE_GENERATIVE_AI_API_KEY/);
+});
+
+it('preserves provider identity for shared names and ignores extra store fields', async () => {
+  const providerKeys = { example: ['first', 'second'].map(providerId => ({ providerId, label: providerId, envName: NAME, helpUrl: 'https://example.test' })) };
+  const env = resolver({ providerKeys, savedKeys: async ({ providerId }) => ({
+    [NAME]: providerId === 'first' ? saved : other, UNRELATED_API_KEY: exported,
+  }) });
+  const target = { agentId: 'example', providerId: 'first', hostEnv: { PATH: 'bin', UNRELATED_API_KEY: other } };
+  expect((await env.childEnv(target)).env).toEqual({ PATH: 'bin', [NAME]: saved });
+  expect((await env.childEnv({ ...target, providerId: 'second' })).env[NAME]).toBe(other);
+  await expect(env.childEnv({ ...target, providerId: 'unknown' }, { strict: true })).rejects.toThrow('no key mapping');
+});
