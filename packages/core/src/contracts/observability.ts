@@ -515,7 +515,7 @@ export interface LocalTraceOpenOptions {
  scenario?: string;
  commit?: string;
  /** `'metadata'` keeps names, times and outcomes but no prompt, result or message text. It does not
-  * govern error messages. The store's default is `'full'`. The host decides; Jini reads no
+  * govern error messages. The store's default is `'metadata'`. The host decides; Jini reads no
   * environment variable for it. */
  capture?: 'full' | 'metadata';
 }

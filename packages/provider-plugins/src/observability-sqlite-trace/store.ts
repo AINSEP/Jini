@@ -482,7 +482,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
   /** Errors from these origins arrive with no usable code locations, so they group by operation. */
   minifiedOrigins?: readonly ErrorOrigin[] | undefined;
 }, optional: StoreExtras = {}): LocalTraceStore {
-  const capture = required.capture ?? 'full';
+  const capture = required.capture ?? 'metadata';
   const secrets = [...(required.exactSecrets ?? [])];
   const errorText = appliedErrorText({ errorText: required.errorText });
   const settings = { tags: { ...required.tags }, capture, errorText, secrets, homeDir: required.homeDir, recordAiCost: required.recordAiCost === true };

@@ -11,7 +11,7 @@ export interface SqliteTraceSettings extends SqliteTraceTags {
   readonly path: string;
   readonly synchronous?: TraceSqliteSynchronous;
   readonly capture: AiContentCapture;
-  /** Absent follows `capture`. */
+  /** Absent keeps masked error text. */
   readonly errorText?: TraceErrorText;
   readonly retention?: TraceRetention;
   /** Read by the observability entry only. Absent records every query. */
@@ -36,7 +36,7 @@ function textOf({ value, name }: { value: unknown; name: string }, { fallback }:
 }
 
 function captureOf({ value }: { value: unknown }): AiContentCapture {
-  const capture = value === undefined ? 'full' : value;
+  const capture = value === undefined ? 'metadata' : value;
   if (capture === 'off' || capture === 'metadata' || capture === 'full') return capture;
   throw new TypeError("capture must be 'off', 'metadata' or 'full'");
 }

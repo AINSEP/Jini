@@ -362,7 +362,7 @@ function appTraceRetention(retention: AppTraceOptions['retention']) {
 
 /**
  * The one call a host makes for its own trace file, `<dataDir>/traces/<appName>.sqlite`: on in
- * development, off otherwise unless `enabled` is true. Outside development it defaults to `metadata`
+ * development, off otherwise unless `enabled` is true. It defaults to `metadata`
  * capture. Rows are kept for 60 days and up to 250 MiB, oldest dropped first. Database queries of
  * 50 ms or less are only counted on their request span. Each process
  * start is recorded as a launch, and disposing records its clean stop. It never throws: an unusable
@@ -376,7 +376,7 @@ export function openAppTrace(
   return appTraceOf(openLocalTrace(required, {
     ...options,
     // `??` rather than a spread order: an explicit `undefined` must not widen what is captured.
-    capture: options.capture ?? (required.development ? 'full' : 'metadata'),
+    capture: options.capture ?? 'metadata',
     recordDbQueries: options.recordDbQueries ?? SLOW_WORK_MS,
     retention: appTraceRetention(options.retention),
   }, { appVersion, windowsRoot, role }));
