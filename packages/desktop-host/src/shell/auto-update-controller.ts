@@ -17,7 +17,7 @@ interface AutoUpdateControllerDeps {
   explainOthersOpen: (required: { count: number }) => void;
   /** Normal app.quit(), including the site drain; updater restart must use the same shutdown path. */
   quit: () => void;
-  log: (required: { message: string }) => void;
+  log: (required: { message: string; errorMessage?: string }) => void;
   stageTimeoutMs?: number;
   /** Receives the original failure and returns safe, redacted log copy. */
   describeErrorForLog?: (required: { error: unknown }) => string;
@@ -42,7 +42,7 @@ function createAutoUpdateController(deps: AutoUpdateControllerDeps): AutoUpdateC
     promptUpdateReady: ({ version }) => deps.promptUpdateReady({ version }),
     explainOthersOpen: ({ count }) => deps.explainOthersOpen({ count }),
     quit: deps.quit,
-    log: ({ message }) => deps.log({ message }),
+    log: entry => deps.log(entry),
   }, {
     ...(deps.stageTimeoutMs === undefined ? {} : { timing: { stageTimeoutMs: deps.stageTimeoutMs } }),
     ...(deps.describeErrorForLog === undefined ? {} : { describeErrorForLog: deps.describeErrorForLog }),

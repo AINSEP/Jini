@@ -150,3 +150,27 @@ describe("createCloseQuitWaits", () => {
     expect(beforeClose).not.toHaveBeenCalled();
   });
 });
+
+it("asks before saving or draining and lets a cancelled quit be retried", async () => {
+  const order: string[] = [];
+  const { window } = fakeWindow();
+  let allow = false;
+  const waits = createCloseQuitWaits({ quit: () => { order.push("quit"); } }, {
+    confirmClose: () => { order.push("close?"); return false; },
+    confirmQuit: () => { order.push("quit?"); return allow; },
+    beforeClose: async () => { order.push("save"); },
+    beforeQuit: async () => { order.push("stop"); },
+  });
+  waits.watch({ window });
+  const event = { preventDefault: vi.fn() };
+  window.close();
+  waits.onBeforeQuit({ event });
+  await tick();
+  expect(order).toEqual(["close?", "quit?"]);
+  allow = true;
+  waits.onBeforeQuit({ event });
+  waits.onBeforeQuit({ event });
+  await tick();
+  expect(order).toEqual(["close?", "quit?", "quit?", "save", "stop", "quit"]);
+  expect(event.preventDefault).toHaveBeenCalledTimes(3);
+});

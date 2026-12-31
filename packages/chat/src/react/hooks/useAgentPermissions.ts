@@ -93,7 +93,10 @@ function useStoredAgentPermissions(store: AgentPermissionsStore, { available }: 
       setBusy(false);
     }
   }, [store]);
-  return { saved, busy, failure, save };
+  const retry = useCallback(async () => {
+    if (available && !saving.current) await load();
+  }, [available, load]);
+  return { saved, busy, failure, save, retry };
 }
 
 /**
@@ -105,7 +108,7 @@ function useStoredAgentPermissions(store: AgentPermissionsStore, { available }: 
 export function useAgentPermissions({ store, policy }: { store: AgentPermissionsStore; policy: AgentPermissionsPolicy },
   { agentId, t = key => key, canEdit = true, unavailableReason, onMoreSettings }: UseAgentPermissionsOptions = {},
 ): AgentPermissionsController {
-  const { saved, busy, failure, save } = useStoredAgentPermissions(store, { available: unavailableReason === undefined });
+  const { saved, busy, failure, save, retry } = useStoredAgentPermissions(store, { available: unavailableReason === undefined });
   if (unavailableReason !== undefined) {
     return { enabled: false, canEdit: false, unavailableReason, capabilities: [], onChange: () => undefined,
       nativeToolPolicy: undefined, onMoreSettings };
@@ -116,7 +119,7 @@ export function useAgentPermissions({ store, policy }: { store: AgentPermissions
   const capabilities = policy.AGENT_PERMISSION_SWITCHES.map(({ key, label, description }) =>
     ({ key, label: t(label), description: t(description), enabled: loaded && granted[key] }));
   return {
-    enabled: capabilities.every(item => item.enabled), canEdit: canEdit && loaded, busy, error, capabilities,
+    enabled: capabilities.every(item => item.enabled), canEdit: canEdit && loaded, busy, error, capabilities, retry,
     onChange: ({ key, enabled }) => {
       if (canEdit && loaded) void save(policy.changeAgentPermissions({ saved, enabled, key }));
     },

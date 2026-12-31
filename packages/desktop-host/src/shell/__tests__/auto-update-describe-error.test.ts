@@ -13,3 +13,15 @@ it("forwards the host's error describer to the update controller", () => {
   events.emit("error", new TypeError("offline"));
   expect(logged).toEqual(["auto-update: host saw TypeError"]);
 });
+
+it("passes the masked error message alongside the class and code", () => {
+  const events = new EventEmitter();
+  const logged: unknown[] = [];
+  createAutoUpdateController({
+    updater: events as unknown as AutoUpdateControllerDeps["updater"], platform: "linux", pid: 1,
+    presenceDir: "unused", now: () => 0, promptUpdateReady: async () => false,
+    explainOthersOpen: () => {}, quit: () => {}, log: entry => logged.push(entry),
+  });
+  events.emit("error", Object.assign(new TypeError("offline password=fixture-secret"), { code: "ETIMEDOUT" }));
+  expect(logged).toEqual([{ message: "auto-update: TypeError(ETIMEDOUT)", errorMessage: "offline password=[redacted]" }]);
+});

@@ -55,6 +55,8 @@ export interface ElectronWebContentsLike {
   getURL?(): string;
   /** Real Electron: `webContents.isCrashed()`. */
   isCrashed?(): boolean;
+  /** Bind webContents.on('will-prevent-unload', listener). */
+  onWillPreventUnload?({ listener }: { listener: (event: { preventDefault(): void }) => void }): void;
   /** Real Electron: `webContents.on('render-process-gone', listener)`. */
   onRenderProcessGone?({ listener }: { listener: () => void }): void;
   getTitle?(): string;

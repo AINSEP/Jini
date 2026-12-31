@@ -22,6 +22,7 @@
       "./secrets/credential-sets": "node",
       "./secrets/root-key": "node",
       "./secrets/credential-sets/contracts": "universal",
+      "./testing/chromium": "node",
       "./secrets/testing": "node",
       "./http/guarded": "node",
       "./http/public-image": "node",
@@ -159,6 +160,11 @@
       "types": "./dist/secrets/credential-sets/contracts.d.ts",
       "import": "./dist/secrets/credential-sets/contracts.js",
       "default": "./dist/secrets/credential-sets/contracts.js"
+    },
+    "./testing/chromium": {
+      "types": "./dist/chromium-fixture.d.ts",
+      "import": "./dist/chromium-fixture.js",
+      "default": "./dist/chromium-fixture.js"
     },
     "./secrets/testing": {
       "types": "./dist/secrets/testing.d.ts",

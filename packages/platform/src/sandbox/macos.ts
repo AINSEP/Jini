@@ -9,6 +9,8 @@ import { checkStagingScope, resolveStagingScope } from './staging-scope.js';
 const sandboxExec = '/usr/bin/sandbox-exec';
 
 export interface MacSandboxOptions extends SandboxOptions {
+  /** Additional absolute executable paths for Seatbelt. No adjacent files are added. */
+  programs?: readonly string[];
   hidden?: readonly string[];
   launcher?: string;
   home?: string;
@@ -50,6 +52,10 @@ async function profilePaths({ program, options, scope }: {
   // Program-only overrides must not implicitly expose adjacent files.
   if (!options.policy && !options.programFileOnly) readable.unshift(dirname(program));
   return {
+    programs: await Promise.all((options.programs ?? []).map(path => {
+      literal(path);
+      return realpath(path);
+    })),
     program, home: await resolve(home), hidden: await Promise.all((options.hidden ?? []).map(resolve)),
     readable, writable: await Promise.all(resolved.writable.map(resolve)),
     policy: options.policy, programFileOnly: options.programFileOnly,
@@ -76,6 +82,7 @@ const systemReadFiles = ['/', '/var', '/tmp', '/etc', ...writeDevices, '/dev/ran
 
 /** The paths one profile is built from; every one must be absolute. */
 export type ProfilePaths = SandboxScope & {
+  programs?: readonly string[];
   program: string; home: string; hidden: readonly string[]; policy?: SandboxOptions['policy']; work?: string | undefined; programFileOnly?: boolean | undefined;
 };
 
@@ -88,7 +95,8 @@ export function macProfile(paths: ProfilePaths) {
   const hidden = [paths.home, ...paths.hidden, ...hiddenRoots];
   const protectedParents = new Set([...hidden, ...ancestors(hidden)].map(volumePath));
   const readable = readFolders(paths, protectedParents);
-  const metadata = ancestors([paths.program, ...readable, ...paths.writable, ...systemReadFolders, ...systemReadFiles]);
+  const programs = [...new Set([paths.program, ...(paths.programs ?? [])])];
+  const metadata = ancestors([...programs, ...readable, ...paths.writable, ...systemReadFolders, ...systemReadFiles]);
   return [
     '(version 1)',
     '(allow default)',
@@ -99,10 +107,10 @@ export function macProfile(paths: ProfilePaths) {
     '(deny file-read*)',
     rule('allow file-read*', filters('subpath', systemReadFolders), filters('literal', systemReadFiles)),
     rule('deny file-read*', filters('subpath', hidden)),
-    rule('allow file-read*', filters('subpath', readable), filters('literal', [paths.program])),
+    rule('allow file-read*', filters('subpath', readable), filters('literal', programs)),
     rule('allow file-read-metadata', filters('literal', metadata)),
     '(deny process-exec*)',
-    '(allow process-exec (literal ' + literal(paths.program) + '))',
+    rule('allow process-exec', filters('literal', programs)),
   ].join('\n');
 }
 

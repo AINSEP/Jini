@@ -3463,7 +3463,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/http-kit/html-response` | `captureHtmlResponse` | node | A |
 | `@jini-ai/http-kit/local-access` | `createLocalAccessPairing`, `decideLocalAccess`, `createLocalAccessMiddleware`, `createLocalAccessUpgradeGuard`, `createLocalAccessModeStore`, `createLocalAccessSecretStore`, `createLocalAccessPack`, `refuseFailedCallback`, `logFailedCallback`, [guide](packages/http-kit/docs/guides/local-access.md), `localAccessMode`, `LocalAccessMode`, `LocalAccessSecretStore`, `LocalAccessPolicy`, `LocalAccessRequest`, `LocalAccessCode`, `LocalAccessOutcome`, `LocalAccessModeStore`, `LocalAccessOptions`, `LocalUpgradeHandler`, `LocalAccessApproval`, `LocalAccessModeOptions`, `LocalAccessToolOptions`, `LocalAccessPathRule`, `LocalAccessRouteRule`, `hasLocalAccessShellCookie`, `LocalAccessRefusal` | node | — |
 | `@jini-ai/http-kit/middleware` | `rejectOversizedJsonBody`, `ErrorResponseFactory`, `BodySizeLimitRequired`, `BodySizeLimitOptional`, `createDaemonAuthMiddleware`, `createRunOwnershipMiddleware`, `createOwnedRunListHandler`, `RunAccessDecision`, `DaemonAuthRequired`, `RunOwnershipRequired`, `OwnedRunListRequired` | node | A |
-| `@jini-ai/http-kit/node-bridge` | `readBoundedBytes`, `BoundedBytesOptions`, `BodySource`, `ByteBodyResult`, `sendBoundedBodyRefusal`, `readBoundedBody`, `validateRequestMetadata`, `createNodeDispatcher`, `sendFileResponse`, `sendWebResponse`, `SendWebResponseOptions`, `BoundedBodyOptions`, `BoundedBodyResult`, `BoundedBodyFailure`, `RequestMetadataPolicy`, `RequestMetadataResult`, `NodeDispatchOptions`, `UnhandledErrorReport`, `NodeDispatcherOptions`, `NodeDispatchRoute`, `NodeDispatcher`, `maxReserializedJsonBytes`, `nodeRequestHeaders` | node | A, B, D, E |
+| `@jini-ai/http-kit/node-bridge` | `readBoundedBytes`, `BoundedBytesOptions`, `BodySource`, `ByteBodyResult`, `sendBoundedBodyRefusal`, `readBoundedBody`, `validateRequestMetadata`, `createNodeDispatcher`, `sendFileResponse`, `sendHtmlResponse`, `sendWebResponse`, `SendWebResponseOptions`, `BoundedBodyOptions`, `BoundedBodyResult`, `BoundedBodyFailure`, `RequestMetadataPolicy`, `RequestMetadataResult`, `NodeDispatchOptions`, `UnhandledErrorReport`, `NodeDispatcherOptions`, `NodeDispatchRoute`, `NodeDispatcher`, `maxReserializedJsonBytes`, `nodeRequestHeaders` | node | A, B, D, E |
 | `@jini-ai/http-kit/node-listener` | `createNodeListener`, `NodeListenerLimits`, `NodeListener` | node | B |
 | `@jini-ai/http-kit/observability` | `logCompletedRequest`, `markRequestRoute`, `markRequestDatabaseWork`, `trackNodeRequest`, `createRequestTrackingMiddleware`, `applyRequestTracking` | node | A |
 | `@jini-ai/http-kit/range` | `parseRangeHeader`, `ParsedRange`, `ParseRangeHeaderRequired` | universal | A, B |
@@ -3906,6 +3906,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/platform/secrets/root-key/reconcile` | `reconcileRootKey`, `RootKeyMaterialRead`, `RootKeyStampRead`, `RootKeyReconcilePorts`, `RootKeyReconcileResult` | node | — |
 | `@jini-ai/platform/secrets/root-key/site-keyring-copy` | `createSiteKeyringCopy` | node | A |
 | `@jini-ai/platform/secrets/root-key/sources` | `createSiteKeySources`, `isSafeSiteKeyId`, `isSiteIdToken` | node | A |
+| `@jini-ai/platform/testing/chromium` | `createChromiumFixture` | node | — |
 | `@jini-ai/platform/secrets/testing` | `InMemoryKeyring`, `FixedRootKeyKeyring`, `secretSealerContractViolations`, `SecretSealerContractRule`, `SecretSealerContractSubject` | node | A |
 | `@jini-ai/platform/shell` | `execFileBytes`, `BinaryCommandResult`, `execFileBuffered`, `execCommandViaLoginShell`, `BufferedCommandResult` | node | A, D |
 | `@jini-ai/platform/system` | `createRandomUuidGenerator`, `createSystemClock` | universal | A, C, D |
@@ -3939,6 +3940,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/platform/secrets` | Seal secrets with AES-GCM and explicit keyrings, storage and key-rotation policy. |
 | `@jini-ai/platform/secrets/credential-sets` | Save all credential fields in one sealed payload with `SecretsVaultService.put`. Secrets vault service, vault records and workspace-bound vault AAD; vendor credential contracts are in `@jini-ai/core/contracts/vault`. |
 | `@jini-ai/platform/secrets/root-key/site-keyring-copy` | Site-key rejection diagnostics and recovery advice with injected host wording. |
+| `@jini-ai/platform/testing/chromium` | Share one muted Chromium across tests and close it in runner teardown. |
 | `@jini-ai/platform/secrets/testing` | In-memory/fixed keyrings for fixtures. |
 
 ## `@jini-ai/plugin-catalog`

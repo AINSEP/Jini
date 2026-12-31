@@ -148,3 +148,24 @@ describe('createElectronDesktopHost', () => {
     expect(createBrowserWindow).toHaveBeenCalledTimes(2);
   });
 });
+
+it('overrides a page unload veto only when the host prompt confirms leaving', async () => {
+  const surfaces = fakeSurfaces();
+  let veto!: (event: { preventDefault(): void }) => void;
+  const confirmUnload = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const host = createElectronDesktopHost({
+    ...surfaces,
+    createBrowserWindow(required, options) {
+      const window = surfaces.createBrowserWindow(required, options);
+      window.webContents.onWillPreventUnload = ({ listener }) => { veto = listener; };
+      return window;
+    },
+  }, { confirmUnload });
+  await host.ports.windowLifecycle.createWindow({ url: 'https://site.example/' });
+  const preventDefault = vi.fn();
+  veto({ preventDefault });
+  expect(preventDefault).not.toHaveBeenCalled();
+  veto({ preventDefault });
+  expect(preventDefault).toHaveBeenCalledOnce();
+  expect(confirmUnload).toHaveBeenCalledTimes(2);
+});
