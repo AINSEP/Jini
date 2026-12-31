@@ -40,8 +40,9 @@ function identity(event: AgentEvent, occurrences: Map<string, number>): string {
   if (receipt !== undefined) return receipt;
   const snapshot = JSON.stringify(event);
   if (!canRepeat({ event })) return snapshot;
-  // Match occurrence-for-occurrence during replay, rather than treating equal events as one and
-  // silently dropping a segment's charge or a repeated piece.
+  // Two segments can have identical counters. Match occurrence-for-occurrence during replay,
+  // rather than treating equal charges as the same event and silently dropping one segment.
+  // A repeated ext piece is matched the same way, so it is not dropped either.
   const occurrence = (occurrences.get(snapshot) ?? 0) + 1;
   occurrences.set(snapshot, occurrence);
   return `repeat:${snapshot}:${occurrence}`;

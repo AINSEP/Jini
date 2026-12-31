@@ -37,8 +37,9 @@ export function indexCapabilities<Row extends CapabilityRow>(capabilities: Row[]
 export function scoreGuardPhrases(capabilities: CapabilityRow[]): Capability[] {
   return indexCapabilities(capabilities).map(({ capability, weight }) => {
     const phrases = [...capability.guardKeywords, ...capability.guardIdentifiers];
-    // Score the phrases that can trigger a block once, so the hook ranks its
-    // matches without scoring anything per query.
+    // Publish the scores for the phrases that can trigger a block. The hook
+    // can rank its matches without indexing thousands of unrelated exports.
+    // Publishing happens on load, which indexes every row once; ranking then indexes nothing.
     const guardPhrases = phrases.map(phrase => {
       const words = tokens(phrase);
       const score = [...new Set(words)].reduce((sum, term) => sum + weight(term), 0);

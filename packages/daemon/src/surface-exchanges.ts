@@ -79,15 +79,18 @@ export * from './bound-confirmations.js';
 export const DEFAULT_SURFACE_IDLE_TTL_MS = APPROVAL_WAIT_TIMEOUT_MS + 60 * 1000;
 /**
  * Hard ceiling on one exchange's total life, regardless of activity.
- * Applies to unleased exchanges and to run-bound ones opened as `timed`; other run-bound cards
- * ignore both deadlines and end with their call.
+ * Applies only without an executor lifetime. The historical paired-transport rationale below
+ * describes unleased callers; run-bound cards ignore both deadlines and end with their call.
  *
  * Exists because the idle deadline alone is unbounded in aggregate. The defaults sit just beyond
  * core's approval wait so an unleased approval card cannot expire here before its 30-minute human
  * decision window. Transport owners must allow at least the same outer budget.
  *
- * **This, not the idle deadline, is what caps a timed multi-turn conversation.** Untimed run-bound
- * exchanges instead end with their executor lifetime.
+ * **This, not the idle deadline, is what caps an unleased multi-turn conversation today.** Leased
+ * run-bound exchanges instead end with their executor lifetime.
+ *
+ * The one exception to both statements about run-bound exchanges: one opened as `timed` takes this
+ * ceiling and the idle deadline as an unleased one does, and still ends with its call.
  */
 export const DEFAULT_SURFACE_MAX_LIFETIME_MS = DEFAULT_SURFACE_IDLE_TTL_MS + 30 * 1000;
 interface Registered { binding: SurfaceExchangeBinding; windowDecision: boolean; accept: (params: Record<string, unknown>, respondedBy: NonNullable<SurfaceDeliverySpec['respondedBy']>) => boolean }
@@ -151,10 +154,12 @@ function createApprovalReceipts({ id, observer, runId, principalId }: {
   };
 }
 
-function exchangeDeadlines({ expires, nowMs, maxLifetimeMs, idleTtlMs }: {
-  expires: boolean; nowMs: number; maxLifetimeMs: number; idleTtlMs: number;
-}, _optional = {}): { lifetimeDeadline: number; idleDeadline: number } {
+function exchangeDeadlines({ leased, timed, nowMs, maxLifetimeMs, idleTtlMs }: {
+  leased: boolean; timed: boolean | undefined; nowMs: number; maxLifetimeMs: number; idleTtlMs: number;
+}, _optional = {}): { expires: boolean; lifetimeDeadline: number; idleDeadline: number } {
+  const expires = !leased || timed === true;
   return {
+    expires,
     lifetimeDeadline: expires ? nowMs + maxLifetimeMs : Number.POSITIVE_INFINITY,
     idleDeadline: expires ? nowMs + idleTtlMs : Number.POSITIVE_INFINITY,
   };
@@ -179,9 +184,9 @@ function createSurfaceConversationState(context: SurfaceStoreContext, { binding,
   const inbox: Extract<SurfaceMessage, { status: 'received' }>[] = [];
   const waiters: ((message: SurfaceMessage) => void)[] = [];
   const nowMs = deps.clock.nowMs();
-  // A run-bound card ends with cancellation unless opened as timed; plain emitters are always timed.
-  const expires = !leased || timed === true;
-  const { lifetimeDeadline, idleDeadline } = exchangeDeadlines({ expires, nowMs, maxLifetimeMs, idleTtlMs });
+  // Run-bound cards end with cancellation; plain emitters retain both timed budgets.
+  // A run-bound card opened as `timed` retains them too.
+  const { expires, lifetimeDeadline, idleDeadline } = exchangeDeadlines({ leased, timed, nowMs, maxLifetimeMs, idleTtlMs });
   return { id, lifetime, leased, expires, recovery, receipts, inbox, waiters, approvalActivation, terminal: undefined as SurfaceMessage | undefined,
     cancelIdle: undefined as (() => void) | undefined, cancelLifetime: undefined as (() => void) | undefined,
     lifetimeDeadline, idleDeadline, binding, emit };
