@@ -90,6 +90,10 @@ async function handleCards(s: EvalScenario, seen: Map<string, EvalCard>, policy:
     s.cardsSeen.push(card.label);
     if (policy(card.label) === "approve") await card.approve().catch(() => {});
   }
+  await handleConsent(s, seen, policy);
+}
+
+async function handleConsent(s: EvalScenario, seen: Map<string, EvalCard>, policy: CardPolicy): Promise<void> {
   const consent = await s.chat.consent();
   // Unlike action cards, consent is recorded only when the policy asks us to act.
   const consentKey = consent?.id ? "consent:" + consent.id : "consent";

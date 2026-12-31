@@ -70,6 +70,10 @@ function formatterName(node: TS.Expression, checker: TS.TypeChecker, seen = new 
     return receiver && receiver + '.' + node.name.text
   }
   if (!ts.isIdentifier(node)) return
+  return identifierName(node, checker, seen)
+}
+
+function identifierName(node: TS.Identifier, checker: TS.TypeChecker, seen: Set<TS.Node>): string | undefined {
   const declaration = checker.getSymbolAtLocation(node)?.declarations?.[0]
   if (!declaration) return node.text
   if (ts.isImportSpecifier(declaration)) return (declaration.propertyName ?? declaration.name).text

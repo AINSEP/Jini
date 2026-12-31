@@ -293,7 +293,7 @@ function useSiteKeyBanner({ port, t }: { port: DashboardPort; t: Translate }): P
 }
 
 /**
- * @param deps `port`/`t`/`t` — see {@link DashboardDependencies}.
+ * @param deps `port`/`locale`/`t` — see {@link DashboardDependencies}.
  * @returns The dashboard screen's full controller — see {@link DashboardController}.
  * @complexity Time/space: O(1) per call — five independent, concurrent round trips on mount.
  * Now: the dependencies also carry `describeError`/`passwordBannerDismissedKey`.

@@ -23,12 +23,16 @@ export async function checkOxlintHooks({ sources }: { sources: Readonly<Record<s
     const span = item.labels?.[0]?.span
     const source = files.get(projectRoot + file)
     if (!source || !item.code) throw new Error('Oxlint returned a diagnostic outside the staged source.')
-    const offset = span?.offset ?? 0
-    const expression = Buffer.from(source).subarray(offset, offset + (span?.length ?? 0)).toString()
+    const expression = spanText(source, span)
     return {
       rule: item.code, file, message: item.message, key: fingerprint(item.code + ' ' + expression),
       value: 1, related: [], line: span?.line ?? 1, column: span?.column ?? 1,
     }
   })
   return [...hooks, ...lint]
+}
+
+function spanText(source: string, span?: { offset?: number; length?: number }) {
+  const offset = span?.offset ?? 0
+  return Buffer.from(source).subarray(offset, offset + (span?.length ?? 0)).toString()
 }
