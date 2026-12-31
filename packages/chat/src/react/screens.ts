@@ -74,7 +74,11 @@ export async function screenRunInstructions({ enabled, registry }: {
   if (!enabled || !registry.current) return '';
   const engine = await registry.current.load();
   return [
-    'For an interactive display write a fenced block in your reply. Start with the exact line',
+    'Use a screen for anything you want to show or collect, including tables, charts, forms and choices.',
+    'Do not also call a card tool to draw the same thing.',
+    'Never replace approval cards (delete, pay, send money) or cards that take a key or password.',
+    'A screen must never ask for a key, password or payment approval.',
+    'Write a fenced block in your reply. Start with the exact line',
     '```screen ' + engine.id + '@' + engine.version,
     'then the source, then a line containing only ```.',
     'Use one display per result. Do not also call card, chart or form tools for the same content.',
