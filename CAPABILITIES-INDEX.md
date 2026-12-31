@@ -4700,6 +4700,10 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 | Need | Entry point | Start with |
 |---|---|---|
 | Cancel a stalled bounded MCP response read | `@jini-ai/mcp/federation` | `createFetchMcpHttpExchange` |
+| Preserve runtime result IDs and session amounts with their reported currency | `@jini-ai/core/contracts/ai-trace` | `reportedUsageMetadata` |
+| Retain structured cause fields with host-formatted startup text | `@jini-ai/daemon/session-coordination` | `startupFailureEvidence` |
+| Restore an answered tool operation with unchanged input and claim it once | `@jini-ai/daemon/surface-exchanges/sqlite` | `RestorableExchangeStore`, `resumeOperation` |
+| Scope generator task IDs and read completed inline bytes for an app and run | `@jini-ai/daemon/http` | `generatedMediaOwnerRef`, `readGeneratedMedia` |
 | Bind surface callbacks to MCP UI and choose the undelivered status | `@jini-ai/daemon/http` | `deliverSurfaceCallback` |
 | Distinguish SQLite transaction start failures from body failures | `@jini-ai/db/sqlite` | `SqliteClientError`, `withSqliteTransaction` |
 | Replay SQLite events in bounded pages and find a retained event by id | `@jini-ai/daemon/store/event-log/sqlite` | `createKernelSqliteEventLog`, `createSqliteEventLog` |

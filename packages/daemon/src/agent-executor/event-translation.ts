@@ -8,7 +8,7 @@ import type {
    RunAgentPayload,
    RunErrorPayload,
 } from '@jini-ai/protocol';
-import { normalizeAiUsage } from '@jini-ai/core/contracts/ai-trace';
+import { normalizeAiUsage, reportedUsageMetadata } from '@jini-ai/core/contracts/ai-trace';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import type { createRunEventQueue } from './event-io.js';
 import type { createModelReceiptTracker } from './model-receipts.js';
@@ -93,7 +93,7 @@ function translateUsagePayload({ rawEvent }: { rawEvent: Record<string, unknown>
     ...(costSessionId !== undefined ? { costSessionId } : {}),
     ...(durationMs !== undefined ? { durationMs } : {}),
     ...(stopReason !== undefined ? { stopReason } : {}),
-    ...usageTokenScope(rawEvent),
+    ...usageTokenScope(rawEvent), ...reportedUsageMetadata({ event: rawEvent }),
   };
 }
 
@@ -389,6 +389,8 @@ export function createRpcAgentEventSender({ runId, lifecycle, state, modelReceip
     // Remember the parser's terminal reason; the close handler carries it onto `finish()`.
     if (translation.kind === 'run-end' && translation.reason !== undefined) state.terminalReason = translation.reason;
     if (translation.kind === 'agent') {
+      const data = translation.payload;
+      if (data.type === 'usage' && data.sessionCost && state.capturedSessionId) data.costSessionId ??= state.capturedSessionId;
       observeStartupPayload({ trace: startupTrace, payload: translation.payload });
       const receipt = modelReceipt(translation.payload);
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));

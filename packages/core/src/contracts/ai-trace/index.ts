@@ -9,4 +9,4 @@ export { createAiTraceRecorder, type AiTraceRecorder, type AiTraceRecorderOption
 export { noopAiTraceSink, createRecordingAiTraceSink, createFanOutAiTraceSink, createLazyAiTraceSink, type RecordingAiTraceSink } from './sinks.js';
 export { captureText } from './capture.js';
 export { classifyToolError } from './classify.js';
-export { addNullable, normalizeAiUsage } from './usage.js';
+export { addNullable, normalizeAiUsage, reportedUsageMetadata } from './usage.js';

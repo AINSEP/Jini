@@ -57,6 +57,12 @@ export class ToolExecutionFailure extends Error {
   }
 }
 
+function diagnosticStack(result: ToolExecutionResult, stack: string): string {
+  // Host diagnostics prefer the stack. Keep the incident label alongside the original masked frames.
+  if (!readToolErrorId({ result }) || !result.error) return stack;
+  return (redactSecrets({ input: result.error }) + '\n' + stack).slice(0, 32_768);
+}
+
 function recordedFailure(result: ToolExecutionResult): Error {
   const source = toolFailureSources.get(result);
   const failure = source && readTrackerValue({ read: () => {
@@ -68,7 +74,7 @@ function recordedFailure(result: ToolExecutionResult): Error {
       const cause = error instanceof Error ? copies.get(error.cause) : undefined;
       const copy = new Error(mask(message ?? 'Error'), cause ? { cause } : {});
       if (error instanceof Error) copy.name = exportSafeName(error.name) ?? 'Error';
-      if (stack) copy.stack = mask(stack);
+      if (stack) copy.stack = error === source.error ? diagnosticStack(result, mask(stack)) : mask(stack);
       else delete copy.stack;
       copies.set(error, copy);
     }

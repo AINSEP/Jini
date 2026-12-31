@@ -5,13 +5,13 @@ import { createToolRegistry, withBatchInput, ToolInputError, type BatchResult, t
 import { createSurfaceExchangeStore } from "../../surface-exchanges.js";
 import { createTimeoutScheduler } from "../../scheduler.js";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
-import type { ToolOutputValidation } from "../../tool-executor-types.js";
+import type { ExecutionDelegate, ToolOutputValidation } from "../../tool-executor-types.js";
 import { createAssistantToolExecutor, issueCredentialSetup, type RedactedToolFailuresDeps } from "../index.js";
 
 const call = { principal: { id: "operator" }, run: { id: "run-1" }, toolId: "deploy", input: {} };
 const readOnlyMessages = { unverifiableMessage: "cannot verify", toolRefusalMessage: () => "write refused", unknownToolMessage: () => "unknown tool" };
 
-function assemble({ audit, guided, toolFailures, outputValidation }: { audit?: { appended: unknown[]; sinkErrors?: unknown[] }; guided?: string[]; toolFailures?: Partial<RedactedToolFailuresDeps>; outputValidation?: ToolOutputValidation } = {}) {
+function assemble({ delegate, audit, guided, toolFailures, outputValidation }: { delegate?: ExecutionDelegate; audit?: { appended: unknown[]; sinkErrors?: unknown[] }; guided?: string[]; toolFailures?: Partial<RedactedToolFailuresDeps>; outputValidation?: ToolOutputValidation } = {}) {
   const registry = createToolRegistry({});
   const failing: ToolRegistration = {
     descriptor: { id: "deploy", metadata: { guidanceCapabilities: ["deploy-checklist"] } },
@@ -26,6 +26,7 @@ function assemble({ audit, guided, toolFailures, outputValidation }: { audit?: {
   let ids = 0;
   const executor = createAssistantToolExecutor({
     registry,
+    ...(delegate ? { delegate } : {}),
     surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}, {}), clock: { nowMs: () => Date.now() },
       idGenerator: { newId: () => "exchange" }, defaultChannel: "mcp-ui" }),
     newExecutionId: () => `exec-${++ids}`,
@@ -205,3 +206,15 @@ test.each([false, true])('shares the nested report only when a parent propagates
   expect(result).toMatchObject({ status: 'failed', errorId: ids[parentFails ? 1 : 0] });
   expect(reports.map(report => report.context.incidentId)).toEqual(parentFails ? ids : ids.slice(0, 1));
 });
+
+test.each([undefined, "deny", "confirm"] as const)("required confirmation with host decision %s", async decision => {
+  const onConfirm = vi.fn(() => decision);
+  const { registry, executor } = assemble(decision ? { delegate: { onConfirm } } : {});
+  const handler = vi.fn(async () => "done");
+  registry.register({ descriptor: { id: "publish", requiresConfirmation: true }, handler, policy: { authorize: () => "allow" } });
+  const result = await executor.execute({ ...call, toolId: "publish" });
+  expect(handler).toHaveBeenCalledTimes(decision === "confirm" ? 1 : 0);
+  expect(onConfirm).toHaveBeenCalledTimes(decision ? 1 : 0);
+  if (!decision) expect(result).toMatchObject({ status: "denied", error: expect.stringMatching(/confirmation.*unavailable/i) });
+  else expect(result.status).toBe(decision === "confirm" ? "completed" : "confirmation-denied");
+}, 2000);

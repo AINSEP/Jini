@@ -124,8 +124,9 @@ function confirmationRecord(store: CreateToolExecutorOptions['confirmations'], r
   };
 }
 
-export function createExecutionConfirmGate({ confirmations, approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal }: {
+export function createExecutionConfirmGate({ confirmations, missingDelegate, approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal }: {
   confirmations: CreateToolExecutorOptions["confirmations"];
+  missingDelegate?: boolean;
   approvalStateChange: ReturnType<typeof createExecutionApprovalStateChange>;
   delegate: ExecutionDelegate;
   pendingConfirmations: Map<string, (decision: ConfirmationDecision) => void>;
@@ -151,6 +152,10 @@ export function createExecutionConfirmGate({ confirmations, approvalStateChange,
     const { executionId } = request;
     const { signal } = controller;
     if (signal.aborted) return terminal({ executionId, status: 'cancelled' });
+    if (missingDelegate) return terminal({ executionId, status: 'denied', explanation: {
+      errorCode: 'CONFIRMATION_UNAVAILABLE',
+      error: 'This tool needs your confirmation, but confirmation is unavailable in this host. The tool did not run.',
+    } });
     const state = { run: request.run, executionId, toolId: request.tool.id };
     const coordinates = { executionId, toolId: request.tool.id };
     const observe = (evidence: RunApprovalEvidence) => recordRunApprovalEvidence(request.run, { id: executionId, evidence });

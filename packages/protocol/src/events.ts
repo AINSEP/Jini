@@ -183,6 +183,8 @@ export type RunAgentPayload =
         total_tokens?: number;
       };
       stopReason?: string;
+      usageId?: string;
+      sessionCost?: { amount: number; currency: string };
       costUsd?: number; cumulativeCostUsd?: number; costSessionId?: string; durationMs?: number;
       /**
        * The token counts can also cover earlier replies of a resumed CLI session, by an unknown

@@ -1,3 +1,4 @@
+import { reportedUsageMetadata } from '@jini-ai/core/contracts/ai-trace';
 import { readRunTiming, RUN_TIMING_EVENT } from '../run-timing.js';
 import { processExitNotice } from './process-exit.js';
 import { failureReason, fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
@@ -113,7 +114,7 @@ export function parseUsageEvent({ payload }: { payload: RunAgentPayload }, _opti
     ...(typeof payload.costSessionId === "string" ? { costSessionId: payload.costSessionId } : {}),
     ...(typeof payload.durationMs === "number" ? { durationMs: payload.durationMs } : {}),
     ...(typeof payload.stopReason === "string" ? { stopReason: payload.stopReason } : {}),
-    ...tokenCountScope({ payload }), ...reportedTokenTotal(usage.total_tokens),
+    ...reportedUsageMetadata({ event: payload }), ...tokenCountScope({ payload }), ...reportedTokenTotal(usage.total_tokens),
   };
 }
 /**

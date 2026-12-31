@@ -87,6 +87,10 @@ export type AgentEvent =
       costUsd?: number;
       /** CLI session snapshot, persisted in events_json; reconciled across turns before display. */
       cumulativeCostUsd?: number;
+      /** Summary deltas in non-dollar units, kept separate from costUsd. */
+      costs?: { amount: number; currency: string }[];
+      usageId?: string;
+      sessionCost?: { amount: number; currency: string };
       costSessionId?: string;
       durationMs?: number;
       stopReason?: string;

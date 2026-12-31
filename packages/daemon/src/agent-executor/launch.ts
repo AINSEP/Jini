@@ -1,3 +1,4 @@
+import { startupFailureEvidence } from '../session-coordination.js';
 import { tryRecordFailureReference } from '@jini-ai/core/errors/reporter';
 import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
 import { createAcpServerNotices } from './acp-server-notices.js';
@@ -596,6 +597,7 @@ function createLaunchFailure({ lifecycle, cleanupFilesystemTemp, options }: Pick
    */
   return async function failBeforeSpawn({ runId, code, message, details, cause }: Parameters<FailBeforeSpawn>[0]): Promise<never> {
     const rejection = new AgentExecutorError({ code, message }, { details, cause });
+    const evidence = cause === undefined ? {} : startupFailureEvidence({ error: cause, runId, code, reason: message });
     // The reporter sees the original cause. The event carries caller-safe copy and the reference.
     rejection.requestId = tryRecordFailureReference(
       { error: cause ?? rejection, step: 'Start agent process', operation: 'agent-executor.start' },
@@ -606,10 +608,10 @@ function createLaunchFailure({ lifecycle, cleanupFilesystemTemp, options }: Pick
     // the user got a bare "Run failed". Best-effort: a stream that will not take the event must not
     // stop the run from finishing.
     await lifecycle
-      .emit({ runId: runId, input: { event: 'error', data: { error: { code, message, ...(details ? { details } : {}), ...(rejection.requestId ? { requestId: rejection.requestId } : {}) }, message: `The assistant could not start: ${message.replace(/^AgentExecutor:\s*/, '')}` } } })
+      .emit({ runId: runId, input: { event: 'error', data: { ...evidence, error: { code, message, ...(details ? { details } : {}), ...(rejection.requestId ? { requestId: rejection.requestId } : {}) }, message: `The assistant could not start: ${message.replace(/^AgentExecutor:\s*/, '')}` } } })
       .catch(() => undefined);
     await cleanupFilesystemTemp({ runId }, {});
-    await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
+    await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false }, evidence);
     throw rejection;
   };
 }
