@@ -13,7 +13,7 @@ let root = '';
 beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'jini-sdk-resolver-'));
   await writeFile(path.join(root, 'host-sdk.mjs'), 'export const marker = "HOST";');
-  for (const specifier of ['@jini-ai/plugin-sdk', '@tovu/sdk']) {
+  for (const specifier of ['@jini-ai/plugin-sdk', '@legacy-host/sdk']) {
     const shadow = path.join(root, 'node_modules', specifier);
     await mkdir(shadow, { recursive: true });
     await writeFile(path.join(shadow, 'package.json'), JSON.stringify({ type: 'module', exports: { '.': './index.mjs' } }));
@@ -21,7 +21,7 @@ beforeAll(async () => {
   }
   await writeFile(path.join(root, 'plugin.mjs'), `
     import * as canonical from "@jini-ai/plugin-sdk";
-    import * as legacy from "@tovu/sdk";
+    import * as legacy from "@legacy-host/sdk";
     export { canonical, legacy };
     export const deepImport = (specifier) => import(specifier);
   `);
@@ -38,7 +38,7 @@ describe('registerPluginSdkResolver', () => {
     const { status, out, err } = run(`
       import { registerPluginSdkResolver } from ${JSON.stringify(resolverUrl)};
       import { sep } from 'node:path';
-      registerPluginSdkResolver({ sdkModulePath: ${JSON.stringify(path.join(root, 'host-sdk.mjs'))}, sdkSpecifiers: ["@jini-ai/plugin-sdk", "@tovu/sdk"] });
+      registerPluginSdkResolver({ sdkModulePath: ${JSON.stringify(path.join(root, 'host-sdk.mjs'))}, sdkSpecifiers: ["@jini-ai/plugin-sdk", "@legacy-host/sdk"] });
       const plugin = await import(${JSON.stringify(pathToFileURL(path.join(root, 'plugin.mjs')).href)});
       let deep = 'no-error';
       try { await plugin.deepImport('@jini-ai/plugin-sdk/private'); } catch (error) { deep = error.code; }
@@ -53,8 +53,8 @@ describe('registerPluginSdkResolver', () => {
     const { status, out } = run(`
       import { registerPluginSdkResolver, PluginSdkResolverAlreadyRegisteredError } from ${JSON.stringify(resolverUrl)};
       const sdkModulePath = ${JSON.stringify(path.join(root, 'host-sdk.mjs'))};
-      registerPluginSdkResolver({ sdkModulePath, sdkSpecifiers: ["@jini-ai/plugin-sdk", "@tovu/sdk"] });
-      try { registerPluginSdkResolver({ sdkModulePath, sdkSpecifiers: ["@jini-ai/plugin-sdk", "@tovu/sdk"] }); console.log('no-throw'); }
+      registerPluginSdkResolver({ sdkModulePath, sdkSpecifiers: ["@jini-ai/plugin-sdk", "@legacy-host/sdk"] });
+      try { registerPluginSdkResolver({ sdkModulePath, sdkSpecifiers: ["@jini-ai/plugin-sdk", "@legacy-host/sdk"] }); console.log('no-throw'); }
       catch (error) { console.log(error instanceof PluginSdkResolverAlreadyRegisteredError ? error.name : 'other:' + error.message); }
     `);
     expect(status).toBe(0);

@@ -1,5 +1,5 @@
 import { PLUGIN_MANIFEST_FILENAME } from '../../plugin-format.js';
-/** Narrow test host: existing Tovu ABI, admission policy and declaration-port answers.
+/** Narrow test host: the CMS host's existing ABI, admission policy and declaration-port answers.
  * This is not a production declaration grammar, executable importer or invocation owner. */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { definePlugin, readDefinedPlugin, HOOK_CONTENT_ENTRY_BEFORE_SAVE, type BeforeSaveFilter, type ContentEntryDraft } from './fixture-sdk.js';
@@ -35,9 +35,9 @@ const contentTypes: DeclarativeContentTypesPort = {
   apply: async () => { throw new Error('content-type writes are outside this fixture'); },
 };
 export const manifestHost: ManifestHostPorts = {
-  identityNamespace: 'tovu',
+  identityNamespace: 'host',
   pluginSdkBinding, capabilityVocabulary: ['content.read', 'content.extend', 'hooks.attach'],
-  declarativeContentTypes: contentTypes, coreOwnerName: 'Tovu core',
+  declarativeContentTypes: contentTypes, coreOwnerName: 'Host core',
 };
 export const tierPolicy: PluginTierPolicy = {
   execution: 'in-process',

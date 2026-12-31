@@ -168,7 +168,7 @@ test("DUP-01/EC-01: a wrong-folder manifest cannot claim another site plugin's i
 });
 
 test("DUP-01: a site plugin id equal to a built-in id marks the site record SHADOWS_BUILT_IN and leaves the built-in unaffected", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "tovu-plugin-shadow-"));
+  const root = await mkdtemp(path.join(tmpdir(), "host-plugin-shadow-"));
   const versionDir = path.join(root, "plugins", "word-count", "1.0.0", "server");
   try {
     await mkdir(versionDir, { recursive: true });
@@ -202,7 +202,7 @@ test("DUP-01: a site plugin id equal to a built-in id marks the site record SHAD
 });
 
 test("a site package declaring tier-2 is invalid (the installer's trust rule), so enable and boot never load it; a built-in tier-2 stays valid", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "tovu-plugin-tier2-site-"));
+  const root = await mkdtemp(path.join(tmpdir(), "host-plugin-tier2-site-"));
   const versionDir = path.join(root, "plugins", "sideloaded-t2", "1.0.0");
   const manifest = {
     id: "sideloaded-t2", name: "Sideloaded Tier 2", version: "1.0.0", sdkRange: "^0.1.0 || ^0.2.0", engine: 1,
