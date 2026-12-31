@@ -1,6 +1,6 @@
-import { messages as federationMessages, clientInfo, testPermissionGate } from "./fixtures.js";
+import { messages as federationMessages, testPermissionGate } from "./fixtures.js";
 import assert from "node:assert/strict";
-import { test, onTestFinished, vi } from "vitest";
+import { test, vi } from "vitest";
 import { InMemoryMcpSession } from "../testing/adapter.memory.js";
 import { DEFAULT_APPROVAL_CARDS } from "@jini-ai/core/settings";
 import { buildFederatedMcpRegistrations, federateSession, type FederationDeps } from "../registrations.js";
