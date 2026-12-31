@@ -1,3 +1,5 @@
+import { orFallback } from '@jini-ai/core/errors/idioms';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,10 +36,13 @@ async function remux({ bytes, contentType }: Input): Promise<Copy> {
 }
 
 /** Keep the existing offset-preserving scrub on hosts without a remuxer and for legacy clips. */
-export async function publicVideoCopy(input: Input, { strip = remux }: {
+export async function publicVideoCopy(input: Input, { strip = remux, reporter }: {
+  reporter?: Pick<ErrorReporter, 'record'> | undefined;
   strip?: ((input: Input) => Promise<Copy>) | undefined;
 } = {}) {
-  const result = await Promise.resolve().then(() => strip(input)).catch(() => ({ status: 'failed' as const }));
+  const result = await orFallback<Copy>({
+    work: () => strip(input), fallback: { status: 'failed' }, step: 'Prepare public video',
+  }, { observe: failure => reporter?.record({ ...failure, operation: 'media.videoCopy' }) });
   const bytes = result.status === 'stripped' ? result.bytes : input.bytes;
   return { status: result.status, bytes: stripPublicVideoMetadata({ contentType: input.contentType, bytes }) };
 }
