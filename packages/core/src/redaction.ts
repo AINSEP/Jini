@@ -19,6 +19,7 @@ export {
 } from './redaction-export-names.js';
 export { keepTextStart, keepTextEnd, dropBrokenStart } from './redaction-cut.js';
 export { redactDiagnosticDetail } from './diagnostic-redaction.js';
+export { withoutKey } from './redaction-typed-key.js';
 export {
   redactErrorText, redactThrownText, type ErrorTextRedactionOptions, type RedactedThrownText, type ThrownTextOptions,
 } from './redaction-error-text.js';
