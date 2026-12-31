@@ -106,6 +106,28 @@ describe('openCodePersonalApproval over existing rules', () => {
     expect(reopened('mail_send')).toBe('ask');
   });
 
+  it.each<[string, Record<string, string>, string[], string[]]>([
+    ['on its own', { 'ma*': 'allow' }, ['mail_send', 'make'], ['ask', 'allow']],
+    ['with a ? in its stem', { 'm?il*': 'allow' }, ['mail_send', 'moil'], ['ask', 'allow']],
+    ['with a later deny', { 'ma*': 'allow', 'mail_drop': 'deny' }, ['mail_send', 'mail_drop', 'make'], ['ask', 'deny', 'allow']],
+    ['after a server deny', { 'mail_*': 'deny', 'ma*': 'allow' }, ['mail_send', 'make'], ['ask', 'allow']],
+    ['twice around a deny', { 'm*': 'allow', 'mail_drop': 'deny', 'ma*': 'allow' }, ['mail_drop', 'make'], ['ask', 'allow']],
+  ])('asks over a broad agent allow %s, and leaves other tools allowed', async (_name, permission, tools, expected) => {
+    const decision = await decide({ file: { mcp, agent: { build: { permission } } }, agent: 'build' });
+    expect(tools.map(decision)).toEqual(expected);
+  });
+
+  it('keeps a global deny where an agent allows only some of a server\'s tools', async () => {
+    const decision = await decide({ file: { mcp, permission: { mail_drop: 'deny' },
+      agent: { build: { permission: { 'm?il_s*': 'allow' } } } }, agent: 'build' });
+    expect(decision('mail_drop')).toBe('deny');
+  });
+
+  it('asks over a broad allow that follows a catch-all deny', async () => {
+    const decision = await decide({ file: { mcp, permission: { '*': 'deny', 'ma*': 'allow' } } });
+    expect(['mail_send', 'make', 'bash'].map(decision)).toEqual(['ask', 'allow', 'deny']);
+  });
+
   it.each([
     ['agent rules', { agent: { build: { permission: { 'mail_*': 'allow', 'mail_drop': 'deny' } } } }],
     ['agent catch-all', { agent: { build: { permission: { '*': 'allow', 'mail_drop': 'deny' } } } }],
