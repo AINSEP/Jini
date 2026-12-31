@@ -6,7 +6,7 @@ import { skillsCopy } from './load.js';
 export function useConfirmationCopy(locale: string) {
   const [loaded, setLoaded] = useState<{ locale: string; t: DictionaryTranslator }>();
   useEffect(() => {
-    if (locale === 'en') return;
+    if (locale === 'en') return undefined;
     let active = true;
     void skillsCopy(locale).then(t => {
       if (active) setLoaded({ locale, t });
