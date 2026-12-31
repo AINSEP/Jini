@@ -1,5 +1,5 @@
 /**
- * @module providers/tool-schema
+ * @module provider-tool-schema
  *
  * Makes any tool schema safe to send to a model provider. Anthropic and OpenAI reject a whole
  * request (HTTP 400) when one tool's root schema is not a plain object, and Gemini ignores union
@@ -7,7 +7,7 @@
  * `anyOf`, `allOf`, `enum`, `const`, `not` or `$ref`. A rule that cannot be kept becomes one short
  * sentence for the tool's description. Validation with the original schema stays with the host.
  */
-import { isRecord, resolvePointer, shapeOf, unionMembers, type JsonRecord, type MergeContext, type ObjectShape } from './tool-schema-merge.js';
+import { isRecord, resolvePointer, shapeOf, unionMembers, type JsonRecord, type MergeContext, type ObjectShape } from './provider-tool-schema-merge.js';
 
 export interface ProviderSafeToolSchema {
   /** The input object itself when it already had a safe root. */

@@ -1,5 +1,5 @@
 /**
- * @module providers/tool-schema-merge
+ * @module provider-tool-schema-merge
  * Merges the object alternatives of a tool's root schema into one field list. The result is what a
  * model is shown; the host still validates every call with the original schema.
  */

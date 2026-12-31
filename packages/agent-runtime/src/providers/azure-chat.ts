@@ -71,7 +71,7 @@
  * beyond this pointer to avoid the two copies drifting.
  * See docs/decisions/DR-001-provider-native-tool-lifecycle.md.
  */
-import { withSafeToolRoots } from './tool-schema.js';
+import { withSafeToolRoots } from '@jini-ai/core/provider-tool-schema';
 import { defaultDnsLookup, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { runOpenAiCompatibleRequest } from './openai-chat-request.js';

@@ -73,7 +73,7 @@
  *    `__tests__/anthropic-messages.test.ts`'s "never emits end twice" case
  *    for the integration-level regression proof.
  */
-import { withSafeToolRoots } from './tool-schema.js';
+import { withSafeToolRoots } from '@jini-ai/core/provider-tool-schema';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import { createRoleMarkerGuard, flushGuardedText, emitGuardedTextDelta } from '../role-marker-guard.js';
 import { providerErrorDetail } from './response-text.js';

@@ -10,7 +10,7 @@ import type {
   BrokerLimits, BrokerOptions, BrokerRequest, BrokerTransport, BrokerUpstream, ModelBinding, ModelBrokerPorts,
   ModelLedgerRow, NativeModelProtocol, ProviderWire, TokenEvidence,
 } from './model-broker-types.js';
-import { withSafeToolRoots } from './tool-schema.js';
+import { withSafeToolRoots } from '@jini-ai/core/provider-tool-schema';
 
 export type { NativeModelProtocol, ProviderWire, ModelBrokerPorts, ModelBinding, ModelPricing, ModelLedgerRow } from './model-broker-types.js';
 export { parseModelBrokerRequest, type ParsedModelBrokerRequest } from './model-broker-validate.js';

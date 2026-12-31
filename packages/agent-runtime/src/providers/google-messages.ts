@@ -94,7 +94,7 @@ import { redactSecrets } from '@jini-ai/core/redaction';
  * matching this module's existing single-continuation-turn shape (see `runGoogleToolTurn`'s
  * tool-loop body and its test file's multi-tool-call image test).
  */
-import { withSafeToolRoots } from './tool-schema.js';
+import { withSafeToolRoots } from '@jini-ai/core/provider-tool-schema';
 import { createRoleMarkerGuard, flushGuardedText, emitGuardedTextDelta } from '../role-marker-guard.js';
 import { providerErrorDetail } from './response-text.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';

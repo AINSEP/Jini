@@ -1,5 +1,5 @@
 import { googleParametersOf, findNumericEnumPaths, coerceNumericEnumStringsToNumbers } from './google-schema.js';
-import { providerSafeToolSchema } from './tool-schema.js';
+import { providerSafeToolSchema } from '@jini-ai/core/provider-tool-schema';
 import type { ProviderProtocol, OperationSchemaFallbackReason } from './provider-tool-policy.js';
 
 export type { OperationSchemaFallbackReason } from './provider-tool-policy.js';

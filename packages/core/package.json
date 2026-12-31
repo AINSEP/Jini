@@ -328,6 +328,7 @@
       "./registration-kit": "universal",
       "./host-read-vocabulary": "universal",
       "./redaction": "universal",
+      "./provider-tool-schema": "universal",
       "./origin-validation": "universal",
       "./tool-exposure": "universal",
       "./tool-description": "universal",
@@ -708,6 +709,11 @@
       "types": "./dist/provider-registry.d.ts",
       "import": "./dist/provider-registry.js",
       "default": "./dist/provider-registry.js"
+    },
+    "./provider-tool-schema": {
+      "types": "./dist/provider-tool-schema.d.ts",
+      "import": "./dist/provider-tool-schema.js",
+      "default": "./dist/provider-tool-schema.js"
     },
     "./records": {
       "types": "./dist/records.d.ts",

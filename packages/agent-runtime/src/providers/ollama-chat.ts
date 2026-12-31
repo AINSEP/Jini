@@ -104,7 +104,7 @@ import { redactSecrets } from '@jini-ai/core';
  * set `isError` keeps its exact prior behavior.
  * See docs/decisions/DR-001-provider-native-tool-lifecycle.md.
  */
-import { withSafeToolRoots } from './tool-schema.js';
+import { withSafeToolRoots } from '@jini-ai/core/provider-tool-schema';
 import { createRoleMarkerGuard, flushGuardedText, emitGuardedTextDelta } from '../role-marker-guard.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';

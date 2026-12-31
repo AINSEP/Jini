@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import type { AgentHarnessOptions, AgentHarnessTool } from '../../contracts.js';
 import { safeResponse } from '../../transport.js';
 import { scrubValue } from '../../stream-redaction.js';
+import { providerSafeToolSchema, withSchemaNote } from '@jini-ai/core/provider-tool-schema';
 
 const providers = {
   openai: { npm: '@ai-sdk/openai-compatible', baseUrl: 'https://api.openai.com/v1', header: 'authorization', path: '/chat/completions' },
@@ -58,8 +59,8 @@ interface ToolRequestParams {
 
 /** Host tools already have an identity. Only publish their metadata and schema to MCP. */
 function projectHostTool({ name, description, parameters }: AgentHarnessTool) {
-  const metadata = { name, description };
-  return { ...metadata, inputSchema: parameters };
+  const { schema, note } = providerSafeToolSchema({ schema: parameters });
+  return { name, description: withSchemaNote(description, note), inputSchema: schema };
 }
 
 async function callHostTool(options: AgentHarnessOptions, cwd: string, params: ToolRequestParams | undefined, signal: AbortSignal) {
