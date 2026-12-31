@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.68
+
+- `deck.get` without a `slideId` no longer returns a `style` key with an undefined value for a deck that has no shared style, so the result is valid JSON output.
+
+- Absolutely positioned boxes on HTML slides can be moved and resized. Opt in by installing `interactjs` and passing `interactBoxGestures` from `@jini-ai/office/slides/interact` as `boxGestures` to `SlidesPage` or `DeckEditor`. Without the prop nothing changes. `deck.preview` takes an optional `boxes` flag, used together with `editable`.
+
 ## 0.7.65
 
 - Update the workspace Electron runtime to 45.8.2 and require that version or a compatible newer version for the optional desktop adapters.

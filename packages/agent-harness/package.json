@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agent-harness",
-  "version": "0.7.66",
+  "version": "0.7.68",
   "description": "Node coding-agent harness with request-scoped API credentials.",
   "type": "module",
   "license": "Apache-2.0",
