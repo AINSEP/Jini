@@ -1,6 +1,5 @@
 import { listProviderModels } from '@jini-ai/agent-runtime/harness-hooks';
-import type { ProviderModelsResponse } from '@jini-ai/core/contracts/agents';
-import type { AgentHarnessModelCost, AgentHarnessProvider } from './contracts.js';
+import type { AgentHarnessModelCost, AgentHarnessProvider, ProviderModelsResponse } from '@jini-ai/core/contracts/agents';
 
 /** How each provider lists its models. Compatible servers and OpenRouter speak OpenAI's listing. */
 const listings = {

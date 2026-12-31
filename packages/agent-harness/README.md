@@ -94,12 +94,14 @@ needs another step past a limit ends with `{ reason: 'error', limit }`. The cost
 price: `modelCost` (dollars per million tokens), else Pi's catalog, or the models.dev catalog for
 OpenCode. A turn with an unknown price fails when a cost limit is set.
 
-Set `questions` to an `AgentQuestionPort` to show the agent's questions to a person. Without it the
-agent is told that nobody can answer.
+Set `questions` to an `AgentQuestionPort` to show the agent's questions to a person. If the agent asks
+without a port, the turn ends with an error explaining that nobody can answer.
 
 ## Models and reasoning
 
-`reasoningEffort` is passed to the provider by both engines. Before an agent exists, the root entry
+`reasoningEffort` is passed to the provider by both engines. A model that explicitly lacks reasoning or
+lists other effort levels fails the turn before a provider request. Supply `loadCatalog` to reuse
+a host catalog. Unknown models can still take an effort. Before an agent exists, the root entry
 answers what a settings screen needs, without either engine installed:
 
 ```ts

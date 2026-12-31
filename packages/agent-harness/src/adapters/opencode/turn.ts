@@ -147,7 +147,7 @@ async function closeSession({ client, options, turn, chat }: OpenCodeTurn, sessi
     const message = scrubValue(`Could not ${step}${detail}.`, options.apiKey);
     turn.onEvent?.({ event: 'agent', payload: { type: 'error', message } });
   };
-  if (turn.signal?.aborted) {
+  if (!done || turn.signal?.aborted) {
     await orFallback({
       work: () => client.session.abort({ sessionID }, { signal: AbortSignal.timeout(3_000), throwOnError: true }),
       fallback: undefined, step: 'abort the OpenCode session',

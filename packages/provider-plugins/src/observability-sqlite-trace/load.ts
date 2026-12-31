@@ -28,6 +28,8 @@ export interface OpenSqliteTraceSettings {
   errorText?: 'type' | 'redacted';
   /** Database queries to record: all (default), failed, or failed and slower than this many ms. */
   recordDbQueries?: 'all' | 'failed' | number;
+  /** Store known model turn and run costs in US dollars. Off by default. */
+  recordAiCost?: boolean;
   repeatedQueryThreshold?: number;
   maxAgeMs?: number;
   maxBytes?: number;

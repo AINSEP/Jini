@@ -1,3 +1,4 @@
+import { createEffortCatalog, type EffortOptions } from './effort.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -145,13 +146,13 @@ function toolReview(options: AgentHarnessOptions, context: ApprovalContext): Too
 }
 
 /** OpenCode has a question tool of its own. Pi gets one with the same input. */
-function questionTool(options: AgentHarnessOptions, turnId: string): ToolDefinition {
+function questionTool(options: AgentHarnessOptions, turnId: string, stop: AbortController): ToolDefinition {
   return {
     name: 'question', label: 'Question', description: 'Ask the user questions and wait for the answers.',
     parameters: questionParameters as unknown as ToolDefinition['parameters'],
     async execute(_id, args, signal) {
       const { questions } = args as { questions: AgentQuestion[] };
-      const answers = await answerQuestions(options.questions, questions, { turnId, signal: signal ?? new AbortController().signal });
+      const answers = await answerQuestions(options.questions, questions, { turnId, signal: signal ?? stop.signal });
       const text = questions.map(({ question }, index) => `${question}\n${answers[index]!.join(', ')}`).join('\n\n');
       return { content: [{ type: 'text', text }], details: undefined };
     },
@@ -163,7 +164,9 @@ function turnWorkspace(options: AgentHarnessOptions, turn: AgentHarnessTurn) {
   const turnId = turn.runId ?? randomUUID();
   const deletes = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turnId, cwd);
   const systemPrompt = turn.systemPrompt && scrubValue(turn.systemPrompt, options.apiKey);
-  return { cwd, deletes, turnId, systemPrompt, chatId: turn.chatId, signal: turn.signal ?? new AbortController().signal };
+  const stop = new AbortController();
+  const signal = turn.signal ? AbortSignal.any([turn.signal, stop.signal]) : stop.signal;
+  return { cwd, deletes, turnId, systemPrompt, chatId: turn.chatId, signal, stop };
 }
 
 async function openPiSession(options: AgentHarnessOptions, workspace: ReturnType<typeof turnWorkspace>,
@@ -176,7 +179,7 @@ async function openPiSession(options: AgentHarnessOptions, workspace: ReturnType
     ...(effort ? { thinkingLevel: thinkingLevel(effort) } : {}),
     cwd, model: provider.model, modelRuntime: provider.runtime,
     sessionManager: manager, resourceLoader: resources, settingsManager: settings,
-    customTools: [...(options.tools ?? []).map(piTool), questionTool(options, turnId), ...shellTools(cwd, settings, deletes, options.apiKey)],
+    customTools: [...(options.tools ?? []).map(piTool), questionTool(options, turnId, workspace.stop), ...shellTools(cwd, settings, deletes, options.apiKey)],
   });
 }
 
@@ -201,7 +204,7 @@ function limited(turn: AgentHarnessTurn, budget: TurnBudget | undefined, result:
   return { reason: 'error', limit };
 }
 
-async function runPi(options: AgentHarnessOptions, selected: ReturnType<typeof selectProvider>, turn: AgentHarnessTurn,
+async function runPi(options: EffortOptions, selected: ReturnType<typeof selectProvider>, turn: AgentHarnessTurn,
   chat: ChatSession<PiSnapshot> | undefined): Promise<AgentHarnessResult> {
   const workspace = turnWorkspace(options, turn);
   let budget: TurnBudget | undefined;
@@ -211,17 +214,18 @@ async function runPi(options: AgentHarnessOptions, selected: ReturnType<typeof s
   let session: AgentSession | undefined;
   let disposeRuntime: (() => Promise<void>) | undefined;
   try {
-    const provider = await createProviderRuntime(options, selected, () => budget?.refusal());
+    const provider = await createProviderRuntime(options, selected, () => budget?.refusal(), workspace.signal);
     disposeRuntime = () => provider.runtime.dispose();
     budget = turnBudget(turn.limits, provider.price);
     const manager = openManager(workspace.cwd, turn, provider.model, chat);
     ({ session } = await openPiSession(options, workspace, provider, scratch, manager));
-    await prompt(session, turn, events);
+    await prompt(session, { ...turn, signal: workspace.signal }, events);
+    workspace.stop.signal.throwIfAborted();
     const result = limited(turn, budget, turnResult(turn, events.failed()));
     await chat?.save(snapshot(manager), result.reason === 'done');
     return result;
   } catch (error) {
-    return limited(turn, budget, failedTurn(turn, events, error));
+    return limited(turn, budget, failedTurn(turn, events, workspace.stop.signal.reason ?? error));
   } finally {
     workspace.deletes.end();
     session?.dispose();
@@ -231,7 +235,7 @@ async function runPi(options: AgentHarnessOptions, selected: ReturnType<typeof s
 }
 
 export function createAgentHarness(options: AgentHarnessOptions): AgentHarness {
-  const settings = { ...options };
+  const settings = { ...options, loadCatalog: createEffortCatalog(options.loadCatalog) };
   const selected = selectProvider(settings);
   return {
     run: turn => inChatSession<PiSnapshot>({ options: settings, engine: 'pi', turn },

@@ -76,7 +76,7 @@ it('loads the packaged SQLite trace sink and reads a persisted AI run through th
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-it('opens both providers from the sealed artifact and flushes them on close', async () => {
+it.each([true, undefined])('opens both providers from the sealed artifact and flushes them on close (recordAiCost %s)', async recordAiCost => {
   const root = await mkdtemp(path.join(tmpdir(), 'sqlite-trace-load-'));
   try {
     const packageRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -85,11 +85,16 @@ it('opens both providers from the sealed artifact and flushes them on close', as
     }, { outputRoot: root });
     const directory = path.join(root, artifact.path);
     const manifestPath = path.join(directory, 'jini.plugin.json');
-    const settings = { path: path.join(root, 'new', 'trace.sqlite'), app: 'host-fixture' };
+    const settings = {
+      path: path.join(root, 'new', 'trace.sqlite'), app: 'host-fixture',
+      ...(recordAiCost === undefined ? {} : { recordAiCost }),
+    };
     const trace = await openSqliteTrace({ settings, loadProviders: loadPackagedProviderPlugins }, { manifestPath });
     try {
       trace.aiTrace.record({ kind: 'run_started', traceId: 'trace-2', runId: 'run-2', at: 123,
         agentId: 'agent', provider: 'provider', model: 'model', sessionId: null, input: null, tags: [] });
+      trace.aiTrace.record({ kind: 'run_finished', traceId: 'trace-2', at: 124, outcome: 'succeeded', error: null,
+        totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: 0.0123 } });
       trace.observability.trackRequest({ method: 'GET', path: '/health' }).end({ statusCode: 200, routePattern: '/health' });
     } finally {
       await trace.close();
@@ -97,6 +102,7 @@ it('opens both providers from the sealed artifact and flushes them on close', as
     }
     const db = new DatabaseSync(settings.path, { readOnly: true });
     try {
+      expect(db.prepare('SELECT cost_usd FROM runs').get()).toEqual({ cost_usd: recordAiCost ? 0.0123 : null });
       expect(db.prepare('SELECT run_id, app FROM runs').all()).toEqual([{ run_id: 'run-2', app: 'host-fixture' }]);
       expect(db.prepare('SELECT kind, name FROM spans').all()).toEqual([{ kind: 'http.request', name: 'GET /health' }]);
     } finally {

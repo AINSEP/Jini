@@ -27,7 +27,14 @@ for (const [engine, create] of [['pi', createPi], ['opencode', createOpenCode]] 
     const run = async (port: Pick<AgentHarnessOptions, 'questions'>) => {
       const agent = create({ cwd, ...port, provider: 'openai-compatible', model: 'fake-model', apiKey,
         baseUrl: server.baseUrl, loadUserConfig: false });
-      try { assert.equal((await agent.run({ prompt: 'Pick a colour' })).reason, 'done'); }
+      const errors: unknown[] = [];
+      try {
+        const result = await agent.run({ prompt: 'Pick a colour', onEvent: ({ payload }) => {
+          if (payload.type === 'error') errors.push(payload.message);
+        } });
+        assert.equal(result.reason, 'done');
+        assert.deepEqual(errors, []);
+      }
       finally { await agent.dispose?.(); }
       return JSON.stringify(requests.at(-1)?.body.messages.at(-1));
     };
@@ -41,6 +48,10 @@ for (const [engine, create] of [['pi', createPi], ['opencode', createOpenCode]] 
       { value: 'Teal', label: 'Teal', description: 'Blue green' }, { value: 'Plum', label: 'Plum', description: 'Purple' },
     ] } }]);
     assert.match(answered, /Plum/u);
-    assert.match(await run({}), /Nobody can answer/u);
+    const before = requests.length;
+    const unattended = await run({});
+    assert.match(unattended, /Nobody can answer/u);
+    assert.ok(unattended.includes('Nobody can answer questions in this run. Continue with your best judgement and say what you assumed.'));
+    assert.equal(requests.slice(before).filter(request => request.body.tools?.length).length, 2);
   });
 }
