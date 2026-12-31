@@ -17,6 +17,7 @@ export {
   createLogBuffer, type DecodedLogLine, type LogBuffer, type LogBufferOptions, type LogDecoder, type LogEntry, type LogInput,
   type LogRedactor, type SubscribableLogBuffer,
 } from "./log-buffer.js";
+export { createSqliteLogStore } from './sqlite-logs.js';
 export { readStructuredLogRecord } from "./structured-log-record.js";
 
 const DEFAULT_MAX_BYTES = 5_000_000;
