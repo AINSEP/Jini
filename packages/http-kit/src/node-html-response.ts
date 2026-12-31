@@ -13,7 +13,7 @@ export async function sendHtmlResponse(
 ): Promise<void> {
   const bytes = Buffer.from(html);
   const preferences = encodingPreferences(request.headers['accept-encoding'] ?? '');
-  const encoding = bytes.length >= 1024 ? preferredAssetEncodings(preferences)[0] : undefined;
+  const encoding = bytes.length >= 1024 || preferences.identity === 0 ? preferredAssetEncodings(preferences)[0] : undefined;
   response.setHeader('Vary', varyAcceptEncoding(response));
   response.setHeader('Cache-Control', 'no-store');
   response.removeHeader('Content-Encoding');

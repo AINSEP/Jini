@@ -11,6 +11,7 @@ it.each([
   ['identity;q=1, gzip;q=0.2', large, undefined],
   ['', large, undefined],
   ['br', 'small', undefined],
+  ['identity;q=0, gzip', 'small', 'gzip'],
 ] as const)('negotiates %s for HTML', async (accept, html, encoding) => {
   const request = { headers: { 'accept-encoding': accept } } as IncomingMessage;
   const response = new ServerResponse(request);
