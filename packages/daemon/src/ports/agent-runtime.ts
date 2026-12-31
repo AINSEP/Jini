@@ -231,7 +231,9 @@ export interface AgentRuntimePort {
   };
   readonly launch: {
     resolve(required: { def: RuntimeAgentDef }, optional?: { configuredEnv?: Record<string, string>; env?: RuntimeEnv }): AgentLaunchResolution;
-    applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; configHome?: AgentConfigHome }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
+    /** Opted-in credentials for a concrete selection when the caller supplied no run environment. */
+    modelCredentials?(required: { agentId: string; model: string }): Promise<Record<string, string>>;
+    applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; model?: string | undefined; configHome?: AgentConfigHome }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
     planConfigHome?(required: { def: RuntimeAgentDef; policy: AgentConfigHomePolicy }): boolean | string;
     stageConfigHome?(required: { policy: AgentConfigHomePolicy; hostEnv: RuntimeEnv }): Promise<AgentConfigHome>;
     toolchainBinDirs(required: Record<string, never>, optional?: { env?: RuntimeEnv }): string[];

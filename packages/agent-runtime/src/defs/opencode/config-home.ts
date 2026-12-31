@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp } from 'node:fs/promises';
-import { tmpdir, userInfo } from 'node:os';
+import { copyFile, lstat, mkdir, mkdtemp } from 'node:fs/promises';
+import { homedir, tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import type { AgentConfigHome, AgentConfigHomePolicy, RuntimeAgentDef, RuntimeEnv } from '@jini-ai/core/contracts/agents';
 
@@ -49,5 +49,20 @@ export async function stageConfigHome({ policy, hostEnv }: { policy: AgentConfig
   // This can only stage a plan with explicitly admitted providers and no managed configuration.
   if (providers === undefined || managedConfigExists(hostEnv.ProgramData)) throw new Error('Cannot use a private config home');
   const home = await mkdtemp(join(tmpdir(), 'jini-opencode-'));
+  await stageModelCache(home, hostEnv);
   return { home, providers, policy };
+}
+
+// The launch probe and the run both use this private cache. Leave provider validation to OpenCode.
+async function stageModelCache(home: string, hostEnv: RuntimeEnv): Promise<void> {
+  const cache = hostEnv.XDG_CACHE_HOME || join(hostEnv.HOME || homedir(), '.cache');
+  const source = join(cache, 'opencode', 'models.json');
+  const target = join(home, 'cache', 'opencode');
+  try {
+    if (!(await lstat(source)).isFile()) return;
+    await mkdir(target, { recursive: true, mode: 0o700 });
+    await copyFile(source, join(target, 'models.json'));
+  } catch {
+    // A missing or unreadable cache still permits OpenCode's built-in catalog and refresh.
+  }
 }
