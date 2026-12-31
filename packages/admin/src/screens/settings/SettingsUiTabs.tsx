@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import type { MemoryEntrySummary, MemoryExtractionRecord } from "../../react/kit.js";
-import type { ReactNode, RefObject } from "react";
+import { useEffect, type ReactNode, type RefObject } from "react";
 import type { SettingsDialogTab, MemoryConfigFlagKey, PrivacyConsentState } from "../../react/kit.js";
 import type { SettingsUiProps } from "./SettingsUi.js";
 import { interpolate, type Translate } from "@jini-ai/core/text";
@@ -365,6 +365,11 @@ function SettingsExecutionPanel({ adminCredential, agentPresentation, executionP
   const { AdminByokMigrationPrompt, AdminByokKeyFooter, AdminByokSettingsFooter, ExecutionTab } = kit;
   const { useAdminLocale } = hooks;
   const { DEFAULT_PROVIDER_PRESETS, SETTINGS_EXECUTION_PRODUCT_VARS, createProbeErrorDescriber, resolveAdminByokFooterStatusLine, createAdminByokKeyPanelTranslator } = deps;
+  // This panel mounts together with the tab, so the tab has already taken `apiKeyFirst` by now: drop `view` from the
+  // address here, not earlier (the settings load first, and the tab would mount after the value was gone).
+  useEffect(() => {
+    if (apiKeyFirst) deps.navigate({ routePath: "/settings?tab=execution" }, { replace: true });
+  }, [apiKeyFirst]);
   return (
 <>
           <AdminByokMigrationPrompt useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} />

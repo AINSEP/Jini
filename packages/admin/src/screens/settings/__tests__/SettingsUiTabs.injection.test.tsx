@@ -202,6 +202,18 @@ it("opens the AI agent tab on its API key side from view=api-key, saving nothing
   expect(h.controller.execution.onChange).not.toHaveBeenCalled();
 });
 
+it("keeps the API key side for a tab that mounts after the settings finish loading", () => {
+  const { h, executionTab } = setupExecutionTab("/admin/settings?tab=execution&view=api-key");
+  h.controller.loading = true;
+  const { rerender } = render(<SettingsUi {...h.props} tabId="execution" />);
+  expect(executionTab).not.toHaveBeenCalled();
+  expect(h.navigate).not.toHaveBeenCalled();
+  h.controller.loading = false;
+  rerender(<SettingsUi {...h.props} tabId="execution" />);
+  expect(executionTab.mock.calls[0]?.[0].apiKeyFirst).toBe(true);
+  expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/settings?tab=execution" }, { replace: true });
+});
+
 it.each([
   ["no value", "execution", "/admin/settings?tab=execution"],
   ["another value", "execution", "/admin/settings?tab=execution&view=other"],

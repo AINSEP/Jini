@@ -133,15 +133,13 @@ export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook =
     if (props.tabId === "appearance") deps.navigate({ routePath: deps.legacyAppearancePath }, { replace: true });
   }, [props.tabId]);
   // The chat menu's "Set up" row opens this tab with `&view=api-key` so the key form is in view without the saved
-  // mode changing. The tab keeps that view itself, so the value leaves the address at once: Back and a reload then
-  // open the tab the normal way. Any other value, or any other tab, behaves as before.
+  // mode changing. The tab keeps that view itself and the AI agent panel drops the value from the address once it
+  // shows, so Back and a reload open the tab the normal way. Any other value, or any other tab, behaves as before.
   const search = useRouteLocation().split("?")[1];
   const apiKeyFirst = props.tabId === "execution" && new URLSearchParams(search).get("view") === "api-key";
   const openedForKey = useRef(false);
   useEffect(() => {
-    if (!apiKeyFirst) return;
-    openedForKey.current = true;
-    deps.navigate({ routePath: "/settings?tab=execution" }, { replace: true });
+    if (apiKeyFirst) openedForKey.current = true;
   }, [apiKeyFirst]);
   const s: SettingsUiController = useSettingsUiHook();
   const settingsRootRef = useSettingsActiveTabScrollHook({ ready: !s.loading, tabId });
