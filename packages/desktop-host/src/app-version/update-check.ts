@@ -48,7 +48,7 @@ export function createUpdateCheck(
       if (!run || store.getSnapshot().checking) return;
       setChecking(true);
       try {
-        await run();
+        await run.call(bridge);
       } catch (error) {
         const message = recordFailureCopy({
           error, step: "Start update check", operation: "app.update-check",

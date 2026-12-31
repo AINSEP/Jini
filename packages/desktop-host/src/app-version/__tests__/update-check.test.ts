@@ -75,3 +75,15 @@ describe("createUpdateCheck", () => {
     expect(notified).toBe(2);
   });
 });
+
+test("keeps the preload receiver when starting a manual update check", async () => {
+  const bridge = {
+    checks: 0,
+    async checkForUpdates() { this.checks += 1; },
+  };
+  const report = vi.fn();
+  const check = createUpdateCheck({ bridge, report, onDone: vi.fn() });
+  await check.checkForUpdates();
+  expect(bridge.checks).toBe(1);
+  expect(report).not.toHaveBeenCalled();
+});

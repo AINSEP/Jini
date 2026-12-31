@@ -45,7 +45,7 @@ export function createAppVersionLoader(
       let live = true;
       void (async () => {
         try {
-          const version = await getVersion();
+          const version = await getVersion.call(bridge);
           if (live) store.set({ version, error: null });
         } catch (error) {
           // A disposed read is superseded for display, but the failing bridge still needs a record.
