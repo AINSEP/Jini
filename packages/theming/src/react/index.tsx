@@ -65,7 +65,7 @@ function AddCard({ busy, copy, looseFiles, onFiles }: {
     event.currentTarget.value = '';
     if (files.length) onFiles(files);
   };
-  return <fieldset className="jini-appearance-card" disabled={busy}>
+  return <fieldset className="jini-appearance-card jini-appearance-upload" disabled={busy}>
     <legend>{copy.addTheme}</legend>
     <label>{copy.uploadFolder} <input type="file" {...{ webkitdirectory: '' }} multiple onChange={onChange} /></label>
     <label>{copy.uploadZip} <input type="file" accept=".zip,application/zip" onChange={onChange} /></label>

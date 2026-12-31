@@ -36,6 +36,19 @@ describe('SchemaForm controls', () => {
     expect(view.changed).toHaveBeenLastCalledWith(expect.anything(), { path: ['kind'] });
   });
 
+  it('shows each choice by its own name, and the value itself where it has none', () => {
+    const view = mount(object({
+      action: { oneOf: [{ const: 'view.zoomIn', title: 'Zoom in' }, { const: 'view.zoomOut', title: 'Zoom out' }], default: 'view.zoomOut' },
+      mark: { anyOf: [{ const: 'bar', title: 'Bars' }, { const: 'line' }] },
+    }), {});
+    expect([...screen.getByLabelText('action').querySelectorAll('option')].map(option => option.textContent))
+      .toEqual(['Default (Zoom out)', 'Zoom in', 'Zoom out']);
+    expect([...screen.getByLabelText('mark').querySelectorAll('option')].map(option => option.textContent))
+      .toEqual(['Not set', 'Bars', 'line']);
+    fireEvent.change(screen.getByLabelText('action'), { target: { value: '0' } });
+    expect(view.latest()).toEqual({ action: 'view.zoomIn' });
+  });
+
   it('edits multiline text without losing line breaks in the saved value', () => {
     const view = mount(object({ notes: { type: 'string' } }), { notes: 'First\nSecond' });
     const notes = screen.getByRole('textbox', { name: 'notes' });
@@ -111,6 +124,7 @@ describe('SchemaForm controls', () => {
     const view = mount(object({ args: { type: 'object', additionalProperties: {} } }), { args: { city: 'Oslo', flag: true } });
     expect(screen.getByLabelText('args flag').tagName).toBe('TEXTAREA');
     fireEvent.change(screen.getByLabelText('args city'), { target: { value: 'Rome' } });
+    expect(screen.getByLabelText('New name for args')).toHaveAttribute('placeholder', 'Entry name');
     fireEvent.change(screen.getByLabelText('New name for args'), { target: { value: 'limit' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add entry to args' }));
     fireEvent.change(screen.getByLabelText('args limit'), { target: { value: '5' } });

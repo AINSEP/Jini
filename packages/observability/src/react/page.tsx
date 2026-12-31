@@ -30,6 +30,8 @@ export type ObservabilityPageProps = Omit<ObservabilityPageOptions<ReactNode>, '
   readonly errorTitle?: ErrorTitle | undefined;
   /** `false` leaves out the page's own title, for a host that already shows one. */
   readonly showTitle?: boolean | undefined;
+  /** The host's own buttons, shown after Refresh. They keep the host's styling. */
+  readonly actions?: ReactNode | undefined;
 };
 
 /** The open address, kept here unless the host keeps it through `activeTab`. */
@@ -64,8 +66,8 @@ function controlsOf(panels: readonly object[]): ReadonlySet<PageControl> {
   return new Set(panels.flatMap(panel => ('controls' in panel ? panel.controls as readonly PageControl[] : EVERY_CONTROL)));
 }
 
-function RangeControls({ time, used, translate }: {
-  time: ReturnType<typeof useScope>; used: ReadonlySet<PageControl>; translate: (key: string) => string;
+function RangeControls({ time, used, translate, actions }: {
+  time: ReturnType<typeof useScope>; used: ReadonlySet<PageControl>; translate: (key: string) => string; actions: ReactNode;
 }) {
   return (
     <div className="jini-obs-controls">
@@ -76,6 +78,7 @@ function RangeControls({ time, used, translate }: {
         </select>
       ) : null}
       {used.has('refresh') ? <button type="button" className="jini-obs-button" onClick={time.refresh}>{translate('Refresh')}</button> : null}
+      {actions}
     </div>
   );
 }
@@ -177,7 +180,7 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
       <div className="jini-obs">
         <div className="jini-obs-head">
           {props.showTitle === false ? null : <h2 className="jini-obs-title">{translate('Observability')}</h2>}
-          <RangeControls time={time} used={controlsOf(shown)} translate={translate} />
+          <RangeControls time={time} used={controlsOf(shown)} translate={translate} actions={props.actions} />
         </div>
         <div className="jini-obs-bar-row">
           <TabRow items={tabs} selected={tab.id} label={translate('Observability')} idPrefix={`${ids}-tab`} panelId={panelId} onSelect={openTab} />
