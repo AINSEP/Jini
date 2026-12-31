@@ -245,11 +245,15 @@ function requireDeleteCardBeforeLaunch(scope: ExecutorScope, staged: StagedLaunc
   }
 }
 
+/** A kept or warm chat with full CLI access that can delete, and whose person did not waive the card. */
+function asksForLiveDeletes(input: RunInput) {
+  if ((!input.liveChat && !input.warmChat) || !input.cliParity) return false;
+  return !cannotDeleteNatively(input) && !waivesDeleteCard(input);
+}
+
 function requireLiveOnlyDeleteCard(scope: ExecutorScope, { prepared }: StagedLaunch, available: boolean, refusal = 'the live session could not start') {
   const { input, def } = prepared.admitted;
-  if (available || (!input.liveChat && !input.warmChat) || !input.cliParity) return;
-  if (cannotDeleteNatively(input)) return;
-  if (waivesDeleteCard(input)) return;
+  if (available || !asksForLiveDeletes(input)) return;
   if (scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval !== 'live-only') return;
   const cause = scope.options.nativeDeleteApproval ? refusal : 'this app passed no delete approval port';
   const message = deleteCardRefusalMessage({ agentName: def.name, cause });

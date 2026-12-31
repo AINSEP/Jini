@@ -323,18 +323,26 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   // Both of the next two steps are guarded: neither a failed cleanup nor a rejecting host
   // classifier may prevent the terminal transition below — see each helper's own doc.
   await cleanupStagedFilesSafely(ctx);
-  const closed = bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal });
-  const unready = await reportUnreadyDeleteHook({ ctx, status: closed });
-  const status = await output.settle({ status: unready ? 'failed' : closed },
+  const closed = await closedStatus({ ctx, signals, bridge, code, signal });
+  const status = await output.settle({ status: closed.status },
     { terminalReason: signals.terminalReason, explain: () => readRunFailure({ ctx, signals, since: startedAt }) });
   await reportLostSession({ lostSession, status, bridge, queue, lifecycle, runId }, { code, signal });
   // Resuming would start the same CLI without its hook again.
-  const resumable = !unready && await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
+  const resumable = !closed.unready && await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
   // A live turn can seed the ID before the stream filter sees any frames. Its scratch home
   // cannot back a later resume, so keep the ID out of the terminal checkpoint as well.
   const sessionRef = ctx.scratchSession ? undefined : signals.capturedSessionId;
   await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(sessionRef, signals.terminalReason, status));
+}
+
+/** How the child's exit reads, before the run's output is weighed. */
+async function closedStatus({ ctx, signals, bridge, code, signal }: {
+  ctx: WireChildLifecycleContext; signals: ChildRunSignals; bridge: ChildBridgeState; code: number | null; signal: NodeJS.Signals | null;
+}, _options = {}) {
+  const status = bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal });
+  const unready = await reportUnreadyDeleteHook({ ctx, status });
+  return { status: unready ? 'failed' as const : status, unready };
 }
 
 /** A CLI can skip a plugin that failed to load and still exit cleanly, so that exit is not a success.

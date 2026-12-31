@@ -13,7 +13,7 @@ import type { McpHttpEndpoint } from '../contracts.js';
 
 type Frame = Record<string, any>;
 
-export interface ScriptedTurn {
+interface ScriptedTurn {
   /** The run a stdio tool server was configured for, or the status an HTTP tool call got. */
   readonly tool: string | number | undefined;
   readonly session: 'new' | 'load';

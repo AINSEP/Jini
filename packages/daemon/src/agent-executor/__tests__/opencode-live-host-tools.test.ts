@@ -63,7 +63,7 @@ describe.each(['opencode', 'opencode-acp'] as const)('a %s live session with hos
     const cli = scriptedOpenCode();
     const turn = host(cli, { agentId, http });
     const first = await turn(chat);
-    const second = await turn({ ...chat, resumeSessionId: first.sessionRef });
+    const second = await turn({ ...chat, resumeSessionId: first.sessionRef! });
     expect([first.status, second.status]).toEqual(['succeeded', 'succeeded']);
     // Each run's own credential reached the tool server: a kept process could not do that.
     expect(cli.turns.map(seen => seen.tool)).toEqual(http ? [200, 200] : [first.runId, second.runId]);
@@ -78,7 +78,7 @@ describe.each([['no live wire', undefined], ['a refused launch', 'the fixture re
   it('refuses and names the cause', async () => {
     const cli = scriptedOpenCode();
     const turn = host(cli, { agentId: 'opencode', strategies: ({ nativeDeleteProcess: _hook, ...real }) => ({ ...real,
-      ...(refusal ? { liveChatLaunch: ({ refuse }) => void refuse?.(refusal) } : { liveChatLaunch: undefined, liveChatWire: { ...real.liveChatWire!, accepts: () => false } }) }) });
+      ...(refusal ? { liveChatLaunch: ({ refuse }) => void refuse?.(refusal) } : { liveChatWire: { ...real.liveChatWire!, accepts: () => false } }) }) });
     const result = await turn(chat);
     expect(result.failure?.message).toContain(`Cause: ${refusal ?? 'this agent has no live session for this output format'}.`);
     expect(cli.environments).toHaveLength(0);
