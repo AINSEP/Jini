@@ -37,6 +37,13 @@ function projectAgentDiagnostic(
   return diagnostic ? { diagnostic } : {};
 }
 
+function modelCapabilities(agent: DetectedAgent): Pick<AgentSummary, 'supportsCustomModel' | 'keepsSavedModel'> {
+  return {
+    ...(agent.supportsCustomModel !== undefined ? { supportsCustomModel: agent.supportsCustomModel } : {}),
+    ...(agent.keepsSavedModel ? { keepsSavedModel: true } : {}),
+  };
+}
+
 /** Projects a real `DetectedAgent` probe onto the HTTP summary shape. */
 export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
   return {
@@ -55,8 +62,7 @@ export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
       : {}),
     ...(agent.defaultReasoning ? { defaultReasoning: agent.defaultReasoning } : {}),
     modelsSource: agent.modelsSource,
-    ...(agent.supportsCustomModel !== undefined ? { supportsCustomModel: agent.supportsCustomModel } : {}),
-    ...(agent.keepsSavedModel ? { keepsSavedModel: true } : {}),
+    ...modelCapabilities(agent),
     ...projectAgentDiagnostic({ agent }),
   };
 }

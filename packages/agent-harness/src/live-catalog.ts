@@ -148,19 +148,28 @@ export function createModelCatalog(options: Options = {}) {
     return fromStorage(query, key, id);
   }
 
+  function hasOtherCredential(id: string, fingerprint: string) {
+    const running = pending.get(id);
+    return running !== undefined && running.fingerprint !== fingerprint;
+  }
+
   function fromStorage(query: Query, key: string, id: string): Snapshot | Promise<Snapshot> {
     const fingerprint = digest([id, key]);
     const saved = storage.get(id);
     if (!saved || saved.fingerprint !== fingerprint) {
-      if (saved || (pending.has(id) && pending.get(id)?.fingerprint !== fingerprint)) invalidate(query);
+      if (saved || hasOtherCredential(id, fingerprint)) invalidate(query);
       return refresh(query, key, id, fingerprint);
     }
     const snapshot = structuredClone(saved.snapshot);
-    const age = (options.now ?? Date.now)() - (snapshot.fetchedAt ?? 0);
-    if (age < (options.ttlMs ?? 300_000) && !snapshot.old) return snapshot;
+    if (fresh(snapshot)) return snapshot;
     void refresh(query, key, id, fingerprint, saved).catch(() => undefined);
     return { ...snapshot, old: true, reason: snapshot.reason ?? 'refreshing' };
   }
+  function fresh(snapshot: Snapshot) {
+    const age = (options.now ?? Date.now)() - (snapshot.fetchedAt ?? 0);
+    return age < (options.ttlMs ?? 300_000) && !snapshot.old;
+  }
+
   async function lookup(query: Query, id: string) {
     const snapshot = await list(query);
     return { id, listed: snapshot.models.some(model => model.id === id) };

@@ -74,6 +74,10 @@ function decode(text: string, directory: string, info: Stats, namespace: string 
   if (row?.version !== 1 || row.host !== host || row.name !== basename(directory)) return;
   if (!row.namespace || row.namespace !== namespace) return;
   if (row.dev !== info.dev || row.ino !== info.ino) return;
+  return processIdentity(row);
+}
+
+function processIdentity(row: Owner): Owner | undefined {
   if (!Number.isSafeInteger(row.pid) || row.pid <= 0 || row.pid > 0x7fffffff) return;
   if (typeof row.start !== 'string' || !/^(?:linux:[0-9a-f-]{36}|win32|unix|estimated):\d+$/.test(row.start)) return;
   return { pid: row.pid, start: row.start };

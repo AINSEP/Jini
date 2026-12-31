@@ -197,6 +197,11 @@ function selectedModelId({ agent, modelId }: { agent: Pick<DetectedAgent, 'model
   return resolution?.status === 'resolved' ? resolution.id : undefined;
 }
 
+function canDelegateDefault(agent: Pick<DetectedAgent, 'reasoningInModelId'>, allowCliDefault?: boolean) {
+  // Only launch can delegate an unknown default. Picker validation still requires evidence.
+  return allowCliDefault && !agent.reasoningInModelId;
+}
+
 /** Refusal for an unknown model, or an effort the selected model does not offer. */
 export function validateRuntimeModelSelection({ agent, agentId, modelId, effort }: { agent: Pick<DetectedAgent, 'models' | 'reasoningOptions' | 'reasoningInModelId' | 'defaultModelResolution'>; agentId: string; modelId?: string | undefined; effort?: string | undefined }, options: { allowCliDefault?: boolean } = {}): string | null {
   const choices = concreteModelOptions(agent);
@@ -205,10 +210,9 @@ export function validateRuntimeModelSelection({ agent, agentId, modelId, effort 
   if (modelId && modelId !== 'default' && !model) return `Unknown model '${modelId}' for '${agentId}'. Available models: ${choices.map(candidate => candidate.id).join(', ')}.`;
   // A legacy effort is not refused: launch maps it to the selected model's default level.
   if (!effort || LEGACY_REASONING_IDS.includes(effort)) return null;
-  // Only launch can delegate an unknown default. Picker validation still requires evidence.
-  if (!model && options.allowCliDefault && !agent.reasoningInModelId) return null;
   // Default must resolve before checking model-specific effort; agent-wide levels can differ.
-  if (!model) return `Default model for '${agentId}' is unresolved. Pick a concrete model before choosing effort.`;
+  if (!model) return canDelegateDefault(agent, options.allowCliDefault) ? null
+    : `Default model for '${agentId}' is unresolved. Pick a concrete model before choosing effort.`;
   // Suffix-based runtimes own effort in the model id; a second effort setting would disagree.
   const levels = modelReasoningOptions({ agent, model });
   if (!levels.some(candidate => candidate.id === effort)) return `Unknown effort '${effort}' for '${agentId}'. Available effort levels: ${levels.map(candidate => candidate.id).join(', ')}.`;

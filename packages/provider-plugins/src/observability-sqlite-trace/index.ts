@@ -97,6 +97,11 @@ function crashImportOptions(optional: Readonly<Record<string, unknown>>) {
   return onCrashImported === undefined ? {} : { onCrashImported };
 }
 
+function registerImporter(optional: Readonly<Record<string, unknown>>, importer: ReturnType<typeof createSqliteTraceStore>['importTrace']) {
+  const onImporter = optionalFunction<(operation: typeof importer) => void>({ bag: optional, name: 'onImporter' });
+  onImporter?.(importer);
+}
+
 /** Opens the plugin's own file and returns the one store both ports write through. */
 function createTraceStore(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
   const { path, app, scenario, commit, capture, errorText, retention, synchronous } = readSqliteTraceConfiguration({ settings: required });
@@ -122,8 +127,7 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
   });
   if (store.fatal !== undefined) onFatalReporter?.(store.fatal);
   onSignalSink?.(store.signals);
-  const onImporter = optionalFunction<(importer: typeof store.importTrace) => void>({ bag: optional, name: 'onImporter' });
-  onImporter?.(store.importTrace);
+  registerImporter(optional, store.importTrace);
   return store;
 }
 
