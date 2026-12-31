@@ -131,11 +131,19 @@ function requireErrorText(store: ObservabilityStore, asked: StoredErrorText | un
 const UNCOUNTED = 'Records still waiting to be written when a process was killed are lost and are not counted.';
 
 /** The store counts what it could not save; this adds what was left out before reaching it. */
-function countLosses(store: ObservabilityStore | undefined) {
+function connections({ store, sending }: ServerParts, closed: boolean) {
+  const local = closed ? 'closed' : !store ? 'store unavailable' : store.opened?.() === false ? 'store not open' : 'connected';
+  return { local, ai: store?.aiTraceSink ? local : 'no sink', signals: store?.signals ? local : 'no sink',
+    export: sending ? (closed ? 'closed' : 'connected') : 'not configured' };
+}
+
+function countLosses({ store }: ServerParts, recorders: () => Record<string, string>) {
+  const counts = { browser: 0, refused: 0, save: 0, dropped: 0 };
   let skipped = 0;
   return {
-    countLost: ({ count }: { count: number }) => {
+    countLost: ({ count, source }: { count: number; source?: 'browser' | 'refused' | 'save' }) => {
       if (!Number.isSafeInteger(count) || count <= 0) return;
+      counts[source ?? 'dropped'] += count;
       try {
         if (store?.signals?.countLost !== undefined) {
           store.signals.countLost({ count });
@@ -144,9 +152,14 @@ function countLosses(store: ObservabilityStore | undefined) {
       } catch { /* An unavailable store can still be counted in this process. */ }
       skipped += count;
     },
-    readLosses: async (): Promise<ObservabilityLosses> => ({
-      notSaved: (store?.droppedWrites?.() ?? 0) + skipped, ...await writtenLosses(store),
-    }),
+    readLosses: async (): Promise<ObservabilityLosses> => {
+      const written = await writtenLosses(store);
+      const stats = store?.recordingStats?.();
+      return { ...written, ...stats, notSaved: (store?.droppedWrites?.() ?? 0) + skipped,
+        browserDropped: counts.browser, recorders: recorders(),
+        dropped: (stats?.dropped ?? 0) + counts.dropped, refused: (stats?.refused ?? 0) + counts.refused,
+        failedToSave: (stats?.failedToSave ?? 0) + counts.save };
+    },
   };
 }
 
@@ -218,7 +231,7 @@ function recorderOver(
   onFailure: ObservabilityStoreOptions['onFailure'],
 ): ObservabilityRecorder {
   const failed = (error: unknown): void => {
-    countLost({ count: 1 });
+    countLost({ count: 1, source: 'save' });
     notifyFailure(onFailure, error);
   };
   const runaway = warnings?.runaway;
@@ -370,7 +383,7 @@ function warningAccess(runaway: ServerRunaway | undefined, isClosing: () => bool
 function liveServer(parts: ServerParts, onFailure: ObservabilityStoreOptions['onFailure']): ObservabilityServer {
   const { store, watch, sending, warnings } = parts;
   const runaway = warnings?.runaway;
-  const losses = countLosses(store);
+  const losses = countLosses(parts, () => connections(parts, closing !== undefined));
   // A lazy store opens now so recording status reflects reality. If it cannot open it reports that
   // itself, on the first record it loses.
   const opening = store?.open?.().catch(() => {});

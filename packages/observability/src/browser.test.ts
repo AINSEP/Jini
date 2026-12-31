@@ -13,6 +13,7 @@ it('drops the oldest events at capacity, counts them, and drains the rest in bou
 
   await browser.flush();
   expect(send).toHaveBeenCalledTimes(4);
+  expect(new Headers(send.mock.calls[0]?.[1]?.headers).get('x-jini-observability-dropped')).toBe(String(browserObservabilityBatchSize));
   for (const [, request] of send.mock.calls) {
     expect(JSON.parse(String(request?.body))).toHaveLength(browserObservabilityBatchSize);
   }

@@ -156,6 +156,7 @@ export interface ObservabilityStore {
   readonly errorText?: StoredErrorText;
   /** How many records this process made and then lost before saving them. Absent on a store that
    * does not count them. */
+  readonly recordingStats?: () => Pick<ObservabilityLosses, 'lastSavedAt' | 'dropped' | 'refused' | 'cutShort' | 'failedToSave'>;
   readonly droppedWrites?: () => number;
   /** The same count as written in the store, from every run since it was last cleared, so it is
    * still there after a restart. */
@@ -171,6 +172,13 @@ export interface ObservabilityStore {
  * service are on `ObservabilityExportStatus.dropped`. */
 export interface ObservabilityLosses {
   readonly notSaved: number;
+  readonly lastSavedAt?: number | null;
+  readonly dropped?: number;
+  readonly refused?: number;
+  readonly cutShort?: number;
+  readonly failedToSave?: number;
+  readonly browserDropped?: number;
+  readonly recorders?: Readonly<Record<string, string>>;
   /** What the count cannot include. */
   readonly note?: string | undefined;
   /** The count written in the store, from every run since it was last cleared. It is not part of

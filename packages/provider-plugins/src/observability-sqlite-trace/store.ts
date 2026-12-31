@@ -63,6 +63,7 @@ export interface SqliteTraceStore {
   recordError(required: TraceErrorRecord): boolean;
   recordResourceSample(required: ResourceSampleRecord): void;
   recordTurnPayload(required: AiTracePayloadSizes): void;
+  recordingStats: ReturnType<typeof createWriteQueue>['recordingStats'];
   droppedWrites(required: Record<string, never>): number;
   /** Counts one record lost before it could be offered to the store. */
   countLost(required: { error?: unknown }): void;
@@ -509,7 +510,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     report,
     shutdown,
   });
-  const admit = admitIdentifiers(report, queue.countLost);
+  const admit = admitIdentifiers(report, queue.countRefused);
   const recordSample = sampleRecorder({ queue, settings, evidence });
   const sampler = openSampler(optional.resourceSampling, {
     record: recordSample, onFailure: optional.onFailure,
@@ -540,6 +541,7 @@ export function createSqliteTraceStore(required: DatabaseOptions & {
     recordError: input => writeError(input) ?? false,
     recordResourceSample: admit(ids.sample, recordSample),
     flush: queue.flush,
+    recordingStats: queue.recordingStats,
     droppedWrites: queue.droppedWrites,
     countLost: lostRecord(queue, report),
     storedLosses: () => queue.use(readStoredLosses),

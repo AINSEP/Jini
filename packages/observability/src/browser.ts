@@ -88,9 +88,13 @@ function createBrowserDelivery(path: string, send: typeof fetch, ready: (event: 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: Promise<void> | undefined;
   let dropped = 0;
+  let announced = 0;
   async function post({ body, count }: { body: string; count: number }, extra: Pick<RequestInit, 'keepalive'> = {}): Promise<void> {
     try {
-      const response = await send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body, credentials: 'same-origin', mode: 'same-origin', ...extra });
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      if (dropped > announced) headers['x-jini-observability-dropped'] = String(dropped - announced);
+      announced = dropped;
+      const response = await send(path, { method: 'POST', headers, body, credentials: 'same-origin', mode: 'same-origin', ...extra });
       if (!response.ok) dropped += count;
     } catch {
       dropped += count;

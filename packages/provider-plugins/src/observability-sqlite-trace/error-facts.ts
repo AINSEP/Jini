@@ -115,7 +115,7 @@ async function reportRule({ db, cache, evidence, tags, input, secrets }: ReportS
 
 /** Queues one reported error: its row, its facts and the masking of evidence already saved for its trace. */
 export function errorRecorder({ queue, settings, factSettings, evidence }: {
-  queue: Pick<ReturnType<typeof createWriteQueue>, 'writeRecord'>;
+  queue: Pick<ReturnType<typeof createWriteQueue>, 'writeRecord' | 'countCut'>;
   settings: { tags: SqliteTraceTags; secrets: readonly string[]; homeDir?: string | undefined };
   factSettings: ErrorFactSettings;
   evidence: ReturnType<typeof createEvidenceMasking>;
@@ -133,6 +133,7 @@ export function errorRecorder({ queue, settings, factSettings, evidence }: {
       // The facts of a report that must not replace a row look for that row, so they run first.
       const statements = input.keepExisting ? [...facts, row] : [...superseded, row, ...facts];
       await writeEvidence(db, statements, rule);
+      if (input.message.length > 8192 || (input.stack?.length ?? 0) > 32768) return queue.countCut;
     };
     if (secrets.length === 0) return queue.writeRecord(write, true);
     return queue.writeRecord(Object.assign(write, { isolated: true as const }), true);

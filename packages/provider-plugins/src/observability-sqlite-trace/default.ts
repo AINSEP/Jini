@@ -263,6 +263,7 @@ function openLocalTrace(
       timings: localTraceTimings({ settings, options, driver, store }),
       ...productPort(store, options.localProductAnalytics),
       signals: store.signals,
+      recordingStats: store.recordingStats,
       droppedWrites: () => store.droppedWrites({}),
       storedLosses: () => store.storedLosses({}),
       open: store.open,

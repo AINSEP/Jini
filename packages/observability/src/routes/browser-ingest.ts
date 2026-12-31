@@ -34,6 +34,8 @@ export function browserIngestRoute(options: BrowserIngestOptions): RouteDefiniti
       return batchCheck(now, appName, options.activityLabels)(body, 'events');
     } catch (error) {
       if (!(error instanceof InvalidValue)) throw error;
+      try { signals?.countLost?.({ count: Array.isArray(body) ? body.length : 1, source: 'refused' }); }
+      catch { /* Preserve the refusal. */ }
       // Refuse a malformed batch before recording any of its events.
       throw new RouteRefusal({ status: 400, code: 'observability_invalid_batch', message: error.message });
     }
@@ -45,7 +47,11 @@ export function browserIngestRoute(options: BrowserIngestOptions): RouteDefiniti
       const events = accept(body, options.appName ?? new URL(request.url).origin);
       // An accepted body is a list, and what it has beyond `events` are kinds nobody here can record.
       const skipped = (body as readonly unknown[]).length - events.length;
-      if (skipped > 0) signals?.countLost?.({ count: skipped });
+      const dropped = Number(request.headers.get('x-jini-observability-dropped'));
+      try {
+        if (Number.isSafeInteger(dropped) && dropped > 0 && dropped <= 2147483647) signals?.countLost?.({ count: dropped, source: 'browser' });
+        if (skipped > 0) signals?.countLost?.({ count: skipped });
+      } catch { /* Keep delivering accepted measurements. */ }
       const testRun = options.testRunCorrelation === true
         ? readTestRunHeaders(request.headers.get('traceparent'), request.headers.get(TEST_RUN_NAME_HEADER)) : undefined;
       const receipts = await deliverBatch({ observability, signals, errorOrigin, now, testRun }, events);
