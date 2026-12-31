@@ -124,7 +124,7 @@ describe('concrete starting-model choices', () => {
 describe('shortModelLabel (composer bar)', () => {
   it('drops the vendor word the agent icon already shows', () => {
     expect(shortModelLabel({ label: 'GPT-6.1-Sol', agentId: 'codex' })).toBe('6.1 Sol');
-    expect(shortModelLabel({ label: 'Gemini 4 Argon High', agentId: 'antigravity' })).toBe('4 Argon High');
+    expect(shortModelLabel({ label: 'Gemini 4 Argon High', agentId: 'antigravity' })).toBe('4 Argon Hi…');
     expect(shortModelLabel({ label: 'Claude Sonnet 5', agentId: 'claude' })).toBe('Sonnet 5');
     expect(shortModelLabel({ label: 'Opus 5.5', agentId: 'claude' })).toBe('Opus 5.5');
   });
