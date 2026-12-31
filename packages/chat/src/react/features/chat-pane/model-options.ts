@@ -41,6 +41,12 @@ const BAR_VENDOR_WORDS: Readonly<Record<string, readonly string[]>> = {
   codex: ['gpt', 'openai'] as const,
   antigravity: ['gemini', 'google'] as const,
 };
+// Every vendor word above; a name too long for the bar gives its vendor up first, so the model stays readable.
+const ALL_VENDOR_WORDS: ReadonlySet<string> = new Set(Object.values(BAR_VENDOR_WORDS).flat());
+/** Characters of a model name the composer bar shows before "…" (owner, 2026-12-31). */
+const BAR_LABEL_CAP = 10;
+// A lowercase provider route in front of the model: "openai / gpt-5.2", "openrouter/openai/gpt-5.2".
+const PROVIDER_ROUTE = /^(?:[a-z0-9._-]+\s*\/\s*)+(?=\S)/;
 // A bare catalog id ("claude-opus-5-5", "gpt-6-astra[1m]", "anthropic/claude-sonnet-5") rather than a display name.
 const RAW_MODEL_ID = /^(?:[a-z0-9._-]+\/)*[a-z0-9][a-z0-9._-]*(?:\[[^\]]*\])?$/;
 const BRAND_CASING: Readonly<Record<string, string>> = { gpt: 'GPT' };
@@ -76,20 +82,23 @@ export function friendlyModelLabel({ label }: { label: string }, _options: Recor
 
 /**
  * The composer bar's compact model name: the catalog label (or a prettified raw id when the catalog
- * has no label), minus the leading vendor word the agent's icon already conveys, capped with "…".
+ * has no label), minus its provider route and the leading vendor word the agent's icon already conveys.
+ * A name still over 10 characters also drops any other vendor's word, then is capped with "…".
  * The full label stays in the drop-up list and the trigger's tooltip.
  * @example shortModelLabel({ label: 'GPT-6.1-Sol', agentId: 'codex' }) // "6.1 Sol"
  * @example shortModelLabel({ label: 'claude-opus-5-5', agentId: 'claude' }) // "Opus 5.5"
+ * @example shortModelLabel({ label: 'openai / gpt-5.2' }) // "GPT 5.2"
  * @complexity O(n) in the label length. Pure.
  */
 export function shortModelLabel({ label, agentId }: { label: string; agentId?: string | undefined }, _options: Record<string, never> = {}): string {
-  const trimmed = label.trim();
+  const trimmed = label.trim().replace(PROVIDER_ROUTE, '');
   const raw = RAW_MODEL_ID.test(trimmed);
   const words = raw ? prettifyRawModelId(trimmed) : trimmed.split(/[\s-]+/).filter(Boolean);
   const vendors = (agentId && BAR_VENDOR_WORDS[agentId]) || [];
-  const dropVendor = words.length > 1 && vendors.includes(words[0]!.toLowerCase());
+  const first = words[0]?.toLowerCase() ?? '';
   // A display name with no vendor word to drop is shown as the catalog wrote it.
   const normalized = raw ? words.join(' ') : trimmed;
-  const short = dropVendor ? words.slice(1).join(' ') : normalized;
-  return short.length > 16 ? `${short.slice(0, 15).trimEnd()}…` : short;
+  const tooLong = normalized.length > BAR_LABEL_CAP && ALL_VENDOR_WORDS.has(first);
+  const short = words.length > 1 && (vendors.includes(first) || tooLong) ? words.slice(1).join(' ') : normalized;
+  return short.length > BAR_LABEL_CAP ? `${short.slice(0, BAR_LABEL_CAP).trimEnd()}…` : short;
 }

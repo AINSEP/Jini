@@ -495,7 +495,8 @@ describe('AgentRuntimePicker', () => {
     );
     expect(screen.queryByRole('button', { name: /^Model:/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Reasoning:/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveTextContent('gemini-2.5-flash-lite');
+    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveTextContent('2.5 Flash…');
+    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveAttribute('title', 'Google Gemini · gemini-2.5-flash-lite');
     expect(screen.getByRole('button', { name: 'Choose agent' })).not.toHaveClass('jini-runtime-trigger--icon-only');
   });
 
