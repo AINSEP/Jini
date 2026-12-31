@@ -346,7 +346,9 @@ function reattachConversation({ session, initialMessages }: {
   // Install ownership before subscribing; a transport can emit synchronously during reattachment.
   session.activeAssistantIdRef.current = last.id;
   session.ownTurnIds.add(last.id);
-  void session.run.reattach(last.runId, last.events);
+  const events = last.events ?? [];
+  const needsPrefix = last.content.includes("```screen") && !events.some(event => event.kind === "text");
+  void session.run.reattach(last.runId, needsPrefix ? [...events, { kind: "text", text: last.content }] : events);
 }
 
 /** Prefer the durable receipt and keep the first local fallback on repeated projections. */

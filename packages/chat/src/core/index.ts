@@ -68,3 +68,4 @@ export { persistableMessages } from "./assistant-client/messages.js";
 export { historyForTranscript } from "./assistant-client/transport-prompt.js";
 
 export { buildForkSeed, ForkMessageError, isForkSeed, planMessageFork, type ForkLimits, type ForkSummaryPort } from './fork-from-message.js';
+export { streamScreenFences, type ScreenCheckpoint, type ScreenEvent } from './screen-fences.js';
