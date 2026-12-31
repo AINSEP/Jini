@@ -338,7 +338,9 @@ function packageRequirements(registry: Registry, tarballs: ReadonlyMap<string, s
 }
 
 // npm can take several minutes to show a version it has just accepted.
-const publishedWaitMs = 10 * 60_000;
+// It has taken more than 10, which reported a successful publish as failed. The publish job sets no
+// timeout of its own, so it keeps the runner default of six hours.
+const publishedWaitMs = 30 * 60_000;
 // Before any upload there is nothing of ours to wait for; this only rides out a brief registry lag.
 const excludedWaitMs = 31_000;
 const longestPauseMs = 30_000;

@@ -339,7 +339,18 @@ it('waits several minutes, with capped pauses, for a version it has just publish
   expect(Math.max(...slept())).toBe(30_000);
 });
 
-it('gives up after ten minutes and names every published version npm does not show', async () => {
+it('keeps waiting past ten minutes for a version npm shows late', async () => {
+  fixtureRelease();
+  const start = Date.now();
+  release.registryView.mockImplementation((_cmd, [, spec]) => {
+    if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
+    return registryVersion(Date.now() - start >= 20 * 60_000 ? '1.0.1' : undefined);
+  });
+  release.upload.mockImplementation(() => fakeUpload());
+  await expect(main()).resolves.toBeUndefined();
+});
+
+it('gives up after thirty minutes and names every published version npm does not show', async () => {
   const { base, other, consumer } = fixtureRelease({ secondDependency: true });
   release.registryView.mockImplementation((_cmd, [, spec]) =>
     registryVersion(spec.endsWith('@latest') ? { versions: ['1.0.0'] } : undefined));
@@ -347,10 +358,10 @@ it('gives up after ten minutes and names every published version npm does not sh
   expect(message).toContain(`${base}@1.0.1`);
   expect(message).toContain(`${other}@1.0.1`);
   expect(message).toContain(`${consumer}@1.0.1`);
-  expect(message).toContain('after 10 minutes. The publish itself went through, so a rerun is safe');
+  expect(message).toContain('after 30 minutes. The publish itself went through, so a rerun is safe');
   expect(release.upload).toHaveBeenCalledTimes(3);
   expect(readFileSync(summary, 'utf8')).toContain(`${consumer}@1.0.1\` | not confirmed`);
-  expect(slept().reduce((total, ms) => total + ms, 0)).toBe(10 * 60_000);
+  expect(slept().reduce((total, ms) => total + ms, 0)).toBe(30 * 60_000);
   // Both are read in every round, on one shared deadline.
   const reads = (name: string) => release.registryView.mock.calls.filter(([, args]) => args[1] === `${name}@1.0.1`).length;
   expect(reads(base)).toBe(slept().length + 1);
@@ -366,7 +377,7 @@ it('confirms duplicate publications together and names all that stay hidden', as
   const message = await main().then(() => '', (error: Error) => error.message);
   expect(message).toContain(`${base}@1.0.1`);
   expect(message).toContain(`${other}@1.0.1`);
-  expect(slept().reduce((total, ms) => total + ms, 0)).toBe(10 * 60_000);
+  expect(slept().reduce((total, ms) => total + ms, 0)).toBe(30 * 60_000);
 });
 
 const npmError = (code: string) => ({ status: 1, stderr: `npm error code ${code}` });
@@ -412,7 +423,7 @@ it('names the registry error for a version whose last lookup failed, and only fo
   expect(message).toContain(`${base}@1.0.1 (last registry error: E503)`);
   expect(message).toContain(`${other}@1.0.1`);
   expect(message).not.toContain(`${other}@1.0.1 (last registry error`);
-  expect(slept().reduce((total, ms) => total + ms, 0)).toBe(10 * 60_000);
+  expect(slept().reduce((total, ms) => total + ms, 0)).toBe(30 * 60_000);
 });
 
 it.each([undefined, '1.0.0'])('preflights a required dependency excluded by the filter (%s)', async version => {
@@ -620,7 +631,7 @@ it('publishes the rest when npm does not confirm a package, then fails naming on
   const message = await main().then(() => '', (error: Error) => error.message);
   // `consumer` needs the hidden `base` and is still published.
   expect(uploads).toEqual([base, other, consumer]);
-  expect(message).toContain(`npm did not confirm ${base}@1.0.1, ${consumer}@1.0.1 after 10 minutes`);
+  expect(message).toContain(`npm did not confirm ${base}@1.0.1, ${consumer}@1.0.1 after 30 minutes`);
   expect(message).not.toContain(`${other}@1.0.1`);
   const notes = readFileSync(summary, 'utf8');
   expect(notes).toContain(`${other}@1.0.1\` | published`);
