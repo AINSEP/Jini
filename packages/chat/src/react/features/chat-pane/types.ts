@@ -259,6 +259,7 @@ export type MidRunMessageDelivery = 'delivered' | 'unsupported' | 'not-running' 
 export type DeliverMidRunMessage = (input: { runId: string; text: string; attachments?: readonly ChatAttachment[] }) => Promise<MidRunMessageDelivery>;
 
 export interface ChatPaneProps extends UserTextRedactionOptions {
+  screens?: import("../../components/ReplyScreen.js").ReplyScreens;
   report?: Pick<Logger, 'error'> | undefined;
   /** Records a failed queued message or agent-control action, so the notice carries an error id. */
   reporter?: Pick<ErrorReporter, 'record'> | undefined;

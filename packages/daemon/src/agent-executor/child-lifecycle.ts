@@ -1,5 +1,6 @@
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
+import { redactSecrets } from '@jini-ai/core';
 import { observeRunOutput } from './run-output.js';
 import { UNREADY_HOOK_MESSAGE } from './native-delete-process.js';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
@@ -204,7 +205,9 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   const streamHandler = createChildStreamHandler({ ctx: withFirstEventTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt, lostSession });
   const stderr = lostSession.observeStderr(createRawChannelListener({ runId, lifecycle, journal: ctx.journal, enqueueEmit, channel: 'stderr' }));
   const unsubscribeCancel = registerChildLifecycle({ ctx, signals, stderr });
+  const stopWatching = watchQuietFailure(ctx, signals, startedAt);
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {
+    stopWatching();
     input.markClosed();
     stderr.flush();
     return finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
@@ -353,6 +356,43 @@ async function reportUnreadyDeleteHook({ ctx, status }: { ctx: WireChildLifecycl
   await afterSettled({ promise: ctx.lifecycle.emit({ runId: ctx.runId,
     input: { event: 'error', data: { message, error: { code: 'DELETE_APPROVAL_UNAVAILABLE', message, retryable: false } } } }) });
   return true;
+}
+
+// A provider may never close stdout. Report the classified reason once without killing a child
+// that might still recover. Activity after the log entry makes that entry stale for this watcher.
+function watchQuietFailure(ctx: WireChildLifecycleContext, signals: ChildRunSignals, startedAt: number): () => void {
+  const { child, childEnv, def: { readQuietFailure }, lifecycle, runId } = ctx;
+  if (!readQuietFailure || !childEnv || ctx.warm) return () => {};
+  let since = startedAt;
+  const progress = () => { since = Date.now() + 1; };
+  child.stdout?.on('data', progress);
+  child.stderr?.on('data', progress);
+  const stop = () => {
+    clearInterval(timer);
+    child.stdout?.off('data', progress);
+    child.stderr?.off('data', progress);
+  };
+  const timer = setInterval(() => {
+    const sessionId = signals.capturedSessionId ?? ctx.resumeSessionId;
+    const before = Date.now() - 6000;
+    if (signals.cancelRequested) { stop(); return; }
+    if (!sessionId || before < since) return;
+    try {
+      const failure = readQuietFailure({ env: childEnv, sessionId, since, before });
+      if (!failure) return;
+      stop();
+      const message = redactSecrets({ input: failure.message.slice(0, 1200) });
+      // A status, not an error: an error frame would close the chat on a run that can still recover.
+      void afterSettled({ promise: lifecycle.emit({ runId, input: { event: 'agent',
+        data: { type: 'status', label: message } } }) });
+    } catch (error) {
+      // A diagnostic reader must never take down the executor.
+      stop();
+      reportPostCloseFailure({ onCleanupFailure: ctx.onCleanupFailure, context: { runId, phase: 'failure-classification', pid: child.pid, error } });
+    }
+  }, 2000);
+  timer.unref();
+  return stop;
 }
 
 /** Without a session id a found reason could be another run's, so nothing is looked up. */

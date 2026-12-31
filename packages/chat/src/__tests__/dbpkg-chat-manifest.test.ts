@@ -29,6 +29,10 @@ it('publishes every isolated extraction entry with its browser or universal clas
     '@radix-ui/react-select': '^2.3.7',
     '@radix-ui/react-slot': '^1.3.3',
     '@jini-ai/ui': '^0.7.12',
+    // Drawn screens load Open UI only from their own opt-in entry.
+    '@openuidev/react-ui': '0.20.6',
+    '@openuidev/react-lang': '1.3.1',
+    '@openuidev/react-components': '0.0.8',
   };
   expect(manifest.peerDependencies).toEqual(expectedPeers);
   expect(manifest.peerDependenciesMeta).toEqual(

@@ -330,6 +330,8 @@ export interface RuntimeProviderKey {
   readonly label: string;
   /** Where a person gets a key. */
   readonly helpUrl: string;
+  /** Set when `helpUrl` is only the provider's documentation, not the page that makes a key. */
+  readonly helpKind?: 'docs';
   /** Other names a host may already forward for this key. The CLI does not read them, so their value
    *  is passed under `envName` too when `envName` is absent. */
   readonly alsoReadFrom?: readonly string[];
@@ -738,6 +740,9 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
    * Return null unless the reason is certainly this run's; the caller redacts `message`.
    */
   readRunFailure?: (required: { env: Readonly<Record<string, string | undefined>>; sessionId: string; since: number }) =>
+    { code: AgentServiceFailureCode; message: string } | null;
+  /** A provider error still at the end of a quiet session log. Later activity invalidates it. */
+  readQuietFailure?: (required: { env: Readonly<Record<string, string | undefined>>; sessionId: string; since: number; before: number }) =>
     { code: AgentServiceFailureCode; message: string } | null;
   // ACP-runtime analogue of capture-style resume: the agent talks an
   // ACP-shaped JSON-RPC protocol and can restore sessions when its handshake

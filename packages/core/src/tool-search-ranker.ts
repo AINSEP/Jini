@@ -310,10 +310,18 @@ function rankHits(
 }
 
 /** Keep partial matches when no strong answer exists. Remove only a weak tail behind a complete hit. */
-function removeWeakTail(hits: ToolSearchHit[]): ToolSearchHit[] {
+function removeWeakTail(hits: ToolSearchHit[], query: string, documents: readonly (readonly AnalyzedField[])[]): ToolSearchHit[] {
   const best = hits[0];
   if (best?.matchedTermCoverage !== 1) return hits;
-  return hits.filter(hit => hit.matchedTermCoverage >= 0.5 || hit.score >= best.score / 5);
+  const words = parseToolSearchQuery({ query }).filter(term => !term.exact);
+  return hits.filter(hit => {
+    if (hit.score >= best.score / 5 || hit.matchedTermCoverage === 1) return true;
+    if (words.length !== 2) return hit.matchedTermCoverage >= 0.5;
+    // A single shared word can be half the query but incidental in a long description.
+    // Keep it when it also covers at least half of an indexed field.
+    return documents[hit.index]!.some(field =>
+      field.positions.size <= 2 && words.some(word => field.positions.has(word.text)));
+  });
 }
 
 /** Retain function words here: dropping them first would turn an exact question into a generic query. */
@@ -376,7 +384,7 @@ export function createToolSearchIndex(
     search({ query }: { query: string }, { limit }: { limit?: number | undefined } = {}) {
       const matches = phrases.get(searchPhraseKey(query));
       const ranked = rankHits(engineIndex, documents, query, weights, intents);
-      const useful = engine === bm25fToolSearchEngine ? removeWeakTail(ranked) : ranked;
+      const useful = engine === bm25fToolSearchEngine ? removeWeakTail(ranked, query, documents) : ranked;
       const lexical = guidance.size === 0 ? useful : deferPluginGuidance(useful, guidance);
       const hits = matches === undefined ? lexical : prioritizeSearchPhrases(lexical, matches, weights);
       return limit === undefined ? hits : hits.slice(0, limit);

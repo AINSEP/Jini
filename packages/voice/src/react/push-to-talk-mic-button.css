@@ -106,3 +106,24 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.jini-push-to-talk__failure {
+  position: fixed;
+  z-index: 1000;
+  inset: auto;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--jini-danger, #b42318);
+  border-radius: 8px;
+  background: var(--jini-bg, Canvas);
+  color: var(--jini-text, CanvasText);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
+}

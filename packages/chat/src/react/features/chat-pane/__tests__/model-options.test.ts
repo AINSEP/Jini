@@ -1,3 +1,4 @@
+import { shortModelLabel as compactModelLabel } from '../model-labels.js';
 import { concreteModelOptions } from '@jini-ai/agent-runtime/model-selection';
 import { describe, expect, it } from 'vitest';
 import { configuredPickerModel, friendlyModelLabel, pickerCatalogNote, pickerModelLabel, pickerModelValue, shortModelLabel } from '../model-options.js';
@@ -150,6 +151,44 @@ describe('shortModelLabel (composer bar)', () => {
       .toBe('opencode · coverage-free · no app tools');
     expect(shortModelLabel({ label: 'openrouter/meta-llama/llama-4:free', agentId: 'opencode' })).toBe('llama-4:free');
     expect(shortModelLabel({ label: 'Fast/Cheap (and / or)' })).toBe('Fast/Cheap (and / or)');
+  });
+});
+
+describe('compactModelLabel (composer bar)', () => {
+  it('drops the vendor word the agent icon already shows', () => {
+    expect(compactModelLabel({ label: 'GPT-6.1-Sol', agentId: 'codex' })).toBe('6.1 Sol');
+    expect(compactModelLabel({ label: 'Gemini 4 Argon High', agentId: 'antigravity' })).toBe('4 Argon Hi…');
+    expect(compactModelLabel({ label: 'Claude Sonnet 5', agentId: 'claude' })).toBe('Sonnet 5');
+    expect(compactModelLabel({ label: 'Opus 5.5', agentId: 'claude' })).toBe('Opus 5.5');
+  });
+  it('prettifies a raw id with no catalog label, dotting dash-separated version digits', () => {
+    expect(compactModelLabel({ label: 'claude-opus-5-5', agentId: 'claude' })).toBe('Opus 5.5');
+    expect(compactModelLabel({ label: 'claude-opus-5-5[1m]', agentId: 'claude' })).toBe('Opus 5.5');
+    expect(compactModelLabel({ label: 'claude-haiku-4-5-20251001', agentId: 'claude' })).toBe('Haiku 4.5');
+    expect(compactModelLabel({ label: 'gpt-6-astra', agentId: 'codex' })).toBe('6 Astra');
+    expect(compactModelLabel({ label: 'anthropic/claude-sonnet-5', agentId: 'opencode' })).toBe('Sonnet 5');
+  });
+  it('keeps the vendor word for an agent whose icon does not convey it', () => {
+    expect(compactModelLabel({ label: 'GPT-6.1', agentId: 'cursor-agent' })).toBe('GPT-6.1');
+    expect(compactModelLabel({ label: 'gpt-6-sol' })).toBe('GPT 6 Sol');
+    expect(compactModelLabel({ label: 'Gemini', agentId: 'antigravity' })).toBe('Gemini');
+  });
+  it('drops the provider route, so the bar names the model', () => {
+    expect(compactModelLabel({ label: 'openai / gpt-5.2' })).toBe('GPT 5.2');
+    expect(compactModelLabel({ label: 'openrouter/openai/gpt-5.2', agentId: 'opencode' })).toBe('GPT 5.2');
+  });
+  it('gives up the vendor word before cutting the model', () => {
+    expect(compactModelLabel({ label: 'GPT-6.1-Sol', agentId: 'cursor-agent' })).toBe('6.1 Sol');
+    expect(compactModelLabel({ label: 'Claude Opus 5.5', agentId: 'opencode' })).toBe('Opus 5.5');
+  });
+  it('shows a 10 character name whole and cuts a longer one after 10', () => {
+    expect(compactModelLabel({ label: 'Sonnet 5.6', agentId: 'claude' })).toBe('Sonnet 5.6');
+    const capped = compactModelLabel({ label: 'Gemini 4 Argon Ultra Thinking High', agentId: 'antigravity' });
+    expect(capped).toBe('4 Argon Ul…');
+    expect(capped).toHaveLength(11);
+    expect(compactModelLabel({ label: 'Choose model' })).toBe('Choose model');
+    expect(compactModelLabel({ label: 'gpt-6-astra' })).toBe('6 Astra');
+    expect(compactModelLabel({ label: 'Model ABC🌙 Plus' })).toBe('Model ABC🌙…');
   });
 });
 

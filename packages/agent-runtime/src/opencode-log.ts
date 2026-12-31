@@ -208,7 +208,7 @@ function sessionErrorValue({ line, sessionId, since }: { line: string; sessionId
   const fields = line.slice(0, match.index).split(' ');
   const written = Date.parse(fields[0]!.replace(/^timestamp=/, ''));
   const ours = fields.includes('level=ERROR') && fields.includes(`session.id=${sessionId}`) && !fields.includes('small=true');
-  if (!ours || !(written >= since)) return null;
+  if (!ours || Number.isNaN(written) || written < since) return null;
   try {
     return JSON.parse(`"${match[1]}"`) as string;
   } catch {
@@ -229,13 +229,25 @@ function classifySessionError({ value }: { value: string }): OpenCodeServiceFail
 // the current run via `since`), and classify it. With `sessionId`, only that
 // session's lines in the current log format count; without it, the older
 // `service=llm` format is read.
-export function readOpenCodeServiceFailure({ env }: { env: Record<string, string | undefined> }, options: { since?: number; sessionId?: string } = {}
+export function readOpenCodeServiceFailure({ env }: { env: Record<string, string | undefined> }, options: { since?: number; sessionId?: string; before?: number } = {}
 ): OpenCodeServiceFailure | null {
   const logDir = resolveOpenCodeLogDir({ env: env });
   if (!logDir) return null;
-  const tail = readLatestOpenCodeLogTail({ logDir: logDir }, options);
+  const tail = readLatestOpenCodeLogTail({ logDir }, options.before === undefined ? options : { ...options, maxBytes: 65536 });
   if (!tail) return null;
   const { sessionId, since } = options;
+  if (options.before !== undefined) {
+    return quietStreamError(tail, sessionId, since, options.before);
+  }
   if (sessionId) return extractSessionFailure({ logTail: tail, sessionId }, since === undefined ? {} : { since });
   return extractOpenCodeServiceFailure({ logTail: tail });
+}
+
+function quietStreamError(tail: string, sessionId: string | undefined, since: number | undefined, before: number) {
+  if (!sessionId) return null;
+  const last = tail.trimEnd().split(/\r?\n/).at(-1)!;
+  const written = Date.parse(last.split(' ', 1)[0]!.replace(/^timestamp=/, ''));
+  // Require a complete stream error at EOF. Even an unscoped retry line is evidence of activity.
+  if (Number.isNaN(written) || written > before || !last.includes(' message="stream error" ')) return null;
+  return extractSessionFailure({ logTail: last, sessionId }, { since: since ?? 0 });
 }

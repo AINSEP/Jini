@@ -124,6 +124,7 @@ export * from './frontend-session-registry.js';
 export * from './frontend-capability-tools.js';
 export * from './page-approval-context.js';
 export * from './agent-executor/index.js';
+export { createSiteFolderGrants, type SiteFolderGrantHost } from './site-folder-grants.js';
 export { chatPeerIdentity } from './agent-executor/live-chat/identity.js';
 export * from '@jini-ai/core/contracts/agents/legacy-warm-chat';
 export { createLiveChatPool, liveChatPoolFullDetail, DEFAULT_LIVE_CHAT_LIMIT, type LiveChatPool, type LiveChatSlot } from './agent-executor/live-chat/pool.js';

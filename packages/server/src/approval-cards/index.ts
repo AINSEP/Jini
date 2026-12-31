@@ -8,6 +8,8 @@
  * is; there is deliberately no default. A loopback request is not a sign-in: the agent's own shell
  * can send one.
  */
+import { isDeepStrictEqual } from 'node:util';
+import { classifyToolCallApproval, type PersonalToolCall } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import { SURFACE_EXCHANGE_ID_PARAM, type Principal, type SurfaceExchangeStore } from '@jini-ai/core';
 import type { KnownFreeCallPort, PersonalToolApprovalPort } from '@jini-ai/core';
@@ -108,6 +110,64 @@ async function askOnRun({ bound, context, spec }: { bound: Bound; context: CardC
   }
 }
 
+type PendingCard = { context: CardContext; spec: FederatedConfirmationSpec };
+type Decision = Promise<FederatedHumanConfirmOutcome>;
+
+function paymentRecipient(input: PersonalToolCall['input']) {
+  return input['payee'] ?? input['payeeId'] ?? input['recipient'] ?? input['recipientId'];
+}
+
+// Only vary target fields on a named operation. Keep opaque commands and unknown payees separate.
+function personalGroup(call: PersonalToolCall): string | undefined {
+  const { toolName, serverName, input } = call;
+  const risk = classifyToolCallApproval({ toolName, args: input, connectedTool: true });
+  if (risk.unreadable || risk.reason === 'unknown' || call.browserAction) return;
+  const payee = paymentRecipient(input);
+  if (risk.spends && !(typeof payee === 'string' && payee.trim())) return;
+  const variable = risk.spends ? /^(?:amount|invoiceId)$/ : /^(?:path|filePath|target|id|fileId|messageId|name)$/;
+  const fixed = Object.entries(input).filter(([key, value]) =>
+    !variable.test(key) || (typeof value !== 'string' && typeof value !== 'number'));
+  if (fixed.length === Object.keys(input).length) return;
+  return JSON.stringify([serverName, toolName, risk.reason, risk.actions, payee, fixed]);
+}
+
+function combinedSpec(cards: readonly PendingCard[]): FederatedConfirmationSpec {
+  const first = cards[0]!.spec;
+  if (cards.length === 1) return first;
+  const details = cards.flatMap(({ spec }, index) =>
+    spec.details.map(row => ({ ...row, label: `${index + 1}. ${row.label}` })));
+  // Any card can carry technical details, not only the first.
+  const disclosure = cards.find(({ spec }) => spec.detailDisclosure)?.spec.detailDisclosure;
+  const disclosed = cards.flatMap(({ spec }) => spec.detailDisclosure?.details ?? []);
+  return { ...first, title: `${first.title} (${cards.length})`, details,
+    ...(disclosure && { detailDisclosure: { ...disclosure, details: disclosed } }) };
+}
+
+// One event-loop turn closes the list before rendering. No decision is cached or transferable
+// to a later invocation. A withdrawn member closes the whole pending card.
+function batchCards(bound: Bound) {
+  const pending = new Map<string, { cards: PendingCard[]; decision: Decision }>();
+  return (card: PendingCard, group?: string): Decision => {
+    const { spec, context } = card;
+    if (!group || spec.alternatives?.length) return askOnRun({ bound, ...card });
+    const key = JSON.stringify([context.run.id, context.principal.id, group, spec.toolId, spec.title,
+      spec.warning, spec.danger, spec.confirmLabel]);
+    const current = pending.get(key);
+    if (current) {
+      current.cards.push(card);
+      return current.decision;
+    }
+    const cards = [card];
+    const decision = new Promise<void>(resolve => setImmediate(resolve)).then(() => {
+      pending.delete(key);
+      const signal = AbortSignal.any(cards.map(item => item.context.signal));
+      return askOnRun({ bound, context: { ...context, signal }, spec: combinedSpec(cards) });
+    });
+    pending.set(key, { cards, decision });
+    return decision;
+  };
+}
+
 /**
  * The preset previously raised cards for deleting, paying and sending money only, so the other categories were
  * off here. Removing someone's access is filed under `access` but is still a delete.
@@ -115,9 +175,10 @@ async function askOnRun({ bound, context, spec }: { bound: Bound; context: CardC
  * can classify ordinary edits and publishing as sends, so its use here needs separate review.
  */
 function cardPorts({ bound, required, readApprovalCards }: { bound: Bound; required: ApprovalCardsRequired; readApprovalCards: ReadApprovalCards }) {
-  const approvals = (settings: ApprovalCardsSettings) => createAgentPermissionApprovals<CardContext, SurfaceExchangeStore>({
+  const ask = batchCards(bound);
+  const approvals = (settings: ApprovalCardsSettings, group?: string) => createAgentPermissionApprovals<CardContext, SurfaceExchangeStore>({
     surfaceExchanges: bound.store,
-    humanConfirm: { ask: ({ context, spec }) => askOnRun({ bound, context, spec }) },
+    humanConfirm: { ask: card => ask(card, group) },
     contextFor: async ({ runId, signal }) => ({ principal: await required.personForRun({ runId }), run: { id: runId }, signal }),
   }, { readApprovalCards: () => settings, ...(required.isKnownFreeCall ? { isKnownFreeCall: required.isKnownFreeCall } : {}) });
   const settingsFor = async ({ runId }: { runId: string }) => {
@@ -128,17 +189,23 @@ function cardPorts({ bound, required, readApprovalCards }: { bound: Bound; requi
     // No `approveUnattended`: an unattended run keeps refusing every personal tool call.
     personalToolApproval: {
       async approve(call, context) {
+        const snapshot = { ...call, input: structuredClone(call.input) };
         const { person, settings } = await settingsFor({ runId: context.turnId });
         const outbound = settings.outbound && PRESET_OUTBOUND_TOOLS.has(call.toolName.toLowerCase());
-        return approvals({ ...settings, outbound, toolChanges: false, browserActions: false }).personalToolApproval.approve(call, { ...context, principalId: person.id });
+        const result = await approvals({ ...settings, outbound, toolChanges: false, browserActions: false },
+          personalGroup(snapshot)).personalToolApproval.approve(snapshot, { ...context, principalId: person.id });
+        return isDeepStrictEqual(snapshot, call) ? result : { approved: false, reason: 'The arguments changed. Ask again for the updated call.' };
       },
     } satisfies PersonalToolApprovalPort,
     nativeDeleteApproval: {
       async requestApproval(proposal: Parameters<ReturnType<typeof approvals>['nativeDeleteApproval']['requestApproval']>[0],
         context: Parameters<ReturnType<typeof approvals>['nativeDeleteApproval']['requestApproval']>[1]) {
+        const snapshot = structuredClone(proposal);
         const { settings } = await settingsFor({ runId: context.turnId });
         if (!settings.deletion) return { approved: true as const };
-        return approvals(settings).nativeDeleteApproval.requestApproval(proposal, context);
+        const group = snapshot.mode === 'targets' ? JSON.stringify(['delete', context.workspaceRoot]) : undefined;
+        const result = await approvals(settings, group).nativeDeleteApproval.requestApproval(snapshot, context);
+        return isDeepStrictEqual(snapshot, proposal) ? result : { approved: false, reason: 'The targets changed. Ask again for the updated deletion.' };
       },
     },
   };

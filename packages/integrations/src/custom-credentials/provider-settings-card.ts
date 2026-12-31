@@ -108,9 +108,9 @@ function formFieldsOf({ field, saved }: { field: PluginProviderSettingField; sav
 
 /** The declared card's help, key-entry hint and purposes; values never come from saved settings. */
 function providerCardDetails({ card }: { card?: PluginCredentialCard | undefined }, _optional = {}) {
-  const details: { label: string; value: string }[] = [];
+  const details: { label: string; value: string; format?: "link" }[] = [];
   if (!card) return details;
-  if (card.helpUrl) details.push({ label: card.helpLabel ?? "Help", value: card.helpUrl });
+  if (card.helpUrl) details.push({ label: card.helpLabel ?? "Help", value: card.helpUrl, format: "link" });
   if (card.keyHint) details.push({ label: "Where to find it", value: card.keyHint });
   if (card.usedFor?.length) details.push({ label: "Used for", value: card.usedFor.join("; ") });
   return details;

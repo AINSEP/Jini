@@ -111,10 +111,11 @@ export interface SurfaceDetail {
   /**
    * `code` discloses a monospace `<pre>` that keeps line breaks and scrolls inside its own box
    * past a fixed height, so long SQL or JSON remains readable without stretching the dialog past
-   * its frame. `status` reserves one line for a short outcome value. Omitted (or `text`) permits
+   * its frame. `status` reserves one line for a short outcome value. `link` draws an http(s)
+   * address as a link that opens outside the card; anything else stays text. Omitted (or `text`) permits
    * value-sensitive presentation, preserving plain inline strings for short prose.
    */
-  readonly format?: 'text' | 'code' | 'status';
+  readonly format?: 'text' | 'code' | 'status' | 'link';
 }
 
 

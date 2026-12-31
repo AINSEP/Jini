@@ -140,7 +140,7 @@ it.each(["on mount", "after mount"])("shows the saved agent model %s without a p
     expect(screen.queryByRole("button", { name: "Model: Saved model" })).toBeNull();
     view.rerender(<Picker loaded />);
   }
-  expect(screen.getByRole("button", { name: "Model: Saved model" }).textContent).toBe("Saved model");
+  expect(screen.getByRole("button", { name: "Model: Saved model" }).textContent).toBe("Saved mode…"); // at most 10 characters are shown
   expect(onRescan).not.toHaveBeenCalled();
   expect(ports.persistWrite).not.toHaveBeenCalled();
 });

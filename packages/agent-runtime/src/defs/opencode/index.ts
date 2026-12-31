@@ -84,6 +84,8 @@ export const opencodeAgentDef = {
     // id, so only a whole line in the CLI's own error shape counts.
     isLostSessionError: ({ line }) => /^(?:Error: )?Session not found(?::|$)/.test(line),
     // A provider failure in headless `run` can reach only OpenCode's own log.
+    readQuietFailure: ({ env, sessionId, since, before }) =>
+      readOpenCodeServiceFailure({ env }, { sessionId, since, before }),
     readRunFailure: ({ env, sessionId, since }) => {
       const failure = readOpenCodeServiceFailure({ env }, { sessionId, since });
       return failure && { code: failure.code, message: failure.message };

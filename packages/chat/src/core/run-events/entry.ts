@@ -204,6 +204,7 @@ function translateEnvelopePayload(payload: RunAgentPayload): AgentEvent | null {
     // worst possible failure for a confirmation dialog. Unwrapping here is what makes the two ends
     // meet. `name` must stay `"mcp-ui"` to match `MCP_UI_EXT_EVENT_NAME`.
     case "mcp-ui":
+      if (isNoteSurface(payload.resource)) return { kind: "ext", name: "note-card", data: payload.resource };
       return { kind: "ext", name: "mcp-ui", data: recoverableSurfaceResource({ resource: payload.resource,
         exchange: 'surfaceExchange' in payload ? payload.surfaceExchange : undefined }) };
     // A2UI's own agent->renderer envelope (`@jini-ai/core`'s `SurfaceEmission` with
@@ -744,4 +745,10 @@ function errorFrameOutcome(raw: string | undefined): RunFrameOutcome {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNoteSurface(value: unknown): boolean {
+  const resource = isRecord(value) ? value.resource : undefined;
+  const meta = isRecord(resource) ? resource._meta : undefined;
+  return isRecord(meta) && isRecord(meta.note) && meta.note.kind === 'note';
 }

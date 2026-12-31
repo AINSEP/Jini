@@ -1,3 +1,4 @@
+import { ReplyProvider } from "../../../components/ReplyScreen.js";
 import { useChatPaneTransport } from '../hooks/useChatPaneTransport.hooks.js';
 import type { ChatTransport } from '../../../../core/transport.js';
 import { useEffect, useRef, type ReactNode } from 'react';
@@ -285,7 +286,9 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
         popoverContainer: p.runtimePopoverContainer, modelMenuFooter: p.runtimeModelMenuFooter, effortMenuFooter: p.runtimeEffortMenuFooter,
       } })} />
   ) }, { leadingAccessory: p.leadingAccessory });
-  return <ChatPaneLayout p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base} unavailable={unavailable}
+  return <ReplyProvider screens={p.screens} send={pane.sendPrompt}>
+    <ChatPaneLayout p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base} unavailable={unavailable}
     fileDrop={fileDrop} inventory={inventory} t={t} slots={slots} composerPlaceholder={composerPlaceholder}
-    {...definedProps({ source: { useChatPaneControlsHeightHook, useChatPaneSuggestionHook, useChatPaneNewTabLinksHook, useChatPaneTranscriptPropsHook } })} />;
+    {...definedProps({ source: { useChatPaneControlsHeightHook, useChatPaneSuggestionHook, useChatPaneNewTabLinksHook, useChatPaneTranscriptPropsHook } })} />
+  </ReplyProvider>;
 }

@@ -1,6 +1,7 @@
+import { replyInstructions, replyScreens } from './reply-screens.js';
 import { useState } from 'react';
 import type { ChatMessage } from '@jini-ai/chat/core';
-import { ChatPane } from '@jini-ai/chat/react';
+import { ChatPane, JiniChatProvider } from '@jini-ai/chat/react';
 import { registerApprovalCardRenderer } from './approval-cards.js';
 import { PLAYGROUND_DAEMON_CHAT_PANE_PROPS } from './daemon-chat-pane-props.js';
 import { createDaemonChatTransport } from './daemon-transport.js';
@@ -55,7 +56,6 @@ const INITIAL_MESSAGES: ChatMessage[] = [
   },
 ];
 
-const PLAYGROUND_CHAT_TRANSPORT = createDaemonChatTransport();
 registerApprovalCardRenderer();
 
 function shellName(): string {
@@ -63,6 +63,8 @@ function shellName(): string {
 }
 
 export function App() {
+  const [screensEnabled, setScreensEnabled] = useState(false);
+  const [transport] = useState(() => createDaemonChatTransport(replyInstructions(setScreensEnabled)));
   const [selectedProjectId, setSelectedProjectId] = useState<SampleProject['id']>('starter-site');
   const shell = shellName();
   const desktopBridge = getDesktopBridge();
@@ -153,10 +155,11 @@ export function App() {
       </section>
 
       <aside className="chat-pane">
+        <JiniChatProvider transport={transport} {...(screensEnabled ? { screens: replyScreens() } : {})}>
         <ChatPane
           key={selectedProject.id}
           title={selectedProject.name}
-          transport={PLAYGROUND_CHAT_TRANSPORT}
+          transport={transport}
           {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
           initialMessages={INITIAL_MESSAGES}
           initialSelection={{
@@ -175,6 +178,7 @@ export function App() {
             ...(selection.reasoning === undefined ? {} : { reasoning: selection.reasoning }),
           })}
         />
+        </JiniChatProvider>
       </aside>
     </main>
   );

@@ -7,6 +7,7 @@ import { McpUiLab } from './McpUiLab.js';
 import { McpUiOfficialSwapLab } from './McpUiOfficialSwapLab.js';
 import { WebMcpLab } from './WebMcpLab.js';
 import './remixicon.css';
+import '@jini-ai/chat/react/styles/screens.css';
 import './styles.css';
 
 /**

@@ -32,7 +32,7 @@ it('puts the intro ahead of the sealing note, lists help and use, and appends de
   } });
   expect(form.description).toBe('Connect your metrics account. The key is sealed on the server the moment you submit — the assistant never sees it.');
   expect(form.details).toEqual([
-    { label: 'Open key page', value: 'https://metrics.test/keys' },
+    { label: 'Open key page', value: 'https://metrics.test/keys', format: 'link' },
     { label: 'Used for', value: 'dashboards; alerts' },
     { label: 'Saved as', value: 'Metrics key' },
   ]);
@@ -46,7 +46,7 @@ it('puts the intro ahead of the sealing note, lists help and use, and appends de
 it('falls back to the default help label, key hint and bare sealing note, and omits an empty used-for list', () => {
   const form = buildPluginCredentialForm({ app, card: { ...card, helpUrl: 'https://metrics.test/keys', usedFor: [] } });
   expect(form.description).toBe('The key is sealed on the server the moment you submit — the assistant never sees it.');
-  expect(form.details).toEqual([{ label: 'Get a key', value: 'https://metrics.test/keys' }, { label: 'Saved as', value: 'Metrics key' }]);
+  expect(form.details).toEqual([{ label: 'Get a key', value: 'https://metrics.test/keys', format: 'link' }, { label: 'Saved as', value: 'Metrics key' }]);
   expect(form.fields).toEqual([{ kind: 'string', name: 'token', label: 'API key', hint: 'Paste the key here. It is never shown to the assistant.', required: true, secret: true }]);
 });
 

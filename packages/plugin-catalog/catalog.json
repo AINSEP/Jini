@@ -256,7 +256,7 @@
       "lib/event-source.mjs": "sha256-8637c14c7fb15702c38cc32ca0ad2256ba05f767c631331733454de2db7e5b93",
       "lib/export.mjs": "sha256-e14f2b51bcfef0b7e1395576063eef516e8245434a3acf7f2cbeaff584d4c000",
       "lib/host-event-link.mjs": "sha256-e38bbe31dd1943cdf839e9ba7df876ee315f1aa2538fa08ceadd45632fa6e358",
-      "lib/host-sources.mjs": "sha256-b1b7ffe024d26a7aeb329b5696d2084cba3629c0ac7bcc5ec2274f7437c8752f",
+      "lib/host-sources.mjs": "sha256-1b86d8fe97e6f31154c355043479dbe8e08d5ce389f0527704b68042e7b8c421",
       "lib/identity.mjs": "sha256-794cdb55255547c9031034b1af391c0b283279d5042f1ef690d3f0382654f448",
       "lib/import-events.mjs": "sha256-04a13ffb7f2695569d031b7462ea0e76c8d62393c939394c3391857300f43150",
       "lib/intervals.mjs": "sha256-5e257c1763b298a19c27c712caaf7966bee979779c05db8dc6a18e999068acd4",
