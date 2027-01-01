@@ -249,3 +249,4 @@ export async function createAssistantHost<Scope, Signals, Message>(
   }
 }
 export * from './review-queue.js';
+export { createComputerProviderKeyStore, type ComputerProviderKeyOptions } from './store/computer-provider-keys.js';

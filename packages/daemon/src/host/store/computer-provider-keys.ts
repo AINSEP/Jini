@@ -1,0 +1,145 @@
+import { readFile } from 'node:fs/promises';
+import { userInfo } from 'node:os';
+import { join } from 'node:path';
+import { withFileLock, writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
+import { AesGcmSecretSealer } from '@jini-ai/platform/secrets';
+import type { KeyringPort } from '@jini-ai/core/contracts/vault';
+import type { SavedApiKey } from '@jini-ai/core/provider-keys';
+import type { ProviderSecret, SharedProviderKeyDeps } from '@jini-ai/agent-runtime/provider-env';
+
+type Records = SharedProviderKeyDeps['records'];
+type Choice = 'here' | 'everywhere' | 'cancel';
+export interface ComputerProviderKeyOptions {
+  local: Records;
+  enabled?: boolean;
+  /** Trusted host composition, never request data or user settings. */
+  host: { kind: 'desktop' | 'server'; singleUser: boolean; localOnly: boolean };
+  appId: string;
+  /** Resolve the same machine-local OS account key for this service across apps. */
+  osKeyring(service: string): Promise<KeyringPort | undefined>;
+  chooseRemoval(key: SavedApiKey): Promise<Choice>;
+}
+
+interface Permission {
+  appId: string;
+  uses: readonly string[];
+  useOrder: Readonly<Record<string, number>>;
+}
+interface Entry {
+  key: Omit<ProviderSecret, 'uses' | 'useOrder'>;
+  permissions: Permission[];
+}
+const service = 'jini.provider-keys.v1';
+
+function encryptedFile(filePath: string, keyring: KeyringPort) {
+  const sealer = new AesGcmSecretSealer({ keyring });
+  async function read(): Promise<Entry[]> {
+    const sealed = JSON.parse(await readFile(filePath, 'utf8'));
+    const entries = JSON.parse(await sealer.open({ sealed }, { aad: service }));
+    if (!Array.isArray(entries)) throw new Error('Invalid provider records');
+    return entries;
+  }
+  async function write(entries: Entry[], assertHeld: () => Promise<void>) {
+    const plaintext = JSON.stringify(entries);
+    const sealed = await sealer.seal({ plaintext, aad: service, key: await keyring.activeKey({}) });
+    if (await sealer.open({ sealed }, { aad: service }) !== plaintext) throw new Error('Unavailable');
+    await assertHeld();
+    await writeJsonFileAtomicAsync({ filePath, data: sealed },
+      { mode: 0o600, refuseSymlink: true, verifyOwnerOnly: true });
+  }
+  function locked(run: (save: (rows: Entry[]) => Promise<void>) => Promise<void>) {
+    return withFileLock({ lockPath: filePath + '.lock', run: lock =>
+      run(rows => write(rows, () => lock.assertHeld({}))) }, { createParent: true });
+  }
+  async function initialize() {
+    await locked(async save => {
+      try { await read(); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        await save([]);
+      }
+    });
+  }
+  return { read, locked, initialize };
+}
+
+function project(entries: Entry[], appId: string): ProviderSecret[] {
+  return entries.map(({ key, permissions }) => {
+    const own = permissions.find(item => item.appId === appId);
+    return { ...key, shared: true, uses: own?.uses ?? [], useOrder: own?.useOrder ?? {} };
+  });
+}
+
+function persist(entries: Entry[], rows: readonly ProviderSecret[], appId: string) {
+  const previous = new Map(entries.map(entry => [entry.key.id, entry.permissions]));
+  return rows.map(({ uses, useOrder = {}, ...key }) => {
+    const permissions = (previous.get(key.id) ?? []).filter(item => item.appId !== appId);
+    if (uses.length) permissions.push({ appId, uses, useOrder });
+    return { key, permissions };
+  });
+}
+
+function combine(local: readonly ProviderSecret[], shared: readonly ProviderSecret[]) {
+  const rows = [...local, ...shared];
+  if (new Set(rows.map(row => row.id)).size !== rows.length) throw new Error('Duplicate identity');
+  return rows;
+}
+
+function computerRecords(file: ReturnType<typeof encryptedFile>, options: ComputerProviderKeyOptions) {
+  const { local, appId, chooseRemoval } = options;
+  return {
+    chooseRemoval,
+    async read() {
+      return combine(await local.read(), project(await file.read(), appId));
+    },
+    async change(edit: Parameters<Records['change']>[0]) {
+      await file.locked(async save => {
+        const entries = await file.read();
+        const shared = project(entries, appId);
+        const existing = await local.read();
+        const next = edit(combine(existing, shared));
+        const previous = existing.find(row => !next.includes(row));
+        if (previous) {
+          const replacement = next.find(row => row.id === previous.id);
+          await editLocal(local, previous, replacement);
+          return;
+        }
+        await save(persist(entries, next.filter(row => !existing.includes(row)), appId));
+      });
+    },
+  };
+}
+
+function editLocal(local: Records, previous: ProviderSecret, replacement?: ProviderSecret) {
+  return local.change(rows => {
+    const current = rows.find(row => row.id === previous.id);
+    if (!current || current.value !== previous.value || current.uses.join() !== previous.uses.join()) {
+      throw new Error('Changed');
+    }
+    return rows.flatMap(row => row === current ? replacement ?? [] : row);
+  });
+}
+
+function supported({ kind, singleUser, localOnly }: ComputerProviderKeyOptions['host']) {
+  return kind === 'desktop' && singleUser === true && localOnly === true;
+}
+
+/** The public host entry always resolves the operating system user's home. */
+export async function openComputerProviderKeys(options: ComputerProviderKeyOptions, { home }: { home?: string } = {}) {
+  const records = options.local;
+  if (options.enabled !== true) return { records, status: 'app' as const };
+  if (!supported(options.host)) return { records, status: 'unsupported' as const };
+  try {
+    const keyring = await options.osKeyring(service);
+    if (!keyring || !options.appId.trim()) throw new Error('Unavailable');
+    const file = encryptedFile(join(home ?? userInfo().homedir, '.jini', 'provider-keys.v1.sealed'), keyring);
+    await file.initialize();
+    return { records: computerRecords(file, options), status: 'computer' as const };
+  } catch {
+    return { records, status: 'unavailable' as const };
+  }
+}
+
+export function createComputerProviderKeyStore(options: ComputerProviderKeyOptions) {
+  return openComputerProviderKeys(options);
+}
