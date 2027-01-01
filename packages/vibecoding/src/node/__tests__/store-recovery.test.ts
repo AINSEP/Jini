@@ -1,3 +1,4 @@
+import type { Fingerprint, ManifestFile } from '../store.js';
 import { createProjectPaths } from './filesystem.js';
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,6 +23,10 @@ test.each<StoreCheckpoint>(['objects', 'manifest', 'journal', 'delete', 'write',
     const store = createProjectStore(input);
     const initial = await store.locked(async () => {
       const scanned = await store.scan({ current: null });
+      const entries: readonly ManifestFile[] = scanned.entries;
+      const observed: Readonly<Record<string, Fingerprint>> = scanned.observed;
+      expect(entries.map(entry => entry.path).sort()).toEqual(['kept.txt', 'old/gone.txt']);
+      for (const entry of entries) expect(observed[entry.path]?.size).toBe(entry.size);
       const revisionId = await store.prepare({ files: scanned.files });
       return store.select({ current: null, revisionId, captured: scanned.observed });
     });

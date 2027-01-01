@@ -54,6 +54,7 @@ describe('platform OS helper import isolation', () => {
     platform('process/parent-watchdog'),
     // 96a4f578a added the launched-child registry (node:os signal constants only).
     platform('process/registry'),
+    // Launch ownership checks process identity without importing the filesystem barrel.
     // These spawn child processes: the process entry is the spawn owner and re-exports them.
     platform('process/bounded'), // added by ea1ecc1702; spawns, as part of the spawn owner.
     platform('process/launch'), // added by 96a4f578a3; spawns, as part of the spawn owner.
@@ -67,7 +68,6 @@ describe('platform OS helper import isolation', () => {
     // The process entry owns launch directory cleanup. Its boot and errno probes are leaf modules.
     platform('core/launch-temp'),
     platform('core/linux-boot-identity'),
-    platform('fs/errno'),
   ];
   const owners: Record<string, string[]> = {
     command: commandFiles,
@@ -97,7 +97,7 @@ describe('platform OS helper import isolation', () => {
       .filter(ref => !ref.typeOnly && !ref.specifier.startsWith('node:'))
       .map(ref => ref.specifier).sort();
     expect(imports('core/launch-temp')).toEqual([
-      '../fs/errno.js', '../windows-system-tools.js', './linux-boot-identity.js',
+      '../windows-system-tools.js', './linux-boot-identity.js', '@jini-ai/core/primitives/errors',
     ]);
     expect(imports('core/linux-boot-identity')).toEqual([]);
     expect(imports('fs/errno')).toEqual([]);
