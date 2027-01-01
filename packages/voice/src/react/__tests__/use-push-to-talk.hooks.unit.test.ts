@@ -445,5 +445,10 @@ it("waits longer for the transcript of a longer recording", async () => {
   await act(async () => vi.advanceTimersByTimeAsync(89_000));
   expect(hook.result.current.indicator.label).toBe("Transcribing…");
   await act(async () => vi.advanceTimersByTimeAsync(1_000));
+  expect(hook.result.current.indicator.label).toBe("Transcribing…");
+  // A long recording can still receive recognition progress during the final interval.
+  await act(async () => vi.advanceTimersByTimeAsync(29_999));
+  expect(hook.result.current.indicator.label).toBe("Transcribing…");
+  await act(async () => vi.advanceTimersByTimeAsync(1));
   expect(hook.result.current.indicator.label).toBe("Transcription timed out. Try again.");
 });
