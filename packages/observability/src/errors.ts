@@ -1,4 +1,5 @@
 import type { ErrorDescriber } from '@jini-ai/core';
+import { programOutcome, type ProgramOutcome } from '@jini-ai/core/errors/group';
 import { thrownOwnStack } from '@jini-ai/core/redaction';
 import { errorType, redactLabel } from './otel.js';
 
@@ -21,15 +22,10 @@ const MAX_STACK_LINES = 30;
 // The end of stderr names the failure. Redact all of it before cutting, for the same reason as above.
 const MAX_STDERR = 2048;
 
-/** Read structurally, so this stays independent of whichever process runner raised the error. */
-function programOutcome({ error }: { error: unknown }): Pick<ReportedErrorDescription, 'stderr' | 'exitCode' | 'signal'> {
+function describedProgram({ error }: { error: unknown }): ProgramOutcome {
  if (!(error instanceof Error)) return {};
- const { stderr, exitCode, signal } = error as Error & { stderr?: unknown; exitCode?: unknown; signal?: unknown };
- return {
-  ...(typeof stderr === 'string' && stderr ? { stderr: redactLabel({ text: stderr }).slice(-MAX_STDERR) } : {}),
-  ...(typeof exitCode === 'number' ? { exitCode } : {}),
-  ...(typeof signal === 'string' && /^SIG[A-Z0-9]{1,12}$/.test(signal) ? { signal } : {}),
- };
+ const { stderr, ...exit } = programOutcome({ error });
+ return { ...(stderr === undefined ? {} : { stderr: redactLabel({ text: stderr }).slice(-MAX_STDERR) }), ...exit };
 }
 
 /** Vendor-neutral, redacted view of a reported error that any error-tracker adapter can send.
@@ -47,5 +43,5 @@ export function describeReportedError({ error }: { error: unknown }, { describer
  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : type;
  const own = error instanceof Error ? thrownOwnStack({ error }) : null;
  const stack = own === null ? undefined : redactLabel({ text: own }).split('\n').slice(0, MAX_STACK_LINES).join('\n');
- return { type, message: redactLabel({ text: raw }).slice(0, MAX_MESSAGE), ...(stack ? { stack } : {}), ...programOutcome({ error }) };
+ return { type, message: redactLabel({ text: raw }).slice(0, MAX_MESSAGE), ...(stack ? { stack } : {}), ...describedProgram({ error }) };
 }

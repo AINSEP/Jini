@@ -25,11 +25,18 @@ export interface RequestTrackingOptions {
 /** The mount-aware pattern is available only after routing; raw paths are known at request start.
  * Use a fixed 'unmatched' label for misses: attacker-controlled paths would make grouping unbounded. */
 export interface RequestTrackingOutcome {
- /** Mark a client error as a failure while retaining its HTTP status. */
+ /** Says whether the request failed when its status does not: a response that broke off after a 200,
+  * or an expected 404. Without it a port judges by the status. See {@link requestFailed}. */
  failed?: boolean | undefined;
+ /** A fixed label to record in place of the status, such as `stream_aborted`. */
+ outcome?: string | undefined;
  statusCode: number; routePattern: string; attributes?: RequestSpanAttributes;
  /** Set for a post to the telemetry package's own ingress. See {@link leavesNoRecord}. */
  quietWhenFast?: boolean | undefined;
+}
+/** One rule for every port: the caller's own verdict first, then the status. */
+export function requestFailed({ failed, statusCode }: Pick<RequestTrackingOutcome, 'failed' | 'statusCode'>): boolean {
+ return failed ?? statusCode >= 400;
 }
 /** The telemetry package's own ingress sets this response header, and request tracking reads it, so
  * the route is recognised wherever a host mounts it. */
@@ -39,7 +46,7 @@ export const SLOW_WORK_MS = 50;
 /** True for a request that asked to be quiet, succeeded and was not slow. It leaves no record, so a
  * page's own telemetry posts do not push useful rows out of a capped store. */
 export function leavesNoRecord({ outcome, durationMs }: { outcome: RequestTrackingOutcome; durationMs: number }): boolean {
- return outcome.quietWhenFast === true && outcome.statusCode < 400 && durationMs <= SLOW_WORK_MS;
+ return outcome.quietWhenFast === true && !requestFailed(outcome) && durationMs <= SLOW_WORK_MS;
 }
 /** Two standard numbers on a request span: the database work that request did. A host that measures
  * them sets them when the request ends; its values replace any a port counted itself. */

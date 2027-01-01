@@ -9,9 +9,10 @@
  * Hosts that pass no sink never call this, so tracing off costs nothing.
  *
  * What it cannot see: the user prompt (the kernel only holds an opaque `contextRef`) — hosts that
- * want to supply a different input can call `noteRunInput` before the CLI launch. Resumed runs keep their
- * original trace closed; a resume is not re-traced in this prototype.
+ * want to supply a different input can call `noteRunInput` before the CLI launch. A resumed run keeps
+ * its first trace closed and records the new attempt as a trace of its own, linked to the first.
  */
+import { randomBytes } from 'node:crypto';
 import { constants } from 'node:os';
 import {
   createAiTraceRecorder,
@@ -24,6 +25,7 @@ import type { FinishedOperation, ObservabilityPort, TraceIds } from '@jini-ai/co
 import type { RunProtocolEvent, RunStatus } from '@jini-ai/protocol';
 import { deriveRunErrorCode } from './run/core/result.js';
 import type { RunLifecycle } from './run-lifecycle.js';
+import { DEFAULT_MAX_TERMINAL_RUNS } from './run-lifecycle-registry.js';
 
 export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture' | 'exactSecrets' | 'maxCapturedChars' | 'onSinkError' | 'now'> {
   /** Maps an agent id (`claude`, `codex`, `gemini`, …) to the provider label a backend groups by. Default: the agent id. */
@@ -56,7 +58,11 @@ function defaultSessionOf({ contextRef }: { contextRef: string }): string | null
 }
 
 interface TerminalTrace { failure?: import('@jini-ai/core/redaction').FailureRecord | undefined; runId: string; outcome: AiRunOutcome; fallbackErrorCode?: string | null }
-interface TraceEntry { recorder: AiTraceRecorder; unsubscribe?: () => void; inputRecorded?: true }
+/** What a resumed attempt reuses. `parentTrace` is the host request that started the run. */
+interface TraceOrigin { agentId: string; sessionId: string | null; parentTrace?: TraceIds | undefined }
+interface TraceEntry extends TraceOrigin { recorder: AiTraceRecorder; traceId: string; unsubscribe?: () => void; inputRecorded?: true }
+/** A closed trace whose run may resume; `endCursor` is where its recorded history stops. */
+interface EndedTrace extends TraceOrigin { endCursor?: string | undefined }
 
 /** Only tracing effects are contained; the underlying lifecycle's errors still propagate. */
 function containTraceFailure({ action, onSinkError }: { action: () => void; onSinkError: AiTracingOptions['onSinkError'] }): void {
@@ -108,7 +114,9 @@ function exitSignal(signal: string | null | undefined): string | null {
   return typeof signal === 'string' && Object.hasOwn(constants.signals, signal) ? signal : null;
 }
 
-function processExitSpan(event: Extract<RunProtocolEvent, { kind: 'end' }>): FinishedOperation | undefined {
+type LifecycleSpan = Omit<FinishedOperation, 'traceId' | 'traceparent'>;
+
+function processExitSpan(event: Extract<RunProtocolEvent, { kind: 'end' }>): LifecycleSpan | undefined {
   const { code } = event.payload;
   const signal = exitSignal(event.payload.signal);
   // Restart and supervisor failures can close a run without observing a child exit.
@@ -117,7 +125,6 @@ function processExitSpan(event: Extract<RunProtocolEvent, { kind: 'end' }>): Fin
   return {
     kind: 'run',
     name: 'process.exit',
-    traceId: event.runId,
     startedAt: event.ts,
     durationMs: 0,
     outcome,
@@ -131,10 +138,10 @@ function processExitSpan(event: Extract<RunProtocolEvent, { kind: 'end' }>): Fin
 }
 
 /** Links a policy or receipt to the tool invocation without retaining its inputs or card text. */
-function approvalSpan(event: Extract<RunProtocolEvent, { kind: 'approval-evidence' }>): FinishedOperation {
+function approvalSpan(event: Extract<RunProtocolEvent, { kind: 'approval-evidence' }>): LifecycleSpan {
   const { id, evidence } = event.payload;
   return {
-    kind: 'approval', name: `approval.${evidence.phase}`, traceId: event.runId,
+    kind: 'approval', name: `approval.${evidence.phase}`,
     startedAt: event.ts, durationMs: 0, outcome: evidence.outcome, failed: false,
     attributes: {
       'approval.id': id,
@@ -146,15 +153,21 @@ function approvalSpan(event: Extract<RunProtocolEvent, { kind: 'approval-evidenc
   };
 }
 
-function lifecycleSpan(event: RunProtocolEvent): FinishedOperation | undefined {
+function lifecycleSpan(event: RunProtocolEvent): LifecycleSpan | undefined {
   if (event.kind === 'end') return processExitSpan(event);
   if (event.kind === 'approval-evidence') return approvalSpan(event);
   // The committed Stop event proves receipt, while the end event records the actual outcome.
   if (event.kind === 'stop-requested') return {
-    kind: 'run', name: 'run.stop-requested', traceId: event.runId, startedAt: event.ts,
+    kind: 'run', name: 'run.stop-requested', startedAt: event.ts,
     durationMs: 0, outcome: 'accepted', failed: false,
   };
   return undefined;
+}
+
+/** A span keeps the run's own trace id and names the host request as its parent. */
+function inRunTrace({ span, entry }: { span: LifecycleSpan; entry: Pick<TraceEntry, 'traceId' | 'parentTrace'> }): FinishedOperation {
+  const { traceId, parentTrace } = entry;
+  return { ...span, traceId, ...(parentTrace && { traceparent: `00-${parentTrace.traceId}-${parentTrace.spanId}-01` }) };
 }
 
 /** Feeds one non-terminal committed event to its run's recorder (agent and error events only). */
@@ -187,6 +200,7 @@ function finishInterruptedTrace({ run, sink, options }: { run: RunStatus; sink: 
  */
 export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; sink: AiTraceSink }, options: AiTracingOptions = {}): TracedRunLifecycle {
   const recorders = new Map<string, TraceEntry>();
+  const ended = new Map<string, EndedTrace>();
   const { providerOf = ({ agentId }) => agentId, sessionOf = defaultSessionOf, observability, ...recorderOptions } = options;
   const teardown = new AbortController();
 
@@ -196,35 +210,83 @@ export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; si
     closeTrace({ recorders, ...terminal, safely });
   }
 
-  function observe({ event }: { event: RunProtocolEvent }): void {
-    const entry = recorders.get(event.runId);
-    // A late replay after terminal closure must not write a second exit point.
-    if (!entry) return;
+  function observe({ event, entry }: { event: RunProtocolEvent; entry: TraceEntry }): void {
+    // A late replay after terminal closure, or from before a resume, must not write a second exit point.
+    if (recorders.get(event.runId) !== entry) return;
     if (observability?.recordFinished) safely({ action: () => {
       const span = lifecycleSpan(event);
-      if (span) observability.recordFinished?.(span);
+      if (span) observability.recordFinished?.(inRunTrace({ span, entry }));
     } });
+    if (event.kind === 'end' && event.payload.resumable) keepForResume({ runId: event.runId, entry, endCursor: event.opaqueCursor });
     if (event.kind === 'end') return close({ runId: event.runId, outcome: endOutcome({ event }), failure: event.payload.failure, fallbackErrorCode: terminalCode({ event }) });
     recordTraceEvent({ event, recorder: entry.recorder });
   }
 
-  async function open({ runId, contextRef, agentId }: { runId: string; contextRef: string; agentId: string }): Promise<void> {
-    let parentTrace: TraceIds | undefined;
+  /** Holds as many runs as the lifecycle itself keeps resumable, oldest out first. */
+  function keepForResume({ runId, entry, endCursor }: { runId: string; entry: TraceOrigin; endCursor?: string | undefined }): void {
+    const { agentId, sessionId, parentTrace } = entry;
+    ended.delete(runId);
+    ended.set(runId, { agentId, sessionId, parentTrace, endCursor });
+    for (const oldest of ended.keys()) {
+      if (ended.size <= DEFAULT_MAX_TERMINAL_RUNS) return;
+      ended.delete(oldest);
+    }
+  }
+
+  function activeTrace(): TraceIds | undefined {
+    let trace: TraceIds | undefined;
     safely({ action: () => {
       const active = observability?.activeTraceIds?.({});
-      if (active) parentTrace = { traceId: active.traceId, spanId: active.spanId };
+      if (active) trace = { traceId: active.traceId, spanId: active.spanId };
     } });
+    return trace;
+  }
+
+  async function open({ runId, traceId, origin, linkedTo = origin.parentTrace }: {
+    runId: string; traceId: string; origin: TraceOrigin; linkedTo?: TraceIds | undefined;
+  }, { afterCursor, notBefore = 0 }: { afterCursor?: string | undefined; notBefore?: number | undefined } = {}): Promise<void> {
+    const { agentId, sessionId } = origin;
     const recorder = createAiTraceRecorder({ sink, runId, agentId }, {
-      ...recorderOptions, provider: providerOf({ agentId }), sessionId: sessionOf({ contextRef }), parentTrace,
+      ...recorderOptions, provider: providerOf({ agentId }), sessionId, traceId, ...(linkedTo && { parentTrace: linkedTo }),
     });
-    const entry: TraceEntry = { recorder };
+    const entry: TraceEntry = { ...origin, recorder, traceId };
     recorders.set(runId, entry);
     recorder.start({});
-    const subscription = await lifecycle.stream({ runId, onEvent: (event) => safely({ action: () => observe({ event }) }) });
+    const subscription = await lifecycle.stream({ runId, onEvent: (event) => {
+      if (event.ts < notBefore) return;
+      safely({ action: () => observe({ event, entry }) });
+    } }, afterCursor === undefined ? {} : { afterCursor });
     if (subscription.kind !== 'ok') throw new Error(`AI trace subscription refused: ${subscription.kind}`);
     // A terminal event can arrive during replay, before stream returns its unsubscribe handle.
     if (!recorders.has(runId)) subscription.unsubscribe();
     else entry.unsubscribe = subscription.unsubscribe;
+  }
+
+  /** Not awaited: a slow or hung event-log replay must not delay the committed start or resume. The
+   * recorder is registered synchronously; replay delivers anything emitted before subscribing. */
+  function openInBackground(runId: string, opening: () => Promise<void>): void {
+    void opening().catch((error: unknown) => {
+      safely({ action: () => { throw error; } });
+      finishWhenTerminal({ runId });
+    });
+  }
+
+  /** Links a resumed attempt to the run's first trace when no host request connects the two. */
+  function resumedFrom({ runId, at }: { runId: string; at: number }): TraceIds {
+    const spanContext = { traceId: runId, spanId: randomBytes(8).toString('hex') };
+    safely({ action: () => observability?.recordFinished?.({
+      kind: 'run', name: 'run.resumed', traceId: runId, spanContext, startedAt: at, durationMs: 0, outcome: 'accepted', failed: false,
+    }) });
+    return spanContext;
+  }
+
+  async function openResumed({ runId, at }: { runId: string; at: number }): Promise<void> {
+    // A run that another process ended left nothing here.
+    const { endCursor, ...origin }: EndedTrace = ended.get(runId) ?? { agentId: 'unknown', sessionId: null };
+    ended.delete(runId);
+    // Without a cursor, the earlier attempt's events are told apart by time.
+    await open({ runId, traceId: `${runId}:resumed:${at}`, origin, linkedTo: origin.parentTrace ?? resumedFrom({ runId, at }) },
+      endCursor === undefined ? { notBefore: at } : { afterCursor: endCursor });
   }
 
   /** A failed subscription has already recorded run_started: finish the trace from the run's real
@@ -232,10 +294,15 @@ export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; si
    * the outcome cannot be read (or `dispose` cancels the wait) it is not invented and the recorder
    * is just released. */
   function finishWhenTerminal({ runId }: { runId: string }): void {
+    const entry = recorders.get(runId);
     // waitForTerminal resolves only terminal states, whose labels are exactly AiRunOutcome's.
     void Promise.resolve().then(() => lifecycle.waitForTerminal({ runId }, { signal: teardown.signal }))
-      .then((status) => close({ runId, outcome: status.state as AiRunOutcome, failure: status.failure }))
-      .catch(() => { recorders.delete(runId); });
+      .then((status) => {
+        if (!entry || recorders.get(runId) !== entry) return;
+        keepForResume({ runId, entry });
+        close({ runId, outcome: status.state as AiRunOutcome, failure: status.failure });
+      })
+      .catch(() => { if (recorders.get(runId) === entry) recorders.delete(runId); });
   }
 
   let recoveredTraces: Promise<void> | undefined;
@@ -255,12 +322,18 @@ export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; si
       // dispose() may run while the underlying start is pending; opening afterwards would leave a
       // recorder and subscription behind that no teardown will ever release.
       if (result.started && !teardown.signal.aborted) {
-        // Not awaited: a slow or hung event-log replay must not delay the committed start. The
-        // recorder is registered synchronously; replay delivers anything emitted before subscribing.
-        void open({ runId: result.run.id, contextRef: required.contextRef, agentId: optional.agentId ?? 'unknown' }).catch((error: unknown) => {
-          safely({ action: () => { throw error; } });
-          finishWhenTerminal({ runId: result.run.id });
-        });
+        const { id: runId } = result.run;
+        const { agentId = 'unknown' } = optional;
+        openInBackground(runId, async () => open({ runId, traceId: runId,
+          origin: { agentId, sessionId: sessionOf({ contextRef: required.contextRef }), parentTrace: activeTrace() } }));
+      }
+      return result;
+    },
+    async resume(required) {
+      const result = await lifecycle.resume(required);
+      if (result.resumed && !teardown.signal.aborted) {
+        const at = result.run.updatedAt ?? Date.now();
+        openInBackground(result.run.id, () => openResumed({ runId: result.run.id, at }));
       }
       return result;
     },
@@ -278,6 +351,7 @@ export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; si
     dispose() {
       teardown.abort();
       releaseAllTraces({ recorders, safely });
+      ended.clear();
     },
   };
 }

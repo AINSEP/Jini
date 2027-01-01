@@ -49,6 +49,12 @@ function spanOutcome({ options, failure }: { options: SpanOptions; failure?: { e
   return { outcome: failure ? "error" : "completed", failed: failure !== undefined };
 }
 
+/** Work that was stopped on purpose, which is not an incident. */
+function isCancelled(outcome: SpanOutcome): boolean {
+  if ("status" in outcome) return outcome.status === "canceled";
+  return !outcome.failed && outcome.outcome !== undefined && ["canceled", "cancelled"].includes(outcome.outcome);
+}
+
 /** A throw replaces only an earlier success: cancellation, interruption and an explicit failure
  * keep their more specific labels (a 503, `quota_exceeded`, `interrupted`).
  * @returns The final lifecycle outcome, preserving a known request route. @complexity O(1).
@@ -57,7 +63,7 @@ function thrownOutcome({ options, outcome, error }: { options: SpanOptions; outc
   if (!outcome) return spanOutcome({ options, failure: { error } });
   if ("statusCode" in outcome) return outcome.failed || outcome.statusCode >= 500 ? outcome : { ...outcome, statusCode: 500 };
   if ("status" in outcome) return outcome.status === "succeeded" ? { status: "failed", error } : outcome;
-  return outcome.failed || ["canceled", "cancelled"].includes(outcome.outcome) ? outcome : spanOutcome({ options, failure: { error } });
+  return outcome.failed || isCancelled(outcome) ? outcome : spanOutcome({ options, failure: { error } });
 }
 
 /** One facade over existing ports: consent/identity remain on the composed providers, error
@@ -92,8 +98,8 @@ export function createTracker(required: TrackerProviders, optional: TrackerOptio
       try {
         return await run(() => work(handle));
       } catch (failure) {
-        run(() => error({ error: failure }, { context: { operation: name } }));
         outcome = thrownOutcome({ options, outcome, error: failure });
+        if (!isCancelled(outcome)) run(() => error({ error: failure }, { context: { operation: name } }));
         throw failure;
       } finally {
         // Request callbacks normally settle with their response outcome, including disconnects.
