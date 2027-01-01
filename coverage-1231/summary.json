@@ -1010,5 +1010,1143 @@
         "pct": 96.59
       }
     }
+  },
+  "sourceInventory": {
+    "total": {
+      "lines": {
+        "covered": 614353,
+        "total": 657310,
+        "pct": 93.46
+      },
+      "branches": {
+        "covered": 262588,
+        "total": 275506,
+        "pct": 95.31
+      },
+      "functions": {
+        "covered": 64320,
+        "total": 67877,
+        "pct": 94.76
+      },
+      "files": 9691,
+      "zeroLines": 322,
+      "outsideWorkflow": 847,
+      "noMap": 244
+    },
+    "packages": {
+      "agent-plugins": {
+        "lines": {
+          "covered": 41660,
+          "total": 63765,
+          "pct": 65.33
+        },
+        "branches": {
+          "covered": 19910,
+          "total": 21219,
+          "pct": 93.83
+        },
+        "functions": {
+          "covered": 4501,
+          "total": 4830,
+          "pct": 93.19
+        },
+        "files": 666,
+        "zeroLines": 165,
+        "outsideWorkflow": 449,
+        "noMap": 166
+      },
+      "agent-runtime": {
+        "lines": {
+          "covered": 22972,
+          "total": 27544,
+          "pct": 83.4
+        },
+        "branches": {
+          "covered": 12575,
+          "total": 13212,
+          "pct": 95.18
+        },
+        "functions": {
+          "covered": 2695,
+          "total": 2868,
+          "pct": 93.97
+        },
+        "files": 353,
+        "zeroLines": 37,
+        "outsideWorkflow": 31,
+        "noMap": 31
+      },
+      "office": {
+        "lines": {
+          "covered": 20719,
+          "total": 24636,
+          "pct": 84.1
+        },
+        "branches": {
+          "covered": 7453,
+          "total": 9073,
+          "pct": 82.14
+        },
+        "functions": {
+          "covered": 2429,
+          "total": 3111,
+          "pct": 78.08
+        },
+        "files": 343,
+        "zeroLines": 12,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "canvas": {
+        "lines": {
+          "covered": 13217,
+          "total": 15555,
+          "pct": 84.97
+        },
+        "branches": {
+          "covered": 5462,
+          "total": 6090,
+          "pct": 89.69
+        },
+        "functions": {
+          "covered": 1389,
+          "total": 1678,
+          "pct": 82.78
+        },
+        "files": 191,
+        "zeroLines": 9,
+        "outsideWorkflow": 2,
+        "noMap": 2
+      },
+      "computer-use": {
+        "lines": {
+          "covered": 1021,
+          "total": 1147,
+          "pct": 89.01
+        },
+        "branches": {
+          "covered": 543,
+          "total": 588,
+          "pct": 92.35
+        },
+        "functions": {
+          "covered": 173,
+          "total": 201,
+          "pct": 86.07
+        },
+        "files": 28,
+        "zeroLines": 3,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "rn-app-modules": {
+        "lines": {
+          "covered": 2000,
+          "total": 2243,
+          "pct": 89.17
+        },
+        "branches": {
+          "covered": 535,
+          "total": 661,
+          "pct": 80.94
+        },
+        "functions": {
+          "covered": 252,
+          "total": 303,
+          "pct": 83.17
+        },
+        "files": 45,
+        "zeroLines": 1,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "sidecar": {
+        "lines": {
+          "covered": 1720,
+          "total": 1926,
+          "pct": 89.3
+        },
+        "branches": {
+          "covered": 912,
+          "total": 941,
+          "pct": 96.92
+        },
+        "functions": {
+          "covered": 242,
+          "total": 269,
+          "pct": 89.96
+        },
+        "files": 25,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "db": {
+        "lines": {
+          "covered": 8906,
+          "total": 9755,
+          "pct": 91.3
+        },
+        "branches": {
+          "covered": 4002,
+          "total": 4102,
+          "pct": 97.56
+        },
+        "functions": {
+          "covered": 1006,
+          "total": 1053,
+          "pct": 95.54
+        },
+        "files": 167,
+        "zeroLines": 13,
+        "outsideWorkflow": 5,
+        "noMap": 5
+      },
+      "agent-harness": {
+        "lines": {
+          "covered": 2087,
+          "total": 2227,
+          "pct": 93.71
+        },
+        "branches": {
+          "covered": 607,
+          "total": 736,
+          "pct": 82.47
+        },
+        "functions": {
+          "covered": 180,
+          "total": 187,
+          "pct": 96.26
+        },
+        "files": 25,
+        "zeroLines": 1,
+        "outsideWorkflow": 25,
+        "noMap": 0
+      },
+      "file-processor": {
+        "lines": {
+          "covered": 5625,
+          "total": 5976,
+          "pct": 94.13
+        },
+        "branches": {
+          "covered": 2517,
+          "total": 3030,
+          "pct": 83.07
+        },
+        "functions": {
+          "covered": 661,
+          "total": 680,
+          "pct": 97.21
+        },
+        "files": 75,
+        "zeroLines": 2,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "core": {
+        "lines": {
+          "covered": 22599,
+          "total": 23887,
+          "pct": 94.61
+        },
+        "branches": {
+          "covered": 10382,
+          "total": 11171,
+          "pct": 92.94
+        },
+        "functions": {
+          "covered": 2361,
+          "total": 2686,
+          "pct": 87.9
+        },
+        "files": 633,
+        "zeroLines": 23,
+        "outsideWorkflow": 1,
+        "noMap": 1
+      },
+      "agent-door": {
+        "lines": {
+          "covered": 1472,
+          "total": 1553,
+          "pct": 94.78
+        },
+        "branches": {
+          "covered": 637,
+          "total": 724,
+          "pct": 87.98
+        },
+        "functions": {
+          "covered": 164,
+          "total": 173,
+          "pct": 94.8
+        },
+        "files": 24,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "provider-plugins": {
+        "lines": {
+          "covered": 10912,
+          "total": 11493,
+          "pct": 94.94
+        },
+        "branches": {
+          "covered": 5551,
+          "total": 6002,
+          "pct": 92.49
+        },
+        "functions": {
+          "covered": 1494,
+          "total": 1556,
+          "pct": 96.02
+        },
+        "files": 143,
+        "zeroLines": 4,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "connectors": {
+        "lines": {
+          "covered": 3012,
+          "total": 3159,
+          "pct": 95.35
+        },
+        "branches": {
+          "covered": 1259,
+          "total": 1391,
+          "pct": 90.51
+        },
+        "functions": {
+          "covered": 296,
+          "total": 322,
+          "pct": 91.93
+        },
+        "files": 48,
+        "zeroLines": 3,
+        "outsideWorkflow": 1,
+        "noMap": 1
+      },
+      "commerce": {
+        "lines": {
+          "covered": 6340,
+          "total": 6612,
+          "pct": 95.89
+        },
+        "branches": {
+          "covered": 2945,
+          "total": 3053,
+          "pct": 96.46
+        },
+        "functions": {
+          "covered": 814,
+          "total": 885,
+          "pct": 91.98
+        },
+        "files": 119,
+        "zeroLines": 1,
+        "outsideWorkflow": 119,
+        "noMap": 0
+      },
+      "http-kit": {
+        "lines": {
+          "covered": 4121,
+          "total": 4291,
+          "pct": 96.04
+        },
+        "branches": {
+          "covered": 2291,
+          "total": 2410,
+          "pct": 95.06
+        },
+        "functions": {
+          "covered": 553,
+          "total": 578,
+          "pct": 95.67
+        },
+        "files": 58,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "protocol": {
+        "lines": {
+          "covered": 1635,
+          "total": 1698,
+          "pct": 96.29
+        },
+        "branches": {
+          "covered": 692,
+          "total": 713,
+          "pct": 97.05
+        },
+        "functions": {
+          "covered": 136,
+          "total": 147,
+          "pct": 92.52
+        },
+        "files": 30,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "devops": {
+        "lines": {
+          "covered": 23384,
+          "total": 24246,
+          "pct": 96.44
+        },
+        "branches": {
+          "covered": 13678,
+          "total": 14319,
+          "pct": 95.52
+        },
+        "functions": {
+          "covered": 2982,
+          "total": 3054,
+          "pct": 97.64
+        },
+        "files": 349,
+        "zeroLines": 8,
+        "outsideWorkflow": 1,
+        "noMap": 1
+      },
+      "oauth": {
+        "lines": {
+          "covered": 2248,
+          "total": 2329,
+          "pct": 96.52
+        },
+        "branches": {
+          "covered": 1162,
+          "total": 1186,
+          "pct": 97.98
+        },
+        "functions": {
+          "covered": 229,
+          "total": 231,
+          "pct": 99.13
+        },
+        "files": 35,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "voice": {
+        "lines": {
+          "covered": 3595,
+          "total": 3711,
+          "pct": 96.87
+        },
+        "branches": {
+          "covered": 1648,
+          "total": 1758,
+          "pct": 93.74
+        },
+        "functions": {
+          "covered": 530,
+          "total": 557,
+          "pct": 95.15
+        },
+        "files": 82,
+        "zeroLines": 4,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "observability": {
+        "lines": {
+          "covered": 12957,
+          "total": 13362,
+          "pct": 96.97
+        },
+        "branches": {
+          "covered": 6570,
+          "total": 7122,
+          "pct": 92.25
+        },
+        "functions": {
+          "covered": 1773,
+          "total": 1883,
+          "pct": 94.16
+        },
+        "files": 190,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "platform": {
+        "lines": {
+          "covered": 15403,
+          "total": 15885,
+          "pct": 96.97
+        },
+        "branches": {
+          "covered": 8802,
+          "total": 9104,
+          "pct": 96.68
+        },
+        "functions": {
+          "covered": 2095,
+          "total": 2136,
+          "pct": 98.08
+        },
+        "files": 213,
+        "zeroLines": 1,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "theming": {
+        "lines": {
+          "covered": 2475,
+          "total": 2542,
+          "pct": 97.36
+        },
+        "branches": {
+          "covered": 1262,
+          "total": 1423,
+          "pct": 88.69
+        },
+        "functions": {
+          "covered": 339,
+          "total": 366,
+          "pct": 92.62
+        },
+        "files": 41,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "cli": {
+        "lines": {
+          "covered": 1190,
+          "total": 1222,
+          "pct": 97.38
+        },
+        "branches": {
+          "covered": 710,
+          "total": 714,
+          "pct": 99.44
+        },
+        "functions": {
+          "covered": 125,
+          "total": 128,
+          "pct": 97.66
+        },
+        "files": 22,
+        "zeroLines": 1,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "daemon": {
+        "lines": {
+          "covered": 26483,
+          "total": 27190,
+          "pct": 97.4
+        },
+        "branches": {
+          "covered": 14531,
+          "total": 15441,
+          "pct": 94.11
+        },
+        "functions": {
+          "covered": 3574,
+          "total": 3685,
+          "pct": 96.99
+        },
+        "files": 354,
+        "zeroLines": 3,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "agentic": {
+        "lines": {
+          "covered": 5626,
+          "total": 5741,
+          "pct": 98.0
+        },
+        "branches": {
+          "covered": 2995,
+          "total": 3219,
+          "pct": 93.04
+        },
+        "functions": {
+          "covered": 660,
+          "total": 671,
+          "pct": 98.36
+        },
+        "files": 78,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "mcp": {
+        "lines": {
+          "covered": 13752,
+          "total": 14023,
+          "pct": 98.07
+        },
+        "branches": {
+          "covered": 6997,
+          "total": 7253,
+          "pct": 96.47
+        },
+        "functions": {
+          "covered": 1542,
+          "total": 1588,
+          "pct": 97.1
+        },
+        "files": 176,
+        "zeroLines": 3,
+        "outsideWorkflow": 176,
+        "noMap": 0
+      },
+      "cookie-consent": {
+        "lines": {
+          "covered": 2984,
+          "total": 3041,
+          "pct": 98.13
+        },
+        "branches": {
+          "covered": 2106,
+          "total": 2165,
+          "pct": 97.27
+        },
+        "functions": {
+          "covered": 506,
+          "total": 546,
+          "pct": 92.67
+        },
+        "files": 61,
+        "zeroLines": 2,
+        "outsideWorkflow": 1,
+        "noMap": 1
+      },
+      "server": {
+        "lines": {
+          "covered": 2583,
+          "total": 2632,
+          "pct": 98.14
+        },
+        "branches": {
+          "covered": 1023,
+          "total": 1076,
+          "pct": 95.07
+        },
+        "functions": {
+          "covered": 324,
+          "total": 336,
+          "pct": 96.43
+        },
+        "files": 35,
+        "zeroLines": 2,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "chat": {
+        "lines": {
+          "covered": 35993,
+          "total": 36636,
+          "pct": 98.24
+        },
+        "branches": {
+          "covered": 16739,
+          "total": 17360,
+          "pct": 96.42
+        },
+        "functions": {
+          "covered": 3389,
+          "total": 3510,
+          "pct": 96.55
+        },
+        "files": 406,
+        "zeroLines": 5,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "memory": {
+        "lines": {
+          "covered": 1255,
+          "total": 1277,
+          "pct": 98.28
+        },
+        "branches": {
+          "covered": 626,
+          "total": 636,
+          "pct": 98.43
+        },
+        "functions": {
+          "covered": 157,
+          "total": 159,
+          "pct": 98.74
+        },
+        "files": 15,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "desktop-host": {
+        "lines": {
+          "covered": 5420,
+          "total": 5500,
+          "pct": 98.55
+        },
+        "branches": {
+          "covered": 2951,
+          "total": 3033,
+          "pct": 97.3
+        },
+        "functions": {
+          "covered": 924,
+          "total": 950,
+          "pct": 97.26
+        },
+        "files": 124,
+        "zeroLines": 1,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "ui-kit": {
+        "lines": {
+          "covered": 1152,
+          "total": 1164,
+          "pct": 98.97
+        },
+        "branches": {
+          "covered": 768,
+          "total": 776,
+          "pct": 98.97
+        },
+        "functions": {
+          "covered": 159,
+          "total": 165,
+          "pct": 96.36
+        },
+        "files": 31,
+        "zeroLines": 2,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "plugins": {
+        "lines": {
+          "covered": 7156,
+          "total": 7229,
+          "pct": 98.99
+        },
+        "branches": {
+          "covered": 3765,
+          "total": 3834,
+          "pct": 98.2
+        },
+        "functions": {
+          "covered": 829,
+          "total": 840,
+          "pct": 98.69
+        },
+        "files": 111,
+        "zeroLines": 1,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "ui": {
+        "lines": {
+          "covered": 48623,
+          "total": 49039,
+          "pct": 99.15
+        },
+        "branches": {
+          "covered": 16885,
+          "total": 17164,
+          "pct": 98.37
+        },
+        "functions": {
+          "covered": 3742,
+          "total": 3877,
+          "pct": 96.52
+        },
+        "files": 844,
+        "zeroLines": 2,
+        "outsideWorkflow": 34,
+        "noMap": 34
+      },
+      "capability-providers": {
+        "lines": {
+          "covered": 1125,
+          "total": 1132,
+          "pct": 99.38
+        },
+        "branches": {
+          "covered": 448,
+          "total": 452,
+          "pct": 99.12
+        },
+        "functions": {
+          "covered": 127,
+          "total": 127,
+          "pct": 100.0
+        },
+        "files": 27,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "vibecoding": {
+        "lines": {
+          "covered": 3040,
+          "total": 3057,
+          "pct": 99.44
+        },
+        "branches": {
+          "covered": 1619,
+          "total": 1698,
+          "pct": 95.35
+        },
+        "functions": {
+          "covered": 382,
+          "total": 394,
+          "pct": 96.95
+        },
+        "files": 36,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "admin": {
+        "lines": {
+          "covered": 111481,
+          "total": 112012,
+          "pct": 99.53
+        },
+        "branches": {
+          "covered": 25477,
+          "total": 26132,
+          "pct": 97.49
+        },
+        "functions": {
+          "covered": 7204,
+          "total": 7554,
+          "pct": 95.37
+        },
+        "files": 1435,
+        "zeroLines": 7,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "cms": {
+        "lines": {
+          "covered": 73154,
+          "total": 73501,
+          "pct": 99.53
+        },
+        "branches": {
+          "covered": 33573,
+          "total": 34294,
+          "pct": 97.9
+        },
+        "functions": {
+          "covered": 8176,
+          "total": 8346,
+          "pct": 97.96
+        },
+        "files": 1351,
+        "zeroLines": 4,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "integrations": {
+        "lines": {
+          "covered": 14243,
+          "total": 14300,
+          "pct": 99.6
+        },
+        "branches": {
+          "covered": 6859,
+          "total": 6957,
+          "pct": 98.59
+        },
+        "functions": {
+          "covered": 1651,
+          "total": 1670,
+          "pct": 98.86
+        },
+        "files": 205,
+        "zeroLines": 1,
+        "outsideWorkflow": 2,
+        "noMap": 2
+      },
+      "artifacts": {
+        "lines": {
+          "covered": 814,
+          "total": 817,
+          "pct": 99.63
+        },
+        "branches": {
+          "covered": 427,
+          "total": 436,
+          "pct": 97.94
+        },
+        "functions": {
+          "covered": 93,
+          "total": 94,
+          "pct": 98.94
+        },
+        "files": 11,
+        "zeroLines": 1,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "infra": {
+        "lines": {
+          "covered": 1966,
+          "total": 1973,
+          "pct": 99.65
+        },
+        "branches": {
+          "covered": 1016,
+          "total": 1052,
+          "pct": 96.58
+        },
+        "functions": {
+          "covered": 306,
+          "total": 308,
+          "pct": 99.35
+        },
+        "files": 30,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "user-management": {
+        "lines": {
+          "covered": 19487,
+          "total": 19532,
+          "pct": 99.77
+        },
+        "branches": {
+          "covered": 8105,
+          "total": 8165,
+          "pct": 99.27
+        },
+        "functions": {
+          "covered": 2309,
+          "total": 2323,
+          "pct": 99.4
+        },
+        "files": 314,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "sandbox": {
+        "lines": {
+          "covered": 962,
+          "total": 964,
+          "pct": 99.79
+        },
+        "branches": {
+          "covered": 480,
+          "total": 492,
+          "pct": 97.56
+        },
+        "functions": {
+          "covered": 125,
+          "total": 127,
+          "pct": 98.43
+        },
+        "files": 15,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "registry": {
+        "lines": {
+          "covered": 1738,
+          "total": 1740,
+          "pct": 99.89
+        },
+        "branches": {
+          "covered": 902,
+          "total": 935,
+          "pct": 96.47
+        },
+        "functions": {
+          "covered": 204,
+          "total": 206,
+          "pct": 99.03
+        },
+        "files": 27,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "analytics": {
+        "lines": {
+          "covered": 1140,
+          "total": 1140,
+          "pct": 100.0
+        },
+        "branches": {
+          "covered": 707,
+          "total": 710,
+          "pct": 99.58
+        },
+        "functions": {
+          "covered": 155,
+          "total": 156,
+          "pct": 99.36
+        },
+        "files": 27,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "cms/forms": {
+        "lines": {
+          "covered": 557,
+          "total": 557,
+          "pct": 100.0
+        },
+        "branches": {
+          "covered": 220,
+          "total": 220,
+          "pct": 100.0
+        },
+        "functions": {
+          "covered": 47,
+          "total": 47,
+          "pct": 100.0
+        },
+        "files": 10,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "diagnostics": {
+        "lines": {
+          "covered": 32,
+          "total": 32,
+          "pct": 100.0
+        },
+        "branches": {
+          "covered": 0,
+          "total": 0,
+          "pct": null
+        },
+        "functions": {
+          "covered": 0,
+          "total": 0,
+          "pct": null
+        },
+        "files": 32,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "node-adapters": {
+        "lines": {
+          "covered": 76,
+          "total": 76,
+          "pct": 100.0
+        },
+        "branches": {
+          "covered": 34,
+          "total": 34,
+          "pct": 100.0
+        },
+        "functions": {
+          "covered": 19,
+          "total": 19,
+          "pct": 100.0
+        },
+        "files": 4,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "plugin-fixture-provider": {
+        "lines": {
+          "covered": 15,
+          "total": 15,
+          "pct": 100.0
+        },
+        "branches": {
+          "covered": 5,
+          "total": 5,
+          "pct": 100.0
+        },
+        "functions": {
+          "covered": 4,
+          "total": 4,
+          "pct": 100.0
+        },
+        "files": 1,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "search": {
+        "lines": {
+          "covered": 2226,
+          "total": 2226,
+          "pct": 100.0
+        },
+        "branches": {
+          "covered": 1225,
+          "total": 1225,
+          "pct": 100.0
+        },
+        "functions": {
+          "covered": 293,
+          "total": 293,
+          "pct": 100.0
+        },
+        "files": 26,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "integration-tests": {
+        "lines": {
+          "covered": 0,
+          "total": 0,
+          "pct": null
+        },
+        "branches": {
+          "covered": 0,
+          "total": 0,
+          "pct": null
+        },
+        "functions": {
+          "covered": 0,
+          "total": 0,
+          "pct": null
+        },
+        "files": 0,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      },
+      "plugin-catalog": {
+        "lines": {
+          "covered": 0,
+          "total": 0,
+          "pct": null
+        },
+        "branches": {
+          "covered": 0,
+          "total": 0,
+          "pct": null
+        },
+        "functions": {
+          "covered": 0,
+          "total": 0,
+          "pct": null
+        },
+        "files": 0,
+        "zeroLines": 0,
+        "outsideWorkflow": 0,
+        "noMap": 0
+      }
+    }
   }
 }

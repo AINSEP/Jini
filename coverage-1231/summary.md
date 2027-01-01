@@ -57,3 +57,65 @@ Totals cover available workflow maps only. They omit commerce, examples and sour
 | node-adapters | 100% (76/76) | 100% (34/34) | 100% (19/19) |
 | plugin-fixture-provider | 100% (15/15) | 100% (5/5) | 100% (4/4) |
 | search | 100% (2226/2226) | 100% (1225/1225) | 100% (293/293) |
+
+## Source inventory
+
+Lines 93.46% (614,353/657,310) · Branches 95.31% (262,588/275,506) · Functions 94.76% (64,320/67,877)
+
+This separate calculation covers tracked JavaScript and TypeScript in all 53 packages, including bundled plugin code. It uses the workflow maps, supplemental coverage for commerce, MCP, agent harness and plugin content, and zero hits for 244 files still missing. Test files, declarations, and build tooling are outside this inventory. The provider uses placeholder branch and function counts for unloaded files. These receive no credit. Zero hits counts files with measured lines and no covered line. A file run only as built output or in a separate process may appear here. The two packages without measured source have no production code under src.
+
+| Package | Lines | Branches | Functions | Zero hits | Outside workflow maps |
+|---|---:|---:|---:|---:|---:|
+| agent-plugins | 65.33% | 93.83% | 93.19% | 165 | 449 |
+| agent-runtime | 83.40% | 95.18% | 93.97% | 37 | 31 |
+| office | 84.10% | 82.14% | 78.08% | 12 | 0 |
+| canvas | 84.97% | 89.69% | 82.78% | 9 | 2 |
+| computer-use | 89.01% | 92.35% | 86.07% | 3 | 0 |
+| rn-app-modules | 89.17% | 80.94% | 83.17% | 1 | 0 |
+| sidecar | 89.30% | 96.92% | 89.96% | 0 | 0 |
+| db | 91.30% | 97.56% | 95.54% | 13 | 5 |
+| agent-harness | 93.71% | 82.47% | 96.26% | 1 | 25 |
+| file-processor | 94.13% | 83.07% | 97.21% | 2 | 0 |
+| core | 94.61% | 92.94% | 87.90% | 23 | 1 |
+| agent-door | 94.78% | 87.98% | 94.80% | 0 | 0 |
+| provider-plugins | 94.94% | 92.49% | 96.02% | 4 | 0 |
+| connectors | 95.35% | 90.51% | 91.93% | 3 | 1 |
+| commerce | 95.89% | 96.46% | 91.98% | 1 | 119 |
+| http-kit | 96.04% | 95.06% | 95.67% | 0 | 0 |
+| protocol | 96.29% | 97.05% | 92.52% | 0 | 0 |
+| devops | 96.44% | 95.52% | 97.64% | 8 | 1 |
+| oauth | 96.52% | 97.98% | 99.13% | 0 | 0 |
+| voice | 96.87% | 93.74% | 95.15% | 4 | 0 |
+| observability | 96.97% | 92.25% | 94.16% | 0 | 0 |
+| platform | 96.97% | 96.68% | 98.08% | 1 | 0 |
+| theming | 97.36% | 88.69% | 92.62% | 0 | 0 |
+| cli | 97.38% | 99.44% | 97.66% | 1 | 0 |
+| daemon | 97.40% | 94.11% | 96.99% | 3 | 0 |
+| agentic | 98.00% | 93.04% | 98.36% | 0 | 0 |
+| mcp | 98.07% | 96.47% | 97.10% | 3 | 176 |
+| cookie-consent | 98.13% | 97.27% | 92.67% | 2 | 1 |
+| server | 98.14% | 95.07% | 96.43% | 2 | 0 |
+| chat | 98.24% | 96.42% | 96.55% | 5 | 0 |
+| memory | 98.28% | 98.43% | 98.74% | 0 | 0 |
+| desktop-host | 98.55% | 97.30% | 97.26% | 1 | 0 |
+| ui-kit | 98.97% | 98.97% | 96.36% | 2 | 0 |
+| plugins | 98.99% | 98.20% | 98.69% | 1 | 0 |
+| ui | 99.15% | 98.37% | 96.52% | 2 | 34 |
+| capability-providers | 99.38% | 99.12% | 100.00% | 0 | 0 |
+| vibecoding | 99.44% | 95.35% | 96.95% | 0 | 0 |
+| admin | 99.53% | 97.49% | 95.37% | 7 | 0 |
+| cms | 99.53% | 97.90% | 97.96% | 4 | 0 |
+| integrations | 99.60% | 98.59% | 98.86% | 1 | 2 |
+| artifacts | 99.63% | 97.94% | 98.94% | 1 | 0 |
+| infra | 99.65% | 96.58% | 99.35% | 0 | 0 |
+| user-management | 99.77% | 99.27% | 99.40% | 0 | 0 |
+| sandbox | 99.79% | 97.56% | 98.43% | 0 | 0 |
+| registry | 99.89% | 96.47% | 99.03% | 0 | 0 |
+| analytics | 100.00% | 99.58% | 99.36% | 0 | 0 |
+| cms/forms | 100.00% | 100.00% | 100.00% | 0 | 0 |
+| diagnostics | 100.00% | — | — | 0 | 0 |
+| node-adapters | 100.00% | 100.00% | 100.00% | 0 | 0 |
+| plugin-fixture-provider | 100.00% | 100.00% | 100.00% | 0 | 0 |
+| search | 100.00% | 100.00% | 100.00% | 0 | 0 |
+| integration-tests | — | — | — | 0 | 0 |
+| plugin-catalog | — | — | — | 0 | 0 |
