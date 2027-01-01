@@ -19,7 +19,7 @@ import type {
 } from './contracts.js';
 import type { ExecutorScope, StagedLaunch } from './launch.js';
 import { acpPersonalToolPermission } from './acp-personal-tools.js';
-import { liveChatOf } from './live-chat/registry.js';
+import { liveChatOf } from './live-chat/run-identity.js';
 import { personalToolBinding } from './live-chat/personal-tools.js';
 import { turnChat } from './live-chat/single-turn.js';
 import { probeMcpBridge } from './mcp-bridge-probe.js';
@@ -71,7 +71,7 @@ export function bridgeProbeOptions(lifecycle: ExecutorScope['lifecycle'], runId:
   return mask === undefined ? {} : { maskText: ({ text }) => mask({ runId, text }) };
 }
 
-export function wireRunInput({ warm, scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession, childEnv, nativeDeleteReady }: { warm?: import('./live-chat/session.js').LiveTurn; scope: ExecutorScope;
+export function wireRunInput({ warm, scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession, childEnv, nativeDeleteReady }: { warm?: import('./live-chat/wire.js').LiveTurn; scope: ExecutorScope;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; streamFormat: SupportedStreamFormat; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>;
   writtenMcpJsonPath: string | undefined; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
@@ -143,7 +143,7 @@ function liveParent(scope: ExecutorScope) {
 async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers, nativeDeleteReady }: { scope: ExecutorScope;
   personalServers?: StagedLaunch['personalServers'];
   nativeDeleteReady?: () => boolean;
-  live?: import('./live-chat/session.js').LiveTurn['rpc'];
+  live?: import('./live-chat/wire.js').LiveTurn['rpc'];
   input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; modelCatalog: ModelCatalogSnapshot | undefined;
   cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   mcpBridge: McpBridgeDelivery | null; overlayDelivery: SystemPromptOverlayDelivery;
@@ -193,7 +193,7 @@ async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog,
 }
 
 async function dispatchPiPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, overlayDelivery }: { scope: ExecutorScope;
-  live?: import('./live-chat/session.js').LiveTurn['rpc'];
+  live?: import('./live-chat/wire.js').LiveTurn['rpc'];
   input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; modelCatalog: ModelCatalogSnapshot | undefined;
   cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   overlayDelivery: SystemPromptOverlayDelivery;
@@ -245,12 +245,12 @@ export async function dispatchPrompt({ live, scope, streamFormat, input, def, ch
   personalServers?: StagedLaunch['personalServers'];
   /** A one-run hook's readiness, when its absence must stop the run. */
   nativeDeleteReady?: () => boolean;
-  live?: import('./live-chat/session.js').LiveTurn['rpc'];
+  live?: import('./live-chat/wire.js').LiveTurn['rpc'];
   streamFormat: SupportedStreamFormat; input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   mcpBridge: McpBridgeDelivery | null; overlayDelivery: SystemPromptOverlayDelivery;
   imageDelivery: ImagePromptDelivery; stdinHandle: StdinCloseHandle | null;
-  liveTurn?: import('./live-chat/session.js').LiveTurn | undefined;
+  liveTurn?: import('./live-chat/wire.js').LiveTurn | undefined;
 }, _options = {}): Promise<void> {
   // App-server owns stdin until the chat closes.
   if (liveTurn?.dispatch) {

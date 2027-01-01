@@ -185,7 +185,7 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
    * one-shot, receives no peer mail and does not count as a principal. A host that gives its chats a
    * real principal id should pass `false` for its other runs.
    */
-  readonly liveChat?: import('./live-chat/registry.js').LiveChatRunInput | false;
+  readonly liveChat?: import('./live-chat/identity.js').LiveChatRunInput | false;
   /** @deprecated One-release alias of `liveChat`, with `siteName` as the label. */
   readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
   /** The run's scheduled grant. A call approved with the schedule runs without a second card. */

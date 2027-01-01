@@ -7,7 +7,10 @@ import { defaultReadMcpJsonFile, JINI_MCP_SERVER_KEY } from '../../mcp-json-file
 import { LiveChatLaunchError } from '../errors.js';
 import { chatPeerIdentity } from '../identity.js';
 import { policyDigest } from '../policy-digest.js';
-import type { Frame, LiveChatAdapter, LiveChatWire, LiveLaunch, LiveSessionPorts, LiveWirePorts } from '../session.js';
+import type { Frame, LiveChatAdapter as Adapter, LiveChatWire, LiveLaunch, LiveSessionPorts as SessionPorts, LiveWirePorts } from '../session-contracts.js';
+
+type LiveChatAdapter = Adapter<ExecutorScope, StagedLaunch>;
+type LiveSessionPorts = SessionPorts<ExecutorScope>;
 
 type StreamLaunchInput = Parameters<LiveChatAdapter['launch']>[0] & { refuse: (cause: string) => void };
 

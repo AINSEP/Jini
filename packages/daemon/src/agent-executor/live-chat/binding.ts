@@ -7,7 +7,7 @@ import type { ChildProcess } from 'node:child_process';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import { deleteApprovalBinding, waivesDeleteCard } from './delete-approval.js';
 import { personalToolBinding } from './personal-tools.js';
-import type { LiveBinding, LiveLaunch, LiveSession } from './session.js';
+import type { LiveBinding, LiveLaunch, LiveSession } from './session-contracts.js';
 
 export { deleteApprovalBinding, waivesDeleteCard };
 

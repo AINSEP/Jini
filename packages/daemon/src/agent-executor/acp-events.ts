@@ -14,7 +14,7 @@ import type { RunMessageRelay } from './message-relay.js';
 import type { TerminateChildTreeDeps, AgentCleanupFailureContext, ClassifyFailure,
   CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery } from './contracts.js';
 
-import type { LiveTurn } from './live-chat/session.js';
+import type { LiveTurn } from './live-chat/wire.js';
 
 type LiveRpc = NonNullable<LiveTurn['rpc']>;
 
