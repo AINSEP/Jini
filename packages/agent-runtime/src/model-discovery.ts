@@ -455,7 +455,7 @@ function launchResolution({ def, context, catalog, deps, discovery }: {
 }, { catalogSelection, ...optional }: ModelLaunchOptions): Promise<DefaultModelResolution> {
   const preferred = context.model;
   // The configured selection policy applies to explicit pins only. Resumption and defaults use their usual resolution.
-  if (preferred && catalogSelection) {
+  if (preferred && catalogSelection && !(isOpenCode(def.id) && catalogSelection === 'prefer-listed')) {
     const id = selectCatalogLaunchModel({ preferred, models: catalog.models }, { catalogSelection });
     return Promise.resolve(launchEvidence({ id, preferred, catalog, deps, source: catalogEvidenceSource(catalog, id) }));
   }
@@ -487,7 +487,12 @@ async function launchCatalog({ def, context, deps, discovery, probeOptions }: {
   discovery: AgentModelDiscoveryPort; probeOptions: Omit<ModelLaunchOptions, 'catalogSelection'>;
 }, { catalogSelection }: Pick<ModelLaunchOptions, 'catalogSelection'>): Promise<ModelCatalogSnapshot> {
   if (isOpenCode(def.id) && !openCodePin(context)) {
-    return discovery.discoverModels({ context }, { ...probeOptions, deps, force: true, staleWhileRevalidate: false });
+    try {
+      return await discovery.discoverModels({ context }, { ...probeOptions, deps, force: true, staleWhileRevalidate: false });
+    } catch {
+      probeOptions.signal?.throwIfAborted();
+      throw new RuntimeSelectionError(noFreeModel);
+    }
   }
   const read = (staleWhileRevalidate: boolean) => discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate });
   // Exact matching, or a definition that validates explicit model membership and refused the last-good

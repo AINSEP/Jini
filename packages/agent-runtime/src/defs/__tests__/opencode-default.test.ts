@@ -62,3 +62,25 @@ for (const def of [opencodeAgentDef, opencodeAcpAgentDef]) {
     expect(await select({ openCodeDefaultModel: paid, model: preferred })).toBe(preferred);
   });
 }
+
+it('preserves a picked ACP id when a catalog preference would substitute the first paid row', async () => {
+  const { context, deps } = fixture();
+  const selected = await resolveModelForLaunch({ def: opencodeAcpAgentDef,
+    context: { ...context, model: 'custom/picked' } }, { deps, catalogSelection: 'prefer-listed' });
+  expect(selected.model).toBe('custom/picked');
+});
+
+it('returns the model-specific refusal when a live probe throws instead of returning a snapshot', async () => {
+  const { context, deps } = fixture();
+  const def = { ...opencodeAgentDef, discoverModels: async () => { throw new Error('fake-provider-secret'); } };
+  await expect(resolveModelForLaunch({ def, context }, { deps })).rejects.toThrow(/no free.*model.*pick/i);
+});
+
+it('exposes the effective default separately from paid configuration and excludes contradictory price evidence', async () => {
+  const { context, deps } = fixture('opencode/offer-free\n{"cost":{"input":3}}\nopencode/other-free');
+  const catalog = await opencodeAgentDef.discoverModels({ context }, { deps });
+  expect(catalog.defaultSelectionId).toBe('opencode/other-free');
+  expect(catalog.models.map(row => row.pricing)).toEqual(['paid', 'free']);
+  const host = await opencodeAgentDef.discoverModels({ context: { ...context, openCodeDefaultModel: paid } }, { deps });
+  expect(host.defaultSelectionId).toBe(paid);
+});

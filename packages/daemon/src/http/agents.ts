@@ -19,12 +19,14 @@ import type {
   ModelCatalogSnapshot,
   DefaultModelResolution,
   ModelIdentityKind,
+  RuntimeModelOption,
 } from '@jini-ai/core/contracts/agents';
 import { isRetiredAgentId } from '@jini-ai/core/contracts/agents';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
 export interface AgentModelSummary {
+  readonly pricing?: RuntimeModelOption['pricing'];
   readonly id: string;
   readonly label: string;
   readonly identityKind?: ModelIdentityKind;
