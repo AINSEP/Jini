@@ -416,12 +416,14 @@ export function createBrowserObservabilityPort(
 function transportReason(failure: unknown) {
   for (const { error } of errorChain({ error: failure })) {
     if (!error || typeof error !== 'object') continue;
-    const reason = readTrackerValue({ read: () => {
+    const evidence = readTrackerValue({ read: () => {
       const code = Reflect.get(error, 'code');
       if (code === 'ECONNREFUSED') return 'refused';
       if (code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT' || Reflect.get(error, 'name') === 'TimeoutError') return 'timed out';
-    } }); /* Unreadable properties supply no transport evidence. */
-    if (reason) return reason;
+      return undefined;
+    } });
+    /* Unreadable properties supply no transport evidence. */
+    if (evidence) return evidence;
   }
   return undefined;
 }

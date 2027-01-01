@@ -3,9 +3,9 @@ import { useMenuKeyboard } from '../../../../browser/useMenuKeyboard.js';
 import { useT } from '../../../react/i18n.js';
 import type { PreviewModalPrimaryAction } from '../../types.js';
 import type { PreviewModalShellController } from '../hooks/usePreviewModalShell.js';
-import type { PreviewModalView } from './PreviewModalShell.js';
+import type { PreviewModalViewLike } from '../../rules.js';
 
-type ShellController = Pick<PreviewModalShellController<PreviewModalView>, 'primaryMenuOpen' | 'setPrimaryMenuOpen' | 'primaryMenuRef'>;
+type ShellController = Pick<PreviewModalShellController<PreviewModalViewLike>, 'primaryMenuOpen' | 'setPrimaryMenuOpen' | 'primaryMenuRef'>;
 type ShellIcons = { 'chevron-down': () => ReactElement };
 
 function PrimaryButton({ action }: { action: PreviewModalPrimaryAction }) {
@@ -31,9 +31,9 @@ export function PrimaryAction({
   useTHook = useT,
 }: {
   action: PreviewModalPrimaryAction;
+  useMenuKeyboardHook?: typeof useMenuKeyboard;
   controller: ShellController;
   icons: ShellIcons;
-  useMenuKeyboardHook?: typeof useMenuKeyboard;
   useTHook?: typeof useT;
 }) {
   const t = useTHook();

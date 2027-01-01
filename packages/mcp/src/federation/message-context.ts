@@ -5,12 +5,12 @@ export function messageContext(read?: () => string | undefined): { traceparent?:
   /* The request still goes ahead. */
   return readTrackerValue({ read: () => {
     const traceparent = read?.();
-    if (traceparent && traceIdsFromTraceparent({ traceparent })) return { traceparent };
+    return traceparent && traceIdsFromTraceparent({ traceparent }) ? { traceparent } : {};
   } }) ?? {};
 }
 
 /** A configured header can have any casing. Resolve the parent before queueing a message. */
-export function messageHeaders(headers: Readonly<Record<string, string>>, read?: () => string | undefined) {
+export function messageHeaders(headers: Readonly<Record<string, string>>, read?: () => string | undefined): { traceparent?: string } {
   if (!read) return headers;
   const current = Object.entries(headers).filter(([name]) => name.toLowerCase() !== 'traceparent');
   return { ...Object.fromEntries(current), ...messageContext(read) };

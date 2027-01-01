@@ -1,4 +1,4 @@
-import { recordFallback } from '@jini-ai/core/contracts/observability-module';
+import { orFallback, recordFallback } from '@jini-ai/core/errors/idioms';
 import { OfficeError } from '../core/errors.js';
 import type { OfficeFile } from '../export.js';
 import type { OfficeRef, RevisionedStore, RevisionedTransaction, RevisionMatch, Versioned } from '../storage.js';
@@ -163,14 +163,15 @@ function missingResults(content: WorkbookContent, sheet: string | undefined) {
 async function prepareCsv(content: WorkbookContent, sheet: string | undefined, { calculate, observability }: WorkbookAdapters) {
   let missing = missingResults(content, sheet);
   if (missing.length && calculate) {
-    try {
+    // Keep the saved values and identify every blank formula result in the exported tab.
+    const result = await orFallback({ step: 'Calculate workbook for CSV', fallback: { content, missing }, work: async () => {
       const calculated = { ...content, workbook: await calculate(structuredClone(content.workbook)) };
-      missing = missingResults(calculated, sheet);
-      content = calculated;
-    } catch (error) {
-      recordFallback({ port: observability, error, wanted: 'spreadsheet.calculate', used: 'saved-values', reasonCode: 'CALCULATION_UNAVAILABLE' });
-      // Keep the saved values and identify every blank formula result in the exported tab.
-    }
+      return { content: calculated, missing: missingResults(calculated, sheet) };
+    } }, { observe: ({ error }) => recordFallback({
+      port: observability, error, wanted: 'spreadsheet.calculate', used: 'saved-values', reasonCode: 'CALCULATION_UNAVAILABLE',
+    }) });
+    content = result.content;
+    missing = result.missing;
   }
   const warnings = missing.length ? [`CSV has blank formula results in ${missing.join(', ')}.`] : [];
   return { content, warnings };

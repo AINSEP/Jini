@@ -13,7 +13,7 @@
  */
 import { PrimaryAction } from './PrimaryAction.js';
 import { useId, type ReactElement, type ReactNode } from 'react';
-import { resolveTabBarTabIndex, useTabBarKeyboard } from '../../../../features/tab-strip/react/components/TabBar.hooks.js';
+import { resolveTabBarTabIndex, useTabBarKeyboard } from '../../../../browser/useTabBarKeyboard.js';
 import { SrcDocSandbox } from '../../../react/components/SrcDocSandbox.js';
 import type { BuildSrcDocOptions } from '../../../srcdoc/build.js';
 import { useT } from '../../../react/i18n.js';
