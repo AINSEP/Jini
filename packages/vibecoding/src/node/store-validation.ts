@@ -1,7 +1,7 @@
 import { ProjectError, type ProjectLimits } from '../core/project.js';
 import { checkRevisionPins } from './revision-pins.js';
 import { assertCandidatePaths, type ProjectPaths } from './paths.js';
-import type { Current, Fingerprint, Manifest, ManifestFile } from './store-types.js';
+import type { Current, Fingerprint, Manifest, ManifestFile } from './store.js';
 
 const HASH = /^[a-f0-9]{64}$/;
 // Keep the disk metadata read bounded independently of the host's in-memory undo limit.

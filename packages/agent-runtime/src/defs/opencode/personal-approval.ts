@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { parse as parseYaml, YAMLParseError } from 'yaml';
 import { parseSettingsJson } from '../../model-discovery-config-types.js';
 import { askLayer, mergeRules, type Rule } from './ask-layer.js';
-import { agentFiles, lineage } from './config-directories.js';
+import { agentFiles, lineage, type OpenCodeAgentFile } from './config-directories.js';
 import { OPENCODE_CONFIG_ENV } from './constants.js';
 
 const PERMISSION_ENV = 'OPENCODE_PERMISSION';
@@ -122,7 +122,7 @@ function frontmatterRules(text: string): Document {
 /** Markdown agents as config documents, so their rules count like those of a JSON `agent` section. */
 async function markdownDocuments(env: NodeJS.ProcessEnv, cwd: string | undefined, read: ReadText, retry = true): Promise<Document[] | undefined> {
   try {
-    const found = await agentFiles(env, cwd);
+    const found: readonly OpenCodeAgentFile[] = await agentFiles(env, cwd);
     return await Promise.all(found.map(async ({ name, path }) => ({ agent: { [name]: frontmatterRules(await read(path)) } })));
   } catch (error) {
     // An agent can disappear between enumeration and reading. Rebuild the complete list once.
