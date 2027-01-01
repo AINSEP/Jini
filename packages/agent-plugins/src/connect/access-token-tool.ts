@@ -186,14 +186,14 @@ export async function resolveTarget(
   optional: { signal?: AbortSignal } = {},
 ): Promise<TokenAuthTarget> {
   const plugin = await routeDeps.resolveInstalledPlugin(pluginId);
-  if (!plugin) throw new ToolInputError({ message: routeDeps.messages.notInstalled({ pluginId }) });
+  if (!plugin) throw new ToolInputError({ dispatch: 'not-dispatched', message: routeDeps.messages.notInstalled({ pluginId }) });
 
   const candidates = selectPluginTokenServers(plugin.servers);
-  if (candidates.length === 0) throw new ToolInputError({ message: routeDeps.messages.noTokenSignIn({ pluginId }) });
-  if (candidates.length > 1) throw new ToolInputError({ message: routeDeps.messages.multipleTokenSignIns({ pluginId }) });
+  if (candidates.length === 0) throw new ToolInputError({ dispatch: 'not-dispatched', message: routeDeps.messages.noTokenSignIn({ pluginId }) });
+  if (candidates.length > 1) throw new ToolInputError({ dispatch: 'not-dispatched', message: routeDeps.messages.multipleTokenSignIns({ pluginId }) });
   const [serverKey, config] = candidates[0]!;
   const connectionId = deriveAgentPluginConnectionId({ serverKey });
-  if (!connectionId) throw new ToolInputError({ message: routeDeps.messages.serverNotSetUp({ pluginId, serverKey }) });
+  if (!connectionId) throw new ToolInputError({ dispatch: 'not-dispatched', message: routeDeps.messages.serverNotSetUp({ pluginId, serverKey }) });
 
   optional.signal?.throwIfAborted();
   const provisioning = await provisionAgentPluginMcpServers(
@@ -329,10 +329,10 @@ export async function saveAgentPluginToken(
     toolId: host.toolId,
     prepare: async ({ ctx }) => {
       if (Object.keys(input).some((key) => key !== "pluginId")) {
-        throw new ToolInputError({ message: messages.onlyPluginId() });
+        throw new ToolInputError({ dispatch: 'not-dispatched', message: messages.onlyPluginId() });
       }
       const pluginId = input.pluginId;
-      if (typeof pluginId !== "string" || pluginId.trim() === "") throw new ToolInputError({ message: messages.pluginIdRequired() });
+      if (typeof pluginId !== "string" || pluginId.trim() === "") throw new ToolInputError({ dispatch: 'not-dispatched', message: messages.pluginIdRequired() });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: host.permission }, { entityType: host.entityType, entityId: pluginId });
       // Resolution provisions a missing plugin row; an ended run must not start that effect.
       ctx.signal.throwIfAborted();

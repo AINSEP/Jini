@@ -172,7 +172,7 @@ function routePluginCard({ card, selected, adapters, oauthRefusal }: { oauthRefu
     case 'source-control': return { handler: adapters.sourceControl, input: { provider: target } };
     case 'agent-plugin-token': return { handler: adapters.agentPluginToken, input: { pluginId: target } };
     case 'provider-settings': return selectProviderSettingsSave({ adapters, target });
-    case 'oauth': throw new ToolInputError({ message: oauthRefusal });
+    case 'oauth': throw new ToolInputError({ dispatch: 'not-dispatched', message: oauthRefusal });
     default: return selected;
   }
 }
@@ -196,17 +196,26 @@ interface CredentialSaveRegistrationInput {
   readonly savedResult?: (input: { result: unknown }) => Promise<unknown>;
 }
 
+function prepareSave(input: unknown, adapters: CredentialSaveAdapters, toolId: string) {
+  try {
+    return selectSave({ input: requireInputRecord({ input }), adapters, toolId });
+  } catch (error) {
+    if (!(error instanceof ToolInputError)) throw error;
+    throw new ToolInputError({ message: error.message, dispatch: 'not-dispatched' }, { cause: error });
+  }
+}
+
 /** Route one save call to its domain owner; a plugin-provider save first resolves the plugin's declared card. */
 async function runCredentialSave({ ctx, options, toolId, oauthRefusal, hooks }: {
   ctx: ToolExecutionContext; options: ToolExecutionOptions; toolId: string; oauthRefusal: string; hooks: CredentialSaveRegistrationInput;
 }): Promise<unknown> {
   const { adapters, loadPluginCredentialCards, authorizePluginProvider, adaptersForCards, savedResult } = hooks;
-  const selected = selectSave({ input: requireInputRecord({ input: ctx.input }), adapters, toolId });
+  const selected = prepareSave(ctx.input, adapters, toolId);
   if (selected.handler !== adapters.pluginProvider || !loadPluginCredentialCards) {
     return invokeSaveAdapter({ selected, ctx, options, savedResult });
   }
   // A card can choose a domain, so require the entry permission before reading plugin data.
-  if (!authorizePluginProvider) throw new ToolInputError({ message: 'Plugin credential card authorization is unavailable. Use the credential kind directly.' });
+  if (!authorizePluginProvider) throw new ToolInputError({ dispatch: 'not-dispatched', message: 'Plugin credential card authorization is unavailable. Use the credential kind directly.' });
   await authorizePluginProvider(ctx);
   const cards = await loadPluginCredentialCardsSafely({ loadCards: loadPluginCredentialCards, workspaceId: '' });
   const resolvedAdapters = adaptersForCards?.({ cards }) ?? adapters;

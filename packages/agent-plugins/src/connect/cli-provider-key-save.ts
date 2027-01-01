@@ -67,7 +67,7 @@ function resolveTarget({ target, clis }: { target: unknown; clis: readonly CliPr
   const list = valid.length <= MAX_LISTED_TARGETS
     ? `Valid targets: ${valid.map(entry => entry.id).join(', ') || 'none'}.`
     : suggestions({ target, clis });
-  throw new ToolInputError({ message: `Unknown CLI or provider. Set target to "<cli id>/<provider id>". ${list}` });
+  throw new ToolInputError({ dispatch: 'not-dispatched', message: `Unknown CLI or provider. Set target to "<cli id>/<provider id>". ${list}` });
 }
 
 class InvalidKeyError extends Error {}

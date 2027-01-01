@@ -621,3 +621,10 @@ it('reuses the direct OAuth sign-in when a hosted proxy is excluded', async () =
   expect(f.host.waitAtSignInCard).not.toHaveBeenCalled();
   expect(f.rows.has('bridge')).toBe(false);
 });
+
+it('marks missing installations before opening a sign-in card', async () => {
+  const f = fixture();
+  f.readInstalled.mockResolvedValueOnce(null);
+  await expect(f.run()).rejects.toMatchObject({ dispatch: 'not-dispatched' });
+  expect(f.host.waitAtSignInCard).not.toHaveBeenCalled();
+});
