@@ -69,6 +69,12 @@ export function checkWorksheets(limits: SheetLimits, worksheets: Worksheet[]) {
   for (const sheet of worksheets) checkWorksheet(limits, sheet);
 }
 
+/** Whether a limit can only be checked by reading the worksheets. The format's own size is always respected. */
+export function limitsWorksheets({ tabs, rows = sheetLimits.rows, columns = sheetLimits.columns, cells, cellChars, formulaChars }: SheetLimits) {
+  return rows < sheetLimits.rows || columns < sheetLimits.columns
+    || [tabs, cells, cellChars, formulaChars].some(limit => limit !== undefined);
+}
+
 /** The cap measures serialized UTF-8 bytes, including non-ASCII text and JSON escapes. */
 export function gridSize(grid: string | undefined) {
   return grid === undefined ? 0 : new TextEncoder().encode(grid).length;

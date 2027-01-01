@@ -599,6 +599,7 @@
       "default": "./dist/errors/error-group.js"
     },
     "./errors/incident-text": null,
+    "./errors/program-outcome": null,
     "./extension-capability-vocabulary": {
       "types": "./dist/extension-capability-vocabulary.d.ts",
       "import": "./dist/extension-capability-vocabulary.js",

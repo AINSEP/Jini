@@ -2,7 +2,7 @@ import { readXlsx } from '@jini-ai/file-processor/read/xlsx';
 import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
 import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
 import ExcelJS from 'exceljs';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
 import { captureWorkbook, restoreWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
 
@@ -215,4 +215,76 @@ it.each([false, true])('keeps very hidden tabs in the grid and XLSX export with 
   expect(sheet.state).toBe('veryHidden');
   expect(sheet.workbook.getWorksheet('Ordinary hidden')?.state).toBe('hidden');
   expect(sheet.workbook.getWorksheet('Visible')?.state).toBe('visible');
+});
+
+it('clears and adds merges and hidden rows on save when the file styles did not fit the grid', async () => {
+  const original = await template();
+  const full = await load(original);
+  const grid = workbookGrid((await load(original, Buffer.byteLength(full.grid!) - 1)).grid);
+  expect(grid.custom?.xlsxStylesOmitted).toBe(true);
+  const unedited = await save(JSON.stringify(grid), original);
+  expect(unedited.model.merges).toEqual(['A2:B2']);
+  expect(unedited.getRow(2)).toMatchObject({ height: 24, hidden: true });
+
+  tab(grid).mergeData = [{ startRow: 3, endRow: 4, startColumn: 0, endColumn: 0 }];
+  // The grid drops an entry or clears its flag when a row or column is shown again.
+  tab(grid).rowData = { 3: { hd: 1 } };
+  tab(grid).columnData![1]!.hd = 0;
+  // A cell that the merge used to cover can be used again.
+  tab(grid).cellData![1] = { 1: { v: 'free' } };
+  const sheet = await save(JSON.stringify(grid), original);
+  expect(sheet.model.merges).toEqual(['A4:A5']);
+  expect(sheet.getRow(2).hidden).toBe(false);
+  expect(sheet.getRow(4).hidden).toBe(true);
+  expect(sheet.getColumn(2)).toMatchObject({ width: 20, hidden: false });
+  expect(sheet.getCell('B2').value).toBe('free');
+  // The styles the grid never held stay as the file had them.
+  expect(sheet.getCell('A1')).toMatchObject({ font: { bold: true, name: 'Arial', size: 14 }, border: { bottom: { style: 'thin' } } });
+});
+
+it('leaves the file layout alone for a grid that never held it', async () => {
+  const original = await template();
+  const workbook = await load(original, 1);
+  const captured = restoreWorkbook(workbook, 'Workbook');
+  // What a screen capture adds to every tab.
+  Object.assign(tab(captured), { mergeData: [], rowData: {} });
+  const sheet = await save(JSON.stringify(captured), original);
+  expect(sheet.model.merges).toEqual(['A2:B2']);
+  expect(sheet.getRow(2).hidden).toBe(true);
+});
+
+describe('worksheet tab colors', () => {
+  async function colored() {
+    const book = new ExcelJS.Workbook();
+    for (const [name, tabColor] of [['Data', { argb: 'FF00FF00' }], ['Theme', { theme: 4, tint: 0.4 }], ['Indexed', { indexed: 10 }], ['Plain', undefined]] as const) {
+      book.addWorksheet(name, tabColor && { properties: { tabColor: tabColor as never } }).getCell('A1').value = name;
+    }
+    return new Uint8Array(await book.xlsx.writeBuffer());
+  }
+  const colors = (sheet: ExcelJS.Worksheet) => sheet.workbook.worksheets.map(({ properties }) => properties.tabColor);
+
+  it('keeps every color of a file whose tabs were not recolored', async () => {
+    const original = await colored();
+    const { grid } = await load(original);
+    expect(colors(await save(grid!, original))).toEqual([{ argb: 'FF00FF00' }, { theme: 4, tint: 0.4 }, { indexed: 10 }, undefined]);
+  });
+
+  it.each([true, false])('writes the colors chosen in the grid and clears a removed one (original file: %s)', async withOriginal => {
+    const original = await colored();
+    const grid = workbookGrid((await load(original)).grid);
+    const [data, theme, , plain] = grid.sheetOrder!.map(id => grid.sheets![id]!);
+    data!.tabColor = '';
+    theme!.tabColor = 'rgb(18, 52, 86)';
+    plain!.tabColor = '#f80';
+    const saved = colors(await save(JSON.stringify(grid), withOriginal ? original : undefined));
+    expect(saved).toEqual([undefined, { argb: 'FF123456' }, withOriginal ? { indexed: 10 } : undefined, { argb: 'FFFF8800' }]);
+  });
+
+  it('writes a recolored tab when the file styles did not fit the grid', async () => {
+    const original = await colored();
+    const full = await load(original);
+    const grid = workbookGrid((await load(original, Buffer.byteLength(full.grid!) - 1)).grid);
+    tab(grid).tabColor = '#123456';
+    expect(colors(await save(JSON.stringify(grid), original))[0]).toEqual({ argb: 'FF123456' });
+  });
 });

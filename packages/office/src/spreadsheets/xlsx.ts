@@ -5,7 +5,7 @@ import type { CellValue, Worksheet as ExcelSheet } from 'exceljs';
 import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl';
 import type { IWorkbookData } from '@univerjs/core';
 import { fitTabName, idFor, initialWorkbook, type NumberFormat } from './workbook.js';
-import { checkLimit, checkWorksheets, sheetLimits, type SheetLimits } from './limits.js';
+import { checkWorksheets, limitsWorksheets, sheetLimits, type SheetLimits } from './limits.js';
 import { checkXlsxBudget } from './xlsx-budget.js';
 import { applySheetFeatures, importFeatures } from './xlsx-features.js';
 import { parsePoint } from './references.js';
@@ -218,15 +218,15 @@ export async function saveXlsx({ bytes, edits, limits = {} }: {
   bytes: Uint8Array; edits: SheetEdit[]; limits?: SheetLimits | undefined;
 }) {
   await checkXlsxBudget(bytes, limits);
-  // A no-op copy needs to decode the workbook only when it must check the number of tabs.
-  if (!edits.length && limits.tabs === undefined) return bytes;
+  // A no-op copy needs to decode the workbook only when it must check the worksheets.
+  if (!edits.length && !limitsWorksheets(limits)) return bytes;
   const workbook = await workbookFrom({ bytes });
-  checkLimit(limits, 'tabs', workbook.worksheets.length);
+  if (edits.length) {
+    clearFormulaCaches({ workbook });
+    applyEdits({ workbook, edits });
+  }
+  checkWorksheets(limits, readSheets({ workbook }));
   if (!edits.length) return bytes;
-  readSheets({ workbook });
-  clearFormulaCaches({ workbook });
-  applyEdits({ workbook, edits });
-  readSheets({ workbook });
   const output = new Uint8Array(await workbook.xlsx.writeBuffer());
   await checkXlsxBudget(output, limits);
   return output;
@@ -293,9 +293,9 @@ function freeRenamedSheetNames(workbook: ExcelJS.Workbook, sheets: ExportSheets,
 function writeSheetLayout(workbook: ExcelJS.Workbook, target: ExcelSheet, { sheet, grid, hasOriginal, formats }: {
   sheet: ReturnType<typeof readSheet>; grid: Partial<IWorkbookData>; hasOriginal: boolean; formats: Map<string, NumberFormat[]> | undefined;
 }) {
-  const finish = prepareLayout(grid, target, sheet, hasOriginal);
-  putWorksheet(target, sheet, finish ? [] : formats?.get(sheet.name) ?? []);
-  finish?.();
+  const layout = prepareLayout(grid, target, sheet, hasOriginal);
+  putWorksheet(target, sheet, layout?.ownsStyles ? [] : formats?.get(sheet.name) ?? []);
+  layout?.finish();
   const id = grid.sheetOrder?.find(value => grid.sheets?.[value]?.name === sheet.name);
   if (id !== undefined) applySheetFeatures(workbook, target, grid, id, hasOriginal);
 }

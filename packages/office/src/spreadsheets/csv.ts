@@ -2,7 +2,7 @@ import { detectUnicodeEncoding } from '@jini-ai/core/text';
 import { OfficeError } from '../core/errors.js';
 import { parse } from 'csv-parse/sync';
 import { csvBytes } from './csv-bytes.js';
-import { checkSheetSize } from './limits.js';
+import { checkSheetSize, checkWorksheets, type SheetLimits } from './limits.js';
 import type { SheetCell, SheetEdit, SheetResult, SheetValue } from './ports.js';
 
 /** A number only when writing it back gives the same text, so a saved copy keeps every original value.
@@ -33,7 +33,7 @@ export function readCsv({ bytes }: { bytes: Uint8Array }, detectCsvDelimiter: (t
   return { name: 'Sheet1', rows: records.length, columns, cells };
 }
 
-export function saveCsv({ bytes, edits }: { bytes: Uint8Array; edits: SheetEdit[] }, detectCsvDelimiter: (text: string) => string) {
+export function saveCsv({ bytes, edits, limits = {} }: { bytes: Uint8Array; edits: SheetEdit[]; limits?: SheetLimits | undefined }, detectCsvDelimiter: (text: string) => string) {
   if (edits.some(({ sheet, formula }) => sheet !== 'Sheet1' || formula !== undefined)) {
     throw new OfficeError('bad-format', 'CSV copies support values in a single worksheet.');
   }
@@ -41,8 +41,12 @@ export function saveCsv({ bytes, edits }: { bytes: Uint8Array; edits: SheetEdit[
   const height = edits.reduce((rows, edit) => Math.max(rows, edit.row + 1), sheet.rows);
   const width = edits.reduce((columns, edit) => Math.max(columns, edit.column + 1), sheet.columns);
   checkSheetSize({ rows: height, columns: width });
+  const cells = new Map([...sheet.cells, ...edits].map(cell => [cell.row * 16_384 + cell.column, cell]));
+  // An empty cell is not one when the copy is read back. Check before laying out every row and column.
+  checkWorksheets(limits, [{ name: sheet.name, rows: height, columns: width,
+    cells: [...cells.values()].filter(({ value }) => value !== null && value !== '') }]);
   const rows = Array.from({ length: height }, () => Array<SheetValue>(width).fill(null));
-  for (const { row, column, value } of [...sheet.cells, ...edits]) rows[row]![column] = value;
+  for (const { row, column, value } of cells.values()) rows[row]![column] = value;
   return csvBytes({ rows, escape: false });
 }
 
