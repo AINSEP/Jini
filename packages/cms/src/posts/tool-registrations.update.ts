@@ -125,7 +125,7 @@ async function executePostToolUpdateCommand({ routeDeps, ctx, id, kind, patch, f
         }
         assertHtmlBodyUnchanged({ id, existing, bodyJson: merged.bodyJson, isDeepStrictEqual: routeDeps.isDeepStrictEqual, contentPostReadToolId: routeDeps.contentPostReadToolId });
         priorPost = existing;
-        return updateInverse({ existing, templateChoice: patch.templateChoice, featured: patch.featured });
+        return updateInverse({ existing, publishedAt: patch.publishedAt, templateChoice: patch.templateChoice, featured: patch.featured });
       },
       execute: () => executePostToolUpdate({ routeDeps, ctx, id, merged, patch, featuredMediaId, basisVersion }),
       captureEntityVersion: ({ result }) => result.post.version,

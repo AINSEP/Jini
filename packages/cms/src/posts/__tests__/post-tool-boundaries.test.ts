@@ -180,6 +180,8 @@ it("blocks a real body change to bespoke HTML but permits a structurally equal r
 
 it("records pre-edit presentation and only captures a template when a change was requested", () => {
   const existing = { ...post, publishAt: NOW, featuredMediaId: "cover", templateChoice: "" };
+  expect(updateInverse({ existing, templateChoice: undefined, publishedAt: NOW })).toMatchObject({ publishedAt: null });
+  expect(updateInverse({ existing: { ...existing, publishedAt: NOW }, templateChoice: undefined, publishedAt: null })).toMatchObject({ publishedAt: NOW });
   const baseline = { title: "Concert Notes", slug: "music-reviews", bodyJson: { type: "doc", content: [] }, status: "draft", author: "Jo", showAuthor: true };
   expect(updateInverse({ existing, templateChoice: null })).toEqual({ ...baseline, publishAt: NOW, featuredMediaId: "cover", templateChoice: "" });
   expect(updateInverse({ existing, templateChoice: undefined })).toEqual({ ...baseline, publishAt: NOW, featuredMediaId: "cover" });
