@@ -501,6 +501,11 @@ async function* decodeNdjsonStream(body: AsyncIterable<Uint8Array | string>): As
   yield* parseNdjsonLines({ rawLines: [buffer] });
 }
 
+function ollamaStreamError(line: Record<string, unknown>, apiKey: string): string | undefined {
+  if (typeof line.error !== 'string' || !line.error.trim()) return undefined;
+  return redactSecrets({ input: line.error }, { exactSecrets: [apiKey] }).slice(0, 500);
+}
+
 /** Runs exactly one Ollama `/api/chat` NDJSON streaming request and reduces it into a single outcome. Mirrors `anthropic-messages.ts#runSingleAnthropicRequest`'s `emitEnd` contract — see that function's doc. */
 async function runSingleOllamaRequest(
   options: OllamaTurnOptions,
@@ -525,7 +530,15 @@ async function runSingleOllamaRequest(
 
   let done = false;
   for await (const line of decodeNdjsonStream(body)) {
-    const result = isRecord(line) ? processOllamaLine({ state: state, line: line, onEvent: onEvent, emitEnd: emitEnd }) : null;
+    if (!isRecord(line)) continue;
+    const failure = ollamaStreamError(line, options.apiKey);
+    if (failure) {
+      flushGuardedText({ state, onEvent });
+      onEvent({ type: 'error', message: failure });
+      emitEnd('error');
+      return { finishReason: null, toolCalls: [], text: state.fullText };
+    }
+    const result = processOllamaLine({ state, line, onEvent, emitEnd });
     done = result === 'done';
     if (result === 'break' || done) break;
   }
@@ -604,6 +617,9 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
   while (true) {
     const outcome = await runSingleOllamaRequest(options, messages, emitEnd);
     lastFinishReason = outcome.finishReason;
+    endGuard.checkCompletion(outcome.finishReason, () => {
+      options.onEvent({ type: 'error', message: 'Ollama stream ended before the final record' });
+    });
 
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }, { finishReason: outcome.finishReason }) });
     if (verdict.stop || !executeTool) {
@@ -613,7 +629,10 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
     toolTurns += 1;
 
     const assistantToolCalls = buildOllamaAssistantToolCalls({ toolCalls: outcome.toolCalls });
-    const toolResultMessages = await executeOllamaToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });
+    const batch = await endGuard.runTools(options.signal, executeTool, guarded =>
+      executeOllamaToolCalls({ executeTool: guarded, calls: outcome.toolCalls, onEvent: options.onEvent }));
+    if (!batch) break;
+    const toolResultMessages = batch;
 
     messages = [
       ...messages,

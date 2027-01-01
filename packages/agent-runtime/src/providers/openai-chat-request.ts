@@ -5,7 +5,7 @@ import { providerErrorDetail } from './response-text.js';
 import { pinnedFetch } from './connection-guard.js';
 import { parseSseJsonRecord } from './sse-decode.js';
 import { decodeSseStream, type DecodedSseEvent } from '@jini-ai/core/primitives';
-import { omitKeys } from '@jini-ai/core/records';
+import { isRecord, omitKeys } from '@jini-ai/core/records';
 import { type OpenAiCompatibleRequestInit, type OpenAiStreamState, type OpenAiTurnEvent, type OpenAiCompatibleRequestOutcome } from './openai-chat-types.js';
 import { responseUsage, responsesChoice, applyOpenAiStreamUsage, firstOpenAiChoice, handleOpenAiChoiceDelta, resolveOpenAiToolCalls } from './openai-chat-stream.js';
 import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
@@ -93,7 +93,20 @@ async function requestOpenAiCompatibleStream(
   return { type: 'body', body: response.body };
 }
 
-export type OpenAiFrameResult = 'continue' | 'done' | 'contaminated';
+function streamError(data: Record<string, unknown>): string | null {
+  const response = { value: data.response };
+  if (data.type === 'response.failed' && isRecord(response)) return errorMessage(response.value.error);
+  if (data.type === 'error') return errorMessage(data.error ?? data);
+  return data.error ? errorMessage(data.error) : null;
+}
+
+function errorMessage(value: unknown): string {
+  const record = { value };
+  const message = isRecord(record) ? record.value.message : value;
+  return typeof message === 'string' && message.trim() ? message : 'Provider reported a stream error';
+}
+
+export type OpenAiFrameResult = 'continue' | 'done' | 'contaminated' | { error: string };
 
 /**
  * Reduces one decoded SSE frame into `state`, reporting what the caller's loop should do next:
@@ -107,6 +120,13 @@ export function processOpenAiStreamFrame({ state, frame, onEvent }: { state: Ope
   const data = parseSseJsonRecord({ raw: frame.data });
   if (!data) return 'continue'; // malformed/empty keep-alive frame, or a non-object payload
 
+  const error = streamError(data);
+  if (error) return { error };
+  return processChoice(state, data, responses, onEvent);
+}
+
+function processChoice(state: OpenAiStreamState, data: Record<string, unknown>, responses: boolean,
+  onEvent: (event: OpenAiTurnEvent) => void): OpenAiFrameResult {
   applyOpenAiStreamUsage({ state, data: responses ? responseUsage(data) : data, onEvent });
 
   const choice = responses ? responsesChoice(data) : firstOpenAiChoice({ data: data });
@@ -149,9 +169,10 @@ export async function runOpenAiCompatibleRequest(requiredArgs: Pick<OpenAiCompat
  * after the caller aborted is left to the abort.
  */
 function openAiStreamFailure(
-  { init, cut, complete }: { init: OpenAiCompatibleRequestInit; cut: { readonly error: unknown } | null; complete: boolean },
+  { init, cut, complete }: { init: OpenAiCompatibleRequestInit; cut: { readonly error: unknown } | null; complete: boolean | string },
 ): string | null {
   if (cut) return streamBreakMessage({ provider: init.providerLabel, error: cut.error });
+  if (typeof complete === 'string') return complete;
   if (complete || init.signal?.aborted) return null;
   return `${init.providerLabel} stream ended before a finish reason`;
 }
@@ -159,7 +180,7 @@ function openAiStreamFailure(
 /** Reduces frames into `state` until the stream ends, and says whether it closed with `[DONE]`. */
 async function readOpenAiFrames(
   { init, state, chunks }: { init: OpenAiCompatibleRequestInit; state: OpenAiStreamState; chunks: AsyncIterable<Uint8Array | string> },
-): Promise<boolean> {
+): Promise<boolean | string> {
   for await (const frame of decodeSseStream({ source: chunks })) {
     // No `hasEnded()` re-check at the top of this loop: the only in-loop call to `emitEnd`
     // (contamination, below) is immediately followed by `return`, and every other call site is a
@@ -168,6 +189,7 @@ async function readOpenAiFrames(
     // to decide whether pending tool_use events should still be emitted (a contaminating delta can
     // arrive on a *later* chunk than the one that set `finish_reason`).
     const result = processOpenAiStreamFrame({ state, frame, onEvent: init.onEvent }, { responses: init.responses === true });
+    if (typeof result === 'object') return result.error;
     if (result === 'done') return true;
     if (result === 'contaminated') {
       init.emitEnd('contaminated');
@@ -196,7 +218,7 @@ async function reduceOpenAiCompatibleStream({ init, body }: { init: OpenAiCompat
   flushGuardedText({ state, onEvent });
   const failure = hasEnded() ? null : openAiStreamFailure({ init, cut: watched.failure(), complete: sawDone || state.finishReason !== null });
   if (failure !== null) {
-    onEvent({ type: 'error', message: redactSecrets({ input: failure }, { exactSecrets: init.redactSecretsList }) });
+    onEvent({ type: 'error', message: redactSecrets({ input: failure }, { exactSecrets: init.redactSecretsList }).slice(0, 500) });
     init.emitEnd('error');
   }
 

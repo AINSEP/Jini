@@ -11,7 +11,7 @@ type Request = (input: {
 
 /** OpenAI and Azure share continuation and tool-result ordering; each adapter owns its request/retry state. */
 export async function runOpenAiCompatibleLoop({ options, request }: {
-  options: Pick<OpenAiTurnOptions, 'messages' | 'executeTool' | 'onEvent' | 'maxToolTurns'>; request: Request;
+  options: Pick<OpenAiTurnOptions, 'messages' | 'executeTool' | 'onEvent' | 'maxToolTurns' | 'signal'>; request: Request;
 }, toolResultOptions: Parameters<typeof executeOpenAiToolCalls>[1] = {}): Promise<OpenAiTurnResult> {
   const maxToolTurns = options.maxToolTurns ?? 100;
   const executeTool = options.executeTool;
@@ -31,7 +31,10 @@ export async function runOpenAiCompatibleLoop({ options, request }: {
     }
     toolTurns += 1;
     const assistantToolCalls = buildOpenAiAssistantToolCalls({ toolCalls: outcome.toolCalls });
-    const { toolResultMessages, followUpParts } = await executeOpenAiToolCalls({ executeTool, calls: outcome.toolCalls, onEvent: options.onEvent }, toolResultOptions);
+    const batch = await endGuard.runTools(options.signal, executeTool, guarded =>
+      executeOpenAiToolCalls({ executeTool: guarded, calls: outcome.toolCalls, onEvent: options.onEvent }, toolResultOptions));
+    if (!batch) break;
+    const { toolResultMessages, followUpParts } = batch;
     messages = [
       ...messages,
       buildOpenAiAssistantToolCallMessage({ text: outcome.text, toolCalls: assistantToolCalls }),

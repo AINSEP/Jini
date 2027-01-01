@@ -229,15 +229,28 @@ type AdapterLoopEvent = Parameters<Parameters<ProviderTurnAdapters['anthropic']>
   | Parameters<Parameters<ProviderTurnAdapters['openai']>[0]['onEvent']>[0]
   | Parameters<Parameters<ProviderTurnAdapters['google']>[0]['onEvent']>[0];
 
+function hasAnswer(event: AdapterLoopEvent): boolean {
+  return event.type === 'tool_use' || (event.type === 'text_delta' && Boolean(event.delta.trim()));
+}
+
 /** Projects adapter events and retains the adapter end reason, which overrides the raw stop code. */
 function forwardAdapterEvents(
   { input, projection }: { input: InternalTurnInput; projection: ReturnType<typeof createToolProjection> },
   { errorFromContentPrefix = false }: { errorFromContentPrefix?: boolean } = {},
 ) {
   let endReason: string | null = null;
+  // Google already validates the candidate against its own finish reason.
+  let needsAnswer = input.protocol !== 'google';
   const onEvent = (event: AdapterLoopEvent): void => {
     if (event.type === 'fabricated_role_marker') return;
-    if (event.type === 'end') endReason = event.reason;
+    if (hasAnswer(event)) needsAnswer = false;
+    if (event.type === 'end') {
+      if (needsAnswer && event.reason === 'stop') {
+        projection.onEvent({ type: 'error', message: 'Provider returned no text or tool calls' });
+        event = { type: 'end', reason: 'error' };
+      }
+      endReason = event.reason;
+    }
     if (event.type === 'tool_result') {
       const content = describeToolResultContent(event.content);
       input.onEvent({ type: 'tool_result', toolUseId: event.toolUseId, content, isError: event.isError || (errorFromContentPrefix && content.startsWith(TOOL_ERROR_PREFIX.trimEnd())) });

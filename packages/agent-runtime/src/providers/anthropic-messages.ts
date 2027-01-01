@@ -704,6 +704,9 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
   while (true) {
     const outcome = await runSingleAnthropicRequest(options, messages, emitEnd, retry);
     lastStopReason = outcome.stopReason;
+    endGuard.checkCompletion(outcome.stopReason, () => {
+      options.onEvent({ type: 'error', message: 'Anthropic stream ended before a stop reason' });
+    });
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.stopReason === 'tool_use', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }, { finishReason: outcome.stopReason }) });
     if (verdict.stop || !executeTool) {
       // A completed provider request still reports its calls at the host tool-step limit.
@@ -718,7 +721,10 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
     emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
 
     const assistantContent = buildAnthropicAssistantContent({ text: outcome.text, toolCalls: outcome.toolCalls });
-    const toolResultBlocks = await executeAnthropicToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });
+    const batch = await endGuard.runTools(options.signal, executeTool, guarded =>
+      executeAnthropicToolCalls({ executeTool: guarded, calls: outcome.toolCalls, onEvent: options.onEvent }));
+    if (!batch) break;
+    const toolResultBlocks = batch;
 
     messages = [
       ...messages,

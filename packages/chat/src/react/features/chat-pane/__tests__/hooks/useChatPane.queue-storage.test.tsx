@@ -262,3 +262,20 @@ it('keeps queued messages live when a browser storage adapter is recreated on re
   expect(transport.calls.map(call => call.input.history.at(-1)?.content)).toEqual(['start', 'next']);
   expect(createBrowserChatQueueStorage({ prefix }).read({ conversationId: 'queue-a' })).toBeNull();
 });
+
+it.each(['cancel', 'send'])('keeps another tab’s revision after %s of the older queued message', async action => {
+  const storage = createBrowserChatQueueStorage({ prefix: 'revision-' + action });
+  const save = (text: string) => storage.write({ conversationId: 'queue-a', value: JSON.stringify([{ id: 'shared', text }]) });
+  save('original');
+  const pane = open(storage);
+  expect(pane.result.current.queuedMessages).toMatchObject([{ text: 'original' }]);
+  save('revised');
+  if (action === 'send') {
+    await act(() => pane.result.current.sendQueuedMessageNow({ id: 'shared' }));
+    expect(pane.transport.calls[0]?.input.history.at(-1)?.content).toBe('original');
+  } else {
+    act(() => pane.result.current.cancelQueuedMessage({ id: 'shared' }));
+  }
+  pane.unmount();
+  expect(open(storage).result.current.queuedMessages).toMatchObject([{ text: 'revised', restored: true }]);
+});

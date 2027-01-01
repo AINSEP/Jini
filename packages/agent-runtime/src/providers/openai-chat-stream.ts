@@ -85,7 +85,12 @@ export function responsesChoice(data: Record<string, unknown>): Record<string, u
   if (data.type === 'response.output_text.delta' || data.type === 'response.refusal.delta') {
     return { delta: { content: data.delta } };
   }
-  if (data.type !== 'response.completed' || !isRecord(data.response)) return null;
+  if (!isRecord(data.response)) return null;
+  if (data.type === 'response.incomplete') {
+    const detail = data.response.incomplete_details;
+    return isRecord(detail) && detail.reason === 'max_output_tokens' ? { finish_reason: 'length' } : null;
+  }
+  if (data.type !== 'response.completed') return null;
   const output: unknown[] = Array.isArray(data.response.output) ? data.response.output : [];
   const calls = output.filter(isRecord).filter(item => item.type === 'function_call');
   const tools = calls.map((item, index) => ({ index, id: item.call_id, function: item }));
