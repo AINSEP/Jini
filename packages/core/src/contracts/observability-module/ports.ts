@@ -98,25 +98,8 @@ export interface AgentRunTracker extends TrackerScope { end(outcome: AgentRunTra
 /** Fixed labels and ids only (a tool id, a run id): never user text, paths, or values a caller sent. */
 export { admitTelemetryAttributes, createTelemetryAttributeDiagnostic, isTelemetryAlias, telemetryAliasScope } from '../telemetry-attributes.js';
 
-/** Work that already happened, measured where it ran (a browser page, a child process). Calling a
- * tracker's start and end back to back would time the delivery instead, so the times are handed over.
- * `kind` and `name` are fixed labels, bounded like every other signal: a route pattern, never a raw path. */
-export interface FinishedOperation {
- kind: string;
- name: string;
- /** Epoch milliseconds. */
- startedAt: number;
- durationMs: number;
- outcome: string;
- failed: boolean;
- attributes?: OperationAttributes;
- traceparent?: string;
- /** The trace to save it under when there is no `traceparent`, for work whose trace id is the app's
-  * own (a run's id). Optional to honor: a port that only understands `traceparent` ignores it. */
- traceId?: string;
- /** IDs already propagated by this completed span. A receiver must preserve any existing row. */
- spanContext?: TraceIds;
-}
+import type { FinishedOperation } from './finished-operation.js';
+export type { FinishedOperation };
 /** Which part of the app an error came from. */
 export type ErrorOrigin = 'server' | 'page' | 'window' | 'ai' | 'job' | 'outside' | (string & {});
 /**

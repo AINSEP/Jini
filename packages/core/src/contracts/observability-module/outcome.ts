@@ -3,7 +3,7 @@ export interface RecordedOutcome {
   readonly reasonCode: string;
 }
 
-const labels = new Map<string, RecordedOutcome['result']>([
+const labels: ReadonlyMap<string, RecordedOutcome['result']> = new Map<string, RecordedOutcome['result']>([
   ['error', 'failed'], ['failed', 'failed'], ['denied', 'refused'], ['refused', 'refused'],
   ['canceled', 'cancelled'], ['cancelled', 'cancelled'], ['interrupted', 'interrupted'],
   ['limited', 'limited'], ['quota_exceeded', 'limited'], ['rate_limited', 'limited'],
@@ -34,16 +34,4 @@ export function recordedOutcome(input: {
   return { result, reasonCode: code ?? result.toUpperCase() };
 }
 
-/** Describe a choice the caller already made. Only delivery failures are contained here. */
-export function recordFallback(input: {
-  port: Partial<Pick<import('../observability.js').ObservabilityPort, 'reportError'>> | undefined;
-  wanted: string; used: string; reasonCode: string; error: unknown;
-}): void {
-  try {
-    const { wanted, used, reasonCode, error } = input;
-    const delivery = input.port?.reportError?.({ error, context: {
-      operation: 'fallback', level: 'warning', attributes: { wanted, used, reasonCode },
-    } });
-    void Promise.resolve(delivery).catch(() => {});
-  } catch { /* The caller owns both the failure and the fallback. */ }
-}
+export { recordFallback } from '../../errors/idioms.js';

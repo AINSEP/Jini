@@ -266,7 +266,7 @@ class FakeChild extends EventEmitter {
 
 // probe-tree tells a real spawned child from a test double with `instanceof ChildProcess`.
 vi.mock('node:child_process', async (importOriginal) => ({
-  ChildProcess: (await importOriginal<typeof import('node:child_process')>()).ChildProcess,
+  ...await importOriginal<typeof import('node:child_process')>(),
   spawn: vi.fn(),
 }));
 

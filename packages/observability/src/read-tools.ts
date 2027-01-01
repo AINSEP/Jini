@@ -256,7 +256,7 @@ Keywords: startup, launch time, slow to start. Example requests: "why does the a
     description: `Read product event counts, first and last sightings and sampling information.
 Use when: The user asks how often a feature was used.
 Don't use when: You need individual activity or page performance.
-Arguments: Optional: sinceIso, untilIso, appVersion, limit. Times use ISO-8601.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit. Times use ISO-8601.
 Returns: { rows, truncated, recording? }. Each row has name, count, firstSeenAt, lastSeenAt and sampled.
 Side effects: None.
 Fails when: An argument is invalid, the read fails or the caller lacks system.read.

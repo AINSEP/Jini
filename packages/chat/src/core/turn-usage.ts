@@ -56,6 +56,23 @@ function producesReplyOutput({ event }: { event: AgentEvent }, _optional = {}): 
   return !['usage', 'status', 'raw'].includes(event.kind);
 }
 
+function cumulativeCost(event: UsageEvent) {
+  return validCost(event.cumulativeCostUsd) ??
+    (event.sessionCost?.currency === 'USD' ? validCost(event.sessionCost.amount) : undefined);
+}
+
+function sessionDelta(snapshot: number, charged: number) {
+  return snapshot < charged ? snapshot : snapshot - charged;
+}
+
+function alreadyCharged(event: UsageEvent, agentId: string, seen: Set<string>) {
+  if (!event.usageId) return false;
+  const key = JSON.stringify([agentId, event.costSessionId, event.usageId]);
+  if (seen.has(key)) return true;
+  seen.add(key);
+  return false;
+}
+
 /** Resolve one charge against this agent/session's last snapshot. State is local to an
  * ordered transcript projection; revisiting a session keeps its baseline. A lower snapshot
  * starts a new counter epoch (some CLIs reset their counter on resume). O(1) map access. */
@@ -64,11 +81,8 @@ function usageCost({ event, agentId, sessions, currency = 'USD' }: { currency?: 
   if (!sessionId) return validCost(event.costUsd);
   const key = JSON.stringify([agentId, sessionId, currency]);
   const chargedUsd = sessions.get(key)?.chargedUsd ?? 0;
-  const cumulative = validCost(event.cumulativeCostUsd) ??
-    (event.sessionCost?.currency === 'USD' ? validCost(event.sessionCost.amount) : undefined);
-  let snapshotCost: number | undefined;
-  if (cumulative !== undefined) snapshotCost = cumulative < chargedUsd ? cumulative : cumulative - chargedUsd;
-  const cost = cumulative === undefined ? validCost(event.costUsd) : snapshotCost;
+  const cumulative = cumulativeCost(event);
+  const cost = cumulative === undefined ? validCost(event.costUsd) : sessionDelta(cumulative, chargedUsd);
   // Interim interrupted-segment charges are already paid; later snapshots subtract them.
   // After a counter reset the new snapshot, rather than the old epoch's total, is the baseline.
   sessions.set(key, { sessionId, chargedUsd: cumulative ?? chargedUsd + (cost ?? 0) });
@@ -109,11 +123,7 @@ export function turnUsage({ events }: { events: readonly AgentEvent[] | undefine
   let total: UsageEvent | undefined;
   for (const event of events ?? []) {
     if (event.kind !== 'usage') continue;
-    if (event.usageId) {
-      const key = JSON.stringify([agentId, event.costSessionId, event.usageId]);
-      if (seen.has(key)) continue;
-      seen.add(key);
-    }
+    if (alreadyCharged(event, agentId, seen)) continue;
     total ??= { kind: 'usage' };
     addCounts({ total, from: event });
     accumulateCostAndStopReason({ total, event, agentId, sessions });

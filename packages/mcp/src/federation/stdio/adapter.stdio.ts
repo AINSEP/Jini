@@ -1,4 +1,4 @@
-import { startProcessTrace } from '@jini-ai/platform/process';
+import { startProcessTrace } from '@jini-ai/core/contracts/runtime/process';
 import type { FederationMessages } from "../messages.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import os from "node:os";

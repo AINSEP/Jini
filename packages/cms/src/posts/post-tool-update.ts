@@ -130,20 +130,26 @@ export function assertHtmlBodyUnchanged(required: { id: string; existing: PostRe
  * cleared schedule or image back too. `templateChoice` is recorded only when the call sends one.
  * @complexity O(1).
  */
-export function updateInverse(required: { existing: PostRecord; templateChoice: string | null | undefined; featured?: boolean | undefined }) {
+export function updateInverse(required: { existing: PostRecord; templateChoice: string | null | undefined; publishedAt?: string | null | undefined; featured?: boolean | undefined }) {
   const { existing, templateChoice, featured } = required;
   return {
     title: existing.title,
     slug: existing.slug,
     bodyJson: existing.bodyJson,
     status: existing.status,
-    publishedAt: existing.publishedAt ?? null,
-    publishAt: existing.publishAt ?? null,
+    ...publicationDatesForUndo(existing, 'publishedAt' in required ? required.publishedAt : null),
     featuredMediaId: existing.featuredMediaId ?? null,
     author: existing.author ?? null,
     showAuthor: existing.showAuthor ?? false,
     // Only capture this field for a featured edit so older schemas remain writable.
     ...(featured !== undefined ? { featured: existing.featured ?? false } : {}),
     ...(templateChoice !== undefined ? { templateChoice: existing.templateChoice ?? null } : {}),
+  };
+}
+
+function publicationDatesForUndo(existing: PostRecord, publishedAt: string | null | undefined) {
+  return {
+    publishAt: existing.publishAt ?? null,
+    ...(publishedAt !== undefined ? { publishedAt: existing.publishedAt ?? null } : {}),
   };
 }

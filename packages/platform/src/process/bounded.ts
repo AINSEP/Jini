@@ -1,4 +1,4 @@
-import { startProcessTrace } from './recording.js';
+import { startProcessTrace } from '@jini-ai/core/contracts/runtime/process';
 import { spawn, type ChildProcess, type ChildProcessByStdio } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import type { Readable, Writable } from 'node:stream';

@@ -57,9 +57,13 @@ export class SqlTermRepo implements TermRepoPort, TermListPort, ImportableTermRe
    *  trash-filtered) already turns a trashed term into a 404 before this runs; this is defense in
    *  depth against a race between that read and this write. */
   async update(row: Term): Promise<unknown> {
-    const expectedVersion = row.version - 1;
+    // A legacy first slug claim carries the inserted version. Advance it atomically,
+    // just as for a rename, so competing claims cannot replace each other.
+    const firstClaim = row.version === 1 && row.slug !== undefined;
+    const next = firstClaim ? { ...row, version: 2 } : row;
+    const expectedVersion = next.version - 1;
     const updated = await this.kernel.run((db) => {
-      const { id: _id, workspace_id: _workspaceId, ...values } = toTermRow({ workspaceId: this.workspaceId, row });
+      const { id: _id, workspace_id: _workspaceId, ...values } = toTermRow({ workspaceId: this.workspaceId, row: next });
       return db
         .withTables<LiveJoinTableViews>()
         .updateTable(this.tables.terms)
@@ -67,6 +71,7 @@ export class SqlTermRepo implements TermRepoPort, TermListPort, ImportableTermRe
         .where("workspace_id", "=", this.workspaceId)
         .where("id", "=", row.id)
         .where("version", "=", expectedVersion)
+        .$if(firstClaim, query => query.where("slug", "is", null).where("taxonomy_id", "=", row.taxonomyId))
         .where(termIsLive({ tables: this.tables }))
         .executeTakeFirst();
     }).catch((err: unknown) => {
@@ -76,7 +81,7 @@ export class SqlTermRepo implements TermRepoPort, TermListPort, ImportableTermRe
     if (updated.numUpdatedRows === 0n && await this.findById({ id: row.id })) {
       throw new TaxonomyVersionConflictError({ message: `expected version ${expectedVersion} for term '${row.id}'` });
     }
-    return row;
+    return next;
   }
 
   async findById({ id }: { id: string }): Promise<{ id: string; taxonomyId: string; name?: string } | null> {

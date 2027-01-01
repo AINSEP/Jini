@@ -300,21 +300,25 @@ function shortenedEvent(event: AiTraceEvent): boolean {
   return [event.input, event.output, event.reasoning, event.errorContent].some(field => field?.truncated);
 }
 
+function eventStatements(event: AiTraceEvent, defaults: AiRecording['settings']) {
+  const row = aiTraceStatement({ event, settings: defaults });
+  // A model turn and its inferred run metadata must be admitted and committed together.
+  const statements = [row];
+  if (event.kind === 'run_finished') statements.push(...attemptStatements(event, defaults));
+  if (event.kind === 'model_turn') {
+    if (typeof event.model === 'string' && event.model.trim()) statements.push(fillRunModel({ event, settings: defaults }));
+    if (event.input !== null) statements.push(fillRunInput({ event, settings: defaults }));
+  }
+  const toolIncident = event.kind === 'tool_call' ? toolFailureStatements({ event, settings: defaults }) : [];
+  return [...statements, ...toolIncident];
+}
+
 /** Writes one AI event's rows, then tells the sampler about the run boundary it marks. */
 function aiEventRecorder({ queue, settings: defaults, sampler, evidence }: AiRecording) {
   return (event: AiTraceEvent): void => {
     queue.writeRecord(async (db, cache) => {
       const rule = await evidence.rule(db, cache, event.traceId);
-      const row = aiTraceStatement({ event, settings: defaults });
-      // A model turn and its inferred run metadata must be admitted and committed together.
-      const statements = [row];
-      if (event.kind === 'run_finished') statements.push(...attemptStatements(event, defaults));
-      if (event.kind === 'model_turn') {
-        if (typeof event.model === 'string' && event.model.trim()) statements.push(fillRunModel({ event, settings: defaults }));
-        if (event.input !== null) statements.push(fillRunInput({ event, settings: defaults }));
-      }
-      const toolIncident = event.kind === 'tool_call' ? toolFailureStatements({ event, settings: defaults }) : [];
-      await writeEvidence(db, [...statements, ...toolIncident], rule);
+      await writeEvidence(db, eventStatements(event, defaults), rule);
       // A failed run is also an error, listed beside the ones hosts report.
       if (event.kind === 'run_finished' && event.outcome === 'failed') {
         await saveRunFailure(db, cache, { event, settings: defaults, evidence });

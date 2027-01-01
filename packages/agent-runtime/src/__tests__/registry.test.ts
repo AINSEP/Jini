@@ -72,7 +72,7 @@ describe('registry', () => {
       .toEqual(['--effort', 'high']);
   });
 
-  it('claude names its default level for a legacy level, a level from another runtime, or none', () => {
+  it('claude names its default level for a legacy or foreign level and delegates an unconfigured launch', () => {
     const claude = getAgentDef({ id: 'claude' })!;
     agentCapabilities.set('claude', { effort: true });
     const effortOf = (options: Record<string, unknown>) => {
@@ -84,6 +84,9 @@ describe('registry', () => {
     // stderr and run at the default, looking like the setting had applied.
     expect(effortOf({ reasoning: 'minimal' })).toEqual(['--effort', 'medium']);
     expect(effortOf({})).toEqual(['--effort', 'medium']);
+    expect(effortOf({ capabilities: { effort: true } })).toEqual([]);
+    expect(effortOf({ model: 'claude-sonnet-4-5' })).toEqual(['--effort', 'high']);
+    expect(effortOf({ model: 'claude-fable-5-2' })).toEqual(['--effort', 'medium']);
     expect(effortOf({ reasoning: 'max', model: 'claude-opus-4-7' })).toEqual(['--effort', 'xhigh']);
   });
 

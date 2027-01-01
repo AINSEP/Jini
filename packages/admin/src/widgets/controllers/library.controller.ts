@@ -34,7 +34,8 @@ export function createWidgetsLibraryController({ api }: { api: AdminWidgetsPort 
   async function confirmTrash(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
     const widget = store.getSnapshot().pendingTrash;
     if (!widget || store.getSnapshot().trashingId === widget.id) return;
-    const ticket = ++trashGeneration;
+    trashGeneration += 1;
+    const ticket = trashGeneration;
     store.set({ patch: { trashingId: widget.id, error: null } });
     try {
       await api.trashWidget({ id: widget.id }, { signal: store.signal });

@@ -31,6 +31,7 @@ describe('@jini-ai/server barrel', () => {
       'DEFAULT_DAEMON_BIND_HOST',
       'JINI_PROFILES',
       'LOCAL_DAEMON_PRINCIPAL',
+      'attachGlue',
       'buildDaemonDbOperations',
       'classifyRunFailureForRetry',
       'closeHttpServer',

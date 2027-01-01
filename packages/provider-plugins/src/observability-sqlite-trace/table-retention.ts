@@ -1,5 +1,5 @@
 import type { SqliteTraceDatabase } from './contract.js';
-import type { TraceRetention } from './retention.js';
+import type { TraceRetention } from './retention-policy.js';
 
 type Limits = NonNullable<TraceRetention['tableLimits']>;
 const ORDER = [

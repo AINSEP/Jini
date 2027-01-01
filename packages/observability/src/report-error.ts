@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { requestIncidents } from '@jini-ai/core/errors/request-incidents';
+import { channel } from 'node:diagnostics_channel';
+import { requestIncidentChannel, requestIncidents } from '@jini-ai/core/errors/request-incidents';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { AsyncLocalStorage } from "node:async_hooks";
 
@@ -26,6 +27,8 @@ type Attributes = Readonly<Record<string, string | number>>;
 /** Per-request state: did anything inside this request report an error yet? */
 export interface ErrorReportScope { reported: boolean; errors?: WeakMap<ObservabilityPort, WeakSet<object>> }
 
+const incidentScope = new AsyncLocalStorage<WeakMap<object, string>>();
+channel(requestIncidentChannel).bindStore(incidentScope);
 const requestScope = new AsyncLocalStorage<ErrorReportScope>();
 
 /**
@@ -94,7 +97,7 @@ function deliverErrorReport(
 }
 
 function requestReceipt(key: object | undefined) {
-  const receipts = requestIncidents();
+  const receipts = requestIncidents(incidentScope);
   if (!receipts || !key) return undefined;
   const incidentId = mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
   return { incidentId, accept: () => receipts.set(key, incidentId) };

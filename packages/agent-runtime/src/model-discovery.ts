@@ -1,6 +1,6 @@
 import { isOpenCodeAgent, OPENCODE_NO_FREE_MODEL } from '@jini-ai/core/contracts/agents';
 import { openCodePin } from './defs/opencode/model-policy.js';
-import { recordFallback } from '@jini-ai/core/contracts/observability-module';
+import { recordFallback } from '@jini-ai/core/errors/idioms';
 import { createHash } from 'node:crypto';
 import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime/startup-timing';
 import type {

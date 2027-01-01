@@ -16,6 +16,7 @@ import type { LocaleOption } from '../../features/language/types.js';
 export type { LocaleOption } from '../../features/language/types.js';
 
 export interface LanguageMenuProps {
+  useMenuKeyboardHook?: typeof useMenuKeyboard;
   /** Supported locales and their display labels — host-supplied, not hardcoded. */
   locales: LocaleOption[];
   locale: string;
@@ -154,6 +155,7 @@ export function useLanguageMenu(locales: LocaleOption[], locale: string): UseLan
  * classes on the popover; the host supplies the actual transition.
  */
 export function LanguageMenu({
+  useMenuKeyboardHook = useMenuKeyboard,
   locales,
   locale,
   onLocaleChange,
@@ -163,7 +165,7 @@ export function LanguageMenu({
   useLanguageMenu: useLanguageMenuHook = useLanguageMenu,
 }: LanguageMenuProps) {
   const { open, toggle, close, containerRef, activeLabel } = useLanguageMenuHook(locales, locale);
-  const { menuRef, triggerRef, onTriggerKeyDown, onMenuKeyDown } = useMenuKeyboard({ open, onOpen: toggle, onClose: close });
+  const { menuRef, triggerRef, onTriggerKeyDown, onMenuKeyDown } = useMenuKeyboardHook({ open, onOpen: toggle, onClose: close });
 
   return (
     <div className="lang-menu-wrap" ref={containerRef}>

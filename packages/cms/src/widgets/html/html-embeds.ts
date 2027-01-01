@@ -436,7 +436,7 @@ function resolveMarker(marker: EmbedMarker, resolve: Parameters<typeof substitut
 }
 
 type WidgetContext = { inForm: boolean; inList: boolean };
-const listTags = new Set(["ul", "ol", "menu"]);
+const listTags: ReadonlySet<string> = new Set(["ul", "ol", "menu"]);
 
 // Lazily parse the same normalized source once. Location offsets match the marker scanner.
 function widgetContexts(html: string) {
