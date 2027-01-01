@@ -111,7 +111,7 @@ export interface ErrorReport { error: unknown; context: {
  /** Browser error and linked causes in traversal order, without their messages. */
  browserReasons?: readonly {
    errorType: string | null; errorCode: string | null;
-   locations: readonly import('./rows.js').ErrorLocation[];
+   locations: readonly import('./error-location.js').ErrorLocation[];
  }[];
  operation: string; attributes?: OperationAttributes; level?: 'warning' | 'error'; trace?: TraceIds; incidentId?: string; label?: string;
  /** Absent is stored as not known. A server that accepts a browser's reports sets this itself. */
