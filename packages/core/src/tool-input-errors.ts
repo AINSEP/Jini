@@ -17,11 +17,14 @@ import { redactSecrets } from './redact.js';
  * the message.
  */
 export class ToolInputError extends Error {
+  /** Only before any card, write or other external effect. Omit when the outcome is uncertain. */
+  declare readonly dispatch?: 'not-dispatched';
   declare readonly recordIds?: readonly string[];
 
-  constructor({ message, recordIds }: { message: string; recordIds?: readonly string[] }, optional: ErrorOptions = {}) {
+  constructor({ message, recordIds, dispatch }: { message: string; dispatch?: 'not-dispatched'; recordIds?: readonly string[] }, optional: ErrorOptions = {}) {
     super(message, optional);
     this.name = 'ToolInputError';
+    if (dispatch === 'not-dispatched') this.dispatch = dispatch;
     const validated = ToolInputError.validateRecordIds(recordIds);
     if (validated) Object.defineProperty(this, 'recordIds', { value: validated });
   }

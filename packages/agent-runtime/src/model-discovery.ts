@@ -1,3 +1,6 @@
+import { isOpenCodeAgent, OPENCODE_NO_FREE_MODEL } from '@jini-ai/core/contracts/agents';
+import { currentOffers, openCodePin } from './defs/opencode/model-discovery.js';
+import { recordFallback } from '@jini-ai/core/errors/idioms';
 import { createHash } from 'node:crypto';
 import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime/startup-timing';
 import type {
@@ -16,9 +19,9 @@ import type {
 import type { AgentDiscoveryConfiguration, ModelDiscoveryProbes, VerifiedModelSettings } from './model-discovery-types.js';
 import { RuntimeSelectionError } from '@jini-ai/core/contracts/agents';
 import { readModelConfiguration } from './model-discovery-config.js';
-import { ModelProbeError, ProbeTimeout, validateRuntimeModelSelection, modelIdentityKind, modelReasoningOptions, normalizeReasoningSelection, normalizeDiscoveredModels } from './core/model-discovery-shared.js';
+import { ModelProbeError, validateRuntimeModelSelection, modelIdentityKind, modelReasoningOptions, normalizeReasoningSelection, normalizeDiscoveredModels } from './core/model-discovery-shared.js';
 import { inDiscoveryTurn, withAgentTurn } from './agent-turns.js';
-import { withCatalogPlace } from './catalog-place.js';
+import { withCatalogPlace, diagnostic, cachedAnswer, lastGoodSnapshot } from './catalog-place.js';
 import { withModelProbeTimeout } from './probe-clock.js';
 export { ModelProbeError, modelIdentityKind, normalizeDiscoveredModels } from './core/model-discovery-shared.js';
 export { withModelProbeTimeout };
@@ -33,7 +36,6 @@ const CONFIG_FIRST_AGENTS = ['claude', 'codebuddy'];
 const NO_CONCRETE_EVIDENCE = 'The configured selection has no concrete model evidence.';
 const RESUMED_MODEL_REQUIRED: DefaultModelResolution = { status: 'unresolved', reason: 'Resumed session model metadata is required.' };
 
-type Diagnostic = ModelCatalogSnapshot['diagnostics'][number];
 type ScopedConfiguration = Awaited<ReturnType<typeof readModelConfiguration>>;
 
 function recentModel(config: ScopedConfiguration): Pick<ModelCatalogSnapshot, 'recentModel'> {
@@ -54,44 +56,6 @@ function selectionSource(catalog: ModelCatalogSnapshot, config: ScopedConfigurat
 /** Hash all launch-affecting state, including env credentials; none of the raw material escapes. */
 export function modelLaunchFingerprint({ context }: { context: ModelDiscoveryContext }, { configMaterial = '' }: { configMaterial?: string | undefined } = {}): string {
   return createHash('sha256').update(JSON.stringify({ ...context, env: Object.entries(context.env).sort(([a], [b]) => a.localeCompare(b)), configMaterial })).digest('hex');
-}
-const DIAGNOSTIC_MESSAGES: Record<Diagnostic['code'], string> = {
-  timeout: 'Model discovery timed out or was cancelled.',
-  'auth-missing': 'CLI credentials are unavailable.',
-  'unsupported-version': 'Native metadata discovery is unavailable for this version.',
-  'malformed-response': 'Native metadata contained no usable catalog.',
-  offline: 'Model discovery could not reach its source.',
-};
-function probeErrorCode(error: unknown) {
-  return error instanceof ModelProbeError ? error.code : 'offline';
-}
-function diagnostic(error: unknown): Diagnostic {
-  // Never stringify vendor errors: stderr/HTTP bodies may include credentials or OAuth URLs.
-  const code = error instanceof ProbeTimeout ? 'timeout' : probeErrorCode(error);
-  return { code, message: DIAGNOSTIC_MESSAGES[code] };
-}
-function isUnexpired(snapshot: ModelCatalogSnapshot, now: number): boolean {
-  return Date.parse(snapshot.expiresAt) > now;
-}
-/** What a stale-while-revalidate caller may see: a recorded failure, else the last good catalog aged to `stale` once expired. */
-function lastGoodSnapshot(cached: ModelCacheEntry, now: number): ModelCatalogSnapshot | undefined {
-  if (cached.failed) return cached.failed;
-  if (!cached.good) return undefined;
-  return { ...cached.good, freshness: isUnexpired(cached.good, now) ? cached.good.freshness : 'stale' };
-}
-/** A cached catalog that needs no refresh: the cooling-down failure, else an unexpired good catalog. */
-function settledAnswer(cached: ModelCacheEntry, now: number, { staleWhileRevalidate }: { staleWhileRevalidate: boolean }): ModelCatalogSnapshot | undefined {
-  if (cached.retryAt && cached.retryAt > now && cached.failed) return cached.failed;
-  if (staleWhileRevalidate || cached.failed || !cached.good) return undefined;
-  return isUnexpired(cached.good, now) ? cached.good : undefined;
-}
-/** Answer from the scope's cache entry, or undefined when a refresh must start. */
-function cachedAnswer(
-  { cached, now }: { cached: ModelCacheEntry; now: number },
-  { force, staleWhileRevalidate }: { force: boolean; staleWhileRevalidate: boolean },
-): ModelCatalogSnapshot | Promise<ModelCatalogSnapshot> | undefined {
-  if (cached.pending) return (staleWhileRevalidate && lastGoodSnapshot(cached, now)) || cached.pending;
-  return force ? undefined : settledAnswer(cached, now, { staleWhileRevalidate });
 }
 /** Native default metadata outranks a config guess (Grok can route despite its TOML). */
 function pickSelection({ agentId, context, configSelection, result }: { agentId: string; context: ModelDiscoveryContext; configSelection: string | undefined; result: ModelProbeResult }): string | undefined {
@@ -143,7 +107,8 @@ function resolveFromCatalog(
   { context, catalog, config, fingerprint, resolvedAt }: { context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot; config: ScopedConfiguration; fingerprint: string; resolvedAt: string },
 ): DefaultModelResolution {
   if (missingResumedModel(context)) return RESUMED_MODEL_REQUIRED;
-  const selection = context.model || context.resumedModelId || catalog.defaultSelectionId || configuredOrRecent(config)
+  const requested = context.model || context.resumedModelId;
+  const selection = requested || catalog.defaultSelectionId || configuredOrRecent(config)
     || firstLaunchModel({ context, catalog });
   if (!selection) return { status: 'unresolved', reason: 'Native metadata did not resolve a default; pick a concrete model.' };
   const row = findRow(catalog.models, selection);
@@ -204,6 +169,8 @@ async function primeFromDisk(env: DiscoveryEnv, scope: Scope) {
 }
 
 function failureSnapshot(env: DiscoveryEnv, { cached, deps, fingerprint }: Scope, error: unknown): ModelCatalogSnapshot {
+  recordFallback({ port: deps.observability, wanted: 'model-list', used: cached.good ? 'cache' : 'offline',
+    reasonCode: 'CATALOG_UNAVAILABLE', error });
   const retryAt = cached.retryAt as number;
   // Outer inventory caches must retry failed refreshes on the negative lifetime too.
   if (cached.good) return { ...cached.good, freshness: 'stale', expiresAt: new Date(retryAt).toISOString(), diagnostics: [diagnostic(error)] };
@@ -316,16 +283,24 @@ async function discover({ env, context, deps, signal, force, staleWhileRevalidat
   let state: Awaited<ReturnType<typeof scoped>>;
   try { state = await scoped(env, { context, deps, signal }); }
   catch (error) {
+    recordFallback({ port: deps.observability, wanted: 'model-list', used: 'offline', reasonCode: 'CONFIG_UNAVAILABLE', error });
     return offlineSnapshot({ fingerprint: modelLaunchFingerprint({ context }), now: deps.clock.now(), fallback: env.configuration.fallbackModels() }, { issue: diagnostic(error) });
   }
   const now = deps.clock.now();
   const scope: Scope = { context, deps, signal, ...state, cached: deps.cache.get(state.key) || {}, now, trace };
+  // A probe already in flight predates the local rejection.
+  if (context.rejectedOpenCodeModel && scope.cached.pending) await scope.cached.pending;
   const hit = cachedAnswer({ cached: scope.cached, now }, { force, staleWhileRevalidate });
   const readsDisk = staleWhileRevalidate && readsDiskFirst(env, scope);
   if (hit && !readsDisk) return observeCachedAnswer({ answer: hit, trace });
   // Only await on the disk path: any other await here would let a concurrent caller start a second probe.
   const joined = readsDisk ? await primeFromDisk(env, scope) : undefined;
   if (joined) return joined;
+  return startRefresh(env, scope, staleWhileRevalidate);
+}
+
+function startRefresh(env: DiscoveryEnv, scope: Scope, staleWhileRevalidate: boolean) {
+  const { deps, now } = scope;
   const pending = refresh(env, scope);
   scope.cached.pending = pending; deps.cache.set(scope.key, scope.cached);
   evictSettledScopes(deps.cache);
@@ -377,6 +352,7 @@ export type ModelDiscoveryDefinition = Partial<AgentModelDiscoveryPort> & {
   fallbackModels?: readonly RuntimeModelOption[];
   defaultModelEnvVar?: string;
   supportsCustomModel?: boolean;
+  keepsSavedModel?: boolean;
   validateLaunchModel?: NonNullable<RuntimeAgentDef['validateLaunchModel']>;
   supportsConcreteModelSelection?: boolean;
   reasoningOptions?: RuntimeReasoningOption[];
@@ -416,6 +392,8 @@ export function modelDiscoveryForDef(
 }
 export type CatalogLaunchSelection = 'prefer-listed' | 'require-listed';
 export interface ModelLaunchOptions {
+  /** A fresh CLI launch may leave an unresolved default to the executable. */
+  allowCliDefault?: boolean;
   signal?: AbortSignal;
   startupTrace?: StartupTrace | undefined;
   /** Match an explicit model ID exactly, optionally falling back to the first concrete row. */
@@ -446,13 +424,13 @@ function launchResolution({ def, context, catalog, deps, discovery }: {
 }, { catalogSelection, ...optional }: ModelLaunchOptions): Promise<DefaultModelResolution> {
   const preferred = context.model;
   // The configured selection policy applies to explicit pins only. Resumption and defaults use their usual resolution.
-  if (preferred && catalogSelection) {
+  if (preferred && catalogSelection && !(isOpenCodeAgent(def.id) && catalogSelection === 'prefer-listed')) {
     const id = selectCatalogLaunchModel({ preferred, models: catalog.models }, { catalogSelection });
     return Promise.resolve(launchEvidence({ id, preferred, catalog, deps, source: catalogEvidenceSource(catalog, id) }));
   }
   // Custom input is allowed unless the definition explicitly disables it: an unlisted user ID is already
   // the intended launch value. Never substitute a catalog default or reinterpret its spelling.
-  if (preferred && def.supportsCustomModel !== false && !catalog.models.some(row => row.id === preferred)) {
+  if (preferred && takesUnlistedId(def) && !catalog.models.some(row => row.id === preferred)) {
     return Promise.resolve(launchEvidence({ id: preferred, preferred, catalog, deps, source: 'config-file' }));
   }
   return discovery.resolveDefaultModel({ context, catalog }, { ...optional, deps });
@@ -477,6 +455,16 @@ async function launchCatalog({ def, context, deps, discovery, probeOptions }: {
   def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps;
   discovery: AgentModelDiscoveryPort; probeOptions: Omit<ModelLaunchOptions, 'catalogSelection'>;
 }, { catalogSelection }: Pick<ModelLaunchOptions, 'catalogSelection'>): Promise<ModelCatalogSnapshot> {
+  if (isOpenCodeAgent(def.id) && !openCodePin(context)) {
+    try {
+      const listing = await discovery.discoverModels({ context }, { ...probeOptions, deps, force: true, staleWhileRevalidate: false });
+      return currentOffers(listing, context, deps);
+    } catch (error) {
+      probeOptions.signal?.throwIfAborted();
+      recordFallback({ port: deps.observability, wanted: 'model-list', used: 'offline', reasonCode: 'OFFERS_UNAVAILABLE', error });
+      throw new RuntimeSelectionError(OPENCODE_NO_FREE_MODEL);
+    }
+  }
   const read = (staleWhileRevalidate: boolean) => discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate });
   // Exact matching, or a definition that validates explicit model membership and refused the last-good
   // list, needs the current scoped catalog.
@@ -493,24 +481,47 @@ type LaunchModel = { model: string; catalog: ModelCatalogSnapshot; resolution: D
  * the answer, so its agent's probes go ahead of every other agent's until it has one. */
 export function resolveModelForLaunch(required: LaunchModelRequest, optional: ModelLaunchOptions = {}): Promise<LaunchModel> {
   const { id: agentId } = required.def;
-  const work = () => resolveLaunchModel(required, optional);
+  const work = () => {
+    if (!isOpenCodeAgent(agentId)) return resolveLaunchModel(required, optional);
+    const { model, ...rest } = required.context;
+    const context = model && model !== 'default' ? required.context : rest;
+    return resolveLaunchModel({ ...required, context }, optional);
+  };
   return agentId === undefined ? work() : withAgentTurn({ agentId, work }, { signal: optional.signal });
+}
+
+function unresolvedLaunch({ def, context, effort }: LaunchModelRequest, catalog: ModelCatalogSnapshot,
+  resolution: Extract<DefaultModelResolution, { status: 'unresolved' }>, options: ModelLaunchOptions): LaunchModel {
+  if (isOpenCodeAgent(def.id)) throw new RuntimeSelectionError(OPENCODE_NO_FREE_MODEL);
+  const requested = hasRequestedLaunch(context);
+  if (!(options.allowCliDefault ?? Boolean(effort)) || requested || options.catalogSelection) {
+    throw new Error(resolution.reason);
+  }
+  const agent = { ...def, models: catalog.models, defaultModelResolution: resolution };
+  const refusal = validateRuntimeModelSelection({ agent, agentId: def.id ?? 'runtime', effort }, { allowCliDefault: true });
+  if (refusal) throw new RuntimeSelectionError(refusal);
+  return { model: 'default', catalog, resolution, ...(effort ? { effort } : {}) };
 }
 
 async function resolveLaunchModel({ def, context, deps, effort }: LaunchModelRequest, optional: ModelLaunchOptions): Promise<LaunchModel> {
   if (def.supportsConcreteModelSelection === false) throw new Error('This CLI cannot pin a concrete starting model.');
   const discovery = modelDiscoveryForDef({ def, deps });
   const { catalogSelection, ...probeOptions } = optional;
-  const catalog = await launchCatalog({ def, context, deps, discovery, probeOptions }, { ...(catalogSelection ? { catalogSelection } : {}) });
+  const catalog = await launchCatalog({ def, context, deps, discovery, probeOptions }, catalogSelection ? { catalogSelection } : {});
   checkLaunchModel({ def, model: context.model, catalog });
   const pinned = unverifiedPin({ def, model: context.model, catalog }, optional);
   if (pinned) return unverifiedLaunch({ def, pinned, catalog, deps, effort });
   const resolution = await launchResolution({ def, context, catalog, deps, discovery }, optional);
-  if (resolution.status !== 'resolved') throw new Error(resolution.reason);
+  if (resolution.status !== 'resolved') return unresolvedLaunch({ def, context, deps, effort }, catalog, resolution, optional);
   const launchEffort = launchEffortFor({ def, catalog, resolution, effort }, { selectedFromCatalog: Boolean(catalogSelection && context.model) });
   const model = launchModelId({ context, catalog, resolution });
   return { model, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };
 }
+/** Free text is offered, or the definition keeps saved ids without offering it. */
+function takesUnlistedId(def: ModelDiscoveryDefinition): boolean {
+  return def.supportsCustomModel !== false || def.keepsSavedModel === true;
+}
+
 function checkLaunchModel({ def, model, catalog }: { def: ModelDiscoveryDefinition; model: string | undefined; catalog: ModelCatalogSnapshot }): void {
   // Definitions can preserve generic custom IDs while requiring evidence for their native identifiers.
   if (model === undefined) return;
@@ -526,7 +537,7 @@ function unverifiedPin({ def, model, catalog }: { def: ModelDiscoveryDefinition;
 ): string | undefined {
   // Without a diagnostic no probe failed: a static definition's declared list is its whole catalog.
   if (catalog.freshness !== 'offline-fallback' || catalog.diagnostics.length === 0) return undefined;
-  const takesUnlisted = def.supportsCustomModel !== false && catalogSelection !== 'require-listed';
+  const takesUnlisted = takesUnlistedId(def) && catalogSelection !== 'require-listed';
   const accepted = takesUnlisted || catalog.models.some(row => row.id === model);
   return accepted ? model : undefined;
 }
@@ -577,4 +588,8 @@ function catalogEffortRefusal({ agent, model, agentId, effort }: Parameters<type
   // Preserve the exact model ID while rejecting effort values outside its advertised levels.
   if (levels.some(level => level.id === effort)) return null;
   return `Unknown effort '${effort}' for '${agentId}'. Available effort levels: ${levels.map(level => level.id).join(', ')}.`;
+}
+
+function hasRequestedLaunch(context: ModelDiscoveryContext) {
+  return Boolean(context.model || context.resumeSessionId || context.resumedModelId);
 }

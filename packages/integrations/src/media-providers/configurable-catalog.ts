@@ -46,3 +46,28 @@ export const CONFIGURABLE_MEDIA_PROVIDER_CATALOG: readonly MediaProviderOption[]
     };
   }
 );
+
+/** Resolve one configured provider using its host-bound, media-filtered list operation.
+ * A successful empty list is authoritative. Never mix in names from another account. */
+export async function listMediaProviderModels(
+  { providerId }: { providerId: string },
+  { list, onListFailure, catalog = CONFIGURABLE_MEDIA_PROVIDER_CATALOG }: {
+    onListFailure?: (input: { providerId: string; error: unknown }) => void | Promise<void>;
+    list?: (input: { providerId: string }) => Promise<readonly string[]>;
+    catalog?: readonly MediaProviderOption[];
+  } = {},
+) {
+  const fallback = () => ({
+    source: 'offline-fallback' as const,
+    models: [...(catalog.find(row => row.id === providerId)?.models ?? [])],
+  });
+  if (!list) return fallback();
+  try {
+    const ids = await list({ providerId });
+    return { source: 'provider-api' as const, models: [...new Set(ids.map(id => id.trim()).filter(Boolean))] };
+  } catch (error) {
+    // Hosts own reporting. Even a failing observer must leave the offline list available.
+    if (onListFailure) void Promise.allSettled([Promise.resolve().then(() => onListFailure({ providerId, error }))]);
+    return fallback();
+  }
+}

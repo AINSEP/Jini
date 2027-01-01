@@ -13,22 +13,23 @@ export function speedSince({ window, now }: { window: SpeedWindow; now: number }
 }
 
 /** The filters every tab shares. `revision` changes to make every read run again. */
-export interface TraceScope { window: SpeedWindow; appVersion: string; arch: string; revision: number }
+export interface TraceScope { window: SpeedWindow; appVersion: string; arch: string; computerFamily?: string; revision: number }
 
 export const INITIAL_SCOPE: TraceScope = { window: 'day', appVersion: '', arch: '', revision: 0 };
 
 /** The scope as reader filters; an empty app version or chip means any. */
-export function scopeQuery({ scope, now }: { scope: TraceScope; now: number }): { since: number; appVersion?: string; arch?: string } {
+export function scopeQuery({ scope, now }: { scope: TraceScope; now: number }): { since: number; appVersion?: string; arch?: string; computerFamily?: string } {
   return {
     ...speedSince({ window: scope.window, now }),
     ...(scope.appVersion ? { appVersion: scope.appVersion } : {}),
+    ...(scope.computerFamily ? { computerFamily: scope.computerFamily } : {}),
     ...(scope.arch ? { arch: scope.arch } : {}),
   };
 }
 
 /** The parts of a query key that change when the scope does. */
 export function scopeKey({ scope }: { scope: TraceScope }): string[] {
-  return [scope.window, scope.appVersion, scope.arch, String(scope.revision)];
+  return [scope.window, scope.appVersion, scope.arch, scope.computerFamily ?? "", String(scope.revision)];
 }
 
 /** The timing tabs and the recorded kinds each one covers. */
@@ -38,7 +39,7 @@ export const TIMING_TABS = [
   { id: 'database', label: 'Database', subtitle: 'How long database queries take, slowest first.', kinds: ['db.query'] },
   { id: 'ai', label: 'AI', subtitle: 'How long the assistant and its tools take, and where it fell back.', kinds: ['turn', 'run', 'agent.run', 'tool_call'] },
   { id: 'outside', label: 'Outside services', subtitle: 'How long calls to other services take, slowest first.', kinds: ['http.outbound'] },
-  { id: 'jobs', label: 'Background jobs', subtitle: 'How long background work takes, slowest first.', kinds: ['operation'] },
+  { id: 'jobs', label: 'Background jobs', subtitle: 'How long background work takes, slowest first.', kinds: ['job'] },
 ] as const;
 
 export type TimingColumn = 'name' | 'kind' | 'count' | 'failed' | 'p50Ms' | 'p90Ms' | 'p95Ms' | 'p99Ms' | 'maxMs';

@@ -12,6 +12,8 @@ export type ModelIdentityKind = 'concrete' | 'alias' | 'routing-mode';
 export type RuntimeEnv = Record<string, string | undefined>;
 
 export type RuntimeModelOption = {
+  /** Listing evidence, when the adapter distinguishes free offers from positive rates. */
+  pricing?: "free" | "paid" | "unknown";
   id: string;
   label: string;
   identityKind?: ModelIdentityKind;
@@ -100,6 +102,7 @@ export interface ProviderModelsRequest {
 export type ProviderModelsKind = ConnectionTestKind | 'no_models' | 'unsupported_protocol';
 
 export interface ProviderModelsResponse {
+  source?: 'provider-api' | 'offline-fallback';
   ok: boolean;
   kind: ProviderModelsKind;
   latencyMs: number;
@@ -157,6 +160,8 @@ export type DefaultModelResolution =
   | { status: 'unresolved'; selectionId?: string; reason: string };
 /** Represents the actual launch; fingerprints are opaque, never credential values. */
 export interface ModelDiscoveryContext {
+  /** Explicit host policy for both OpenCode transports. */
+  openCodeDefaultModel?: string;
   executable: string;
   version?: string | null;
   cwd: string;
@@ -172,6 +177,10 @@ export interface ModelDiscoveryContext {
   resumeSessionId?: string;
   /** Host-supplied authoritative metadata for the resumed session. */
   resumedModelId?: string;
+  /** A recorded automatic selection may be replaced when its offer disappears. */
+  resumedModelWasDefault?: boolean;
+  /** Confirmed local rejection forces a new listing even during the normal cache lifetime. */
+  rejectedOpenCodeModel?: string;
   settingSources?: readonly string[];
   settings?: string;
 }
@@ -186,6 +195,7 @@ export interface ModelProbeResult {
   coverage: ModelCatalogSnapshot['coverage'];
 }
 export interface ModelCacheEntry {
+  rejectedOffers?: Map<string, number>;
   good?: ModelCatalogSnapshot;
   retryAt?: number;
   failed?: ModelCatalogSnapshot;
@@ -193,6 +203,7 @@ export interface ModelCacheEntry {
 }
 /** All effects belong to ports. Credentials never enter snapshots or diagnostic strings. */
 export interface ModelDiscoveryDeps {
+  observability?: Pick<import('../observability.js').ObservabilityPort, 'reportError' | 'activeTraceparent' | 'recordFinished'>;
   process: { run(input: { context: ModelDiscoveryContext; args: readonly string[]; stdin?: string; signal: AbortSignal; timeoutMs: number; complete?: (stdout: string) => boolean; terminateProcessTree?: boolean }): Promise<{ stdout: string; stderr: string }> };
   fs: { read(path: string, options: { signal: AbortSignal }): Promise<string | null>; projectRoot?(input: { cwd: string; signal: AbortSignal }): Promise<string | null> };
   http: { list(input: ProviderModelsQuery): Promise<ProviderModelsResponse> };
@@ -206,3 +217,37 @@ export interface ModelDiscoveryDeps {
 
 /** A refusal assembled by the shared selection validator, safe to show instead of provider errors. */
 export class RuntimeSelectionError extends Error {}
+
+export const OPENCODE_NO_FREE_MODEL = 'No free OpenCode model was found. Pick a model to continue.';
+
+/** Both launch transports share one catalog and default model policy. */
+export function isOpenCodeAgent(id: string | undefined) {
+  return id === 'opencode' || id === 'opencode-acp';
+}
+
+export interface LaunchModelDefaults {
+  /** Optional explicit model for OpenCode Default. Omission uses a live free offer. */
+  readonly openCodeDefaultModel?: string;
+}
+
+export interface ResumedModelOptions {
+  /** Authoritative starting model from the resumed OpenCode chat, when known. */
+  readonly resumedModelId?: string;
+  /** Set only when the recorded session model came from Default. */
+  readonly resumedModelWasDefault?: boolean;
+}
+
+const verifiedOffer = {
+  missingKind: 'opencode_missing_model',
+  diagnosticArgs: ['--print-logs'],
+  noOffer: OPENCODE_NO_FREE_MODEL,
+  hostDefault: (options: LaunchModelDefaults) => options.openCodeDefaultModel,
+  rejection: (model: string) => ({ rejectedOpenCodeModel: model }),
+  unavailable: (model: string, automatic: boolean) =>
+    'OpenCode model ' + model + ' is no longer available. ' + (automatic ? OPENCODE_NO_FREE_MODEL : 'Choose another model.'),
+} as const;
+
+/** Only transports sharing an offer catalog can refresh and retry a rejected automatic choice. */
+export function verifiedOfferPolicy(id: string | undefined) {
+  return isOpenCodeAgent(id) ? verifiedOffer : undefined;
+}

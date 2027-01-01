@@ -163,7 +163,11 @@ export const csvExporter: FileExporter<readonly (readonly SpreadsheetValue[])[]>
       requireWithin({ count: cells, max: budget.maxBlocks, message: 'The CSV contains too many cells or empty records.' });
       sourceBytes += csvRowInputBytes(row);
       requireWithin({ count: sourceBytes, max: budget.maxInputBytes, message: 'The CSV source cells exceed the input byte limit.' });
-      const record = Papa.unparse([Array.from(row)], { escapeFormulae: formulaPrefix });
+      const record = Papa.unparse([Array.from(row)], {
+        escapeFormulae: formulaPrefix,
+        // Keep other recognized delimiters inside the field when the reader infers the dialect.
+        quotes: (value: unknown) => typeof value === 'string' && /[;|\t]/u.test(value),
+      });
       outputBytes += Buffer.byteLength(record) + (records.length === 0 ? 0 : 2);
       requireWithin({ count: outputBytes, max: budget.maxOutputBytes, message: 'The encoded CSV exceeds the output byte limit.' });
       records.push(record);

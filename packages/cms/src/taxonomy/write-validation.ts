@@ -10,6 +10,16 @@ export class TaxonomyRecordNotFoundError extends Error {
   }
 }
 
+export class InvalidTermSlugError extends Error {
+  override name = "InvalidTermSlugError";
+  constructor() { super("Use lowercase letters or digits separated by single hyphens for the term slug."); }
+}
+
+export class TermSlugConflictError extends Error {
+  override name = "TermSlugConflictError";
+  constructor() { super("Another term in this taxonomy already uses that slug."); }
+}
+
 export class TermRecordNotFoundError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
     super(requiredArgs.message);

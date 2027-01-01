@@ -183,6 +183,7 @@ function MemoryListRows({
       ))}
       {visibleExtractions.map((record, index) => (
         <MemoryExtractionCard
+          position={index + 1}
           key={record.id}
           record={record}
           nowClock={nowClock}

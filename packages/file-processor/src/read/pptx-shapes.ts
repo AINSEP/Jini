@@ -99,7 +99,7 @@ function readParagraphs(element: XmlElement): { text: string; align: PptxTextAli
   })).filter(({ text }) => text);
 }
 
-export function paragraphs(element: XmlElement): string[] {
+function paragraphs(element: XmlElement): string[] {
   return readParagraphs(element).map(({ text }) => text);
 }
 

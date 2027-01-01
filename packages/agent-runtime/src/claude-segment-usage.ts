@@ -103,6 +103,7 @@ export function createClaudeSegmentUsage(_required: Record<string, never>, { now
     const cumulativeCostUsd = cumulativeCostOf({ costUsd, interrupted, result });
     // The counters add up every model call of the segment.
     return { usage, inputSumsModelCalls: true,
+      ...(typeof result.uuid === 'string' ? { usageId: result.uuid } : {}),
       ...(lastCallInputTokens === undefined ? {} : { lastCallInputTokens }),
       costUsd: cumulativeCostUsd === undefined ? costUsd : null, durationMs,
       ...(costBasis === 'session' && sessionId !== undefined ? { costSessionId: sessionId } : {}),

@@ -65,7 +65,7 @@ function AddCard({ busy, copy, looseFiles, onFiles }: {
     event.currentTarget.value = '';
     if (files.length) onFiles(files);
   };
-  return <fieldset className="jini-appearance-card" disabled={busy}>
+  return <fieldset className="jini-appearance-card jini-appearance-upload" disabled={busy}>
     <legend>{copy.addTheme}</legend>
     <label>{copy.uploadFolder} <input type="file" {...{ webkitdirectory: '' }} multiple onChange={onChange} /></label>
     <label>{copy.uploadZip} <input type="file" accept=".zip,application/zip" onChange={onChange} /></label>
@@ -90,9 +90,14 @@ function ContractDialog({ dialog, copy, tokens }: {
   </dialog>;
 }
 
+function editedAccent(accent: AppearanceState['schemeAccents'], scheme: Scheme, color: string) {
+  return accent ? { schemeAccents: { ...accent, [scheme]: color } } : { accent: color };
+}
+
 function initialAccent(state: AppearanceState, scheme: Scheme): string {
   const theme = state.themes.find(item => item.id === state.theme);
   const fromTheme = theme?.preview?.[scheme].accent;
+  if (state.schemeAccents) return state.schemeAccents[scheme];
   if (state.accent) return state.accent;
   return isAccent(fromTheme) ? fromTheme : '';
 }
@@ -111,10 +116,10 @@ function Controls({ state, resolvedScheme, fontChoices, busy, copy, set, tokens,
       <option value="theme">{copy.themeFont}</option>
       {fontChoices.filter(font => font.id !== 'theme').map(font => <option key={font.id} value={font.id}>{font.label}</option>)}
     </select></label>
-    <label>{copy.accentLabel} <input type="color" value={initialAccent(state, resolvedScheme)} onChange={event => set({ accent: event.currentTarget.value })} /></label>
+    <label>{copy.accentLabel} <input type="color" value={initialAccent(state, resolvedScheme)} onChange={event => set(editedAccent(state.schemeAccents, resolvedScheme, event.currentTarget.value))} /></label>
     {state.rememberThemeOverrides !== undefined && <ThemeOverrideControls state={state} copy={copy} set={set} />}
     {state.tokenOverrides && <TokenControls key={state.theme} state={state} scheme={resolvedScheme} copy={copy} set={set} tokens={tokens} client={client} />}
-    <button type="button" disabled={state.accent === null} onClick={() => set({ accent: null })}>{copy.resetAccent}</button>
+    <button type="button" disabled={state.accent === null && !state.schemeAccents} onClick={() => set({ accent: null })}>{copy.resetAccent}</button>
   </fieldset>;
 }
 
@@ -124,7 +129,7 @@ function ThemeOverrideControls({ state, copy, set }: {
   return <>
     <label><input type="checkbox" checked={state.rememberThemeOverrides}
       onChange={event => set({ rememberThemeOverrides: event.currentTarget.checked })} /> {copy.rememberThemeOverrides}</label>
-    <button type="button" disabled={!state.rememberThemeOverrides || (state.font === 'theme' && state.accent === null)}
+    <button type="button" disabled={!state.rememberThemeOverrides || (state.font === 'theme' && state.accent === null && !state.schemeAccents)}
       onClick={() => set({ resetThemeOverrides: true })}>{copy.resetThemeOverrides}</button>
   </>;
 }
@@ -214,3 +219,5 @@ export function Appearance({ useActionHook = useAction, ...props }: AppearancePr
     <ContractDialog dialog={dialog} copy={copy} tokens={tokens} />
   </section>;
 }
+
+export { TokenControls };

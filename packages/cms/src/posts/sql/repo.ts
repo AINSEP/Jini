@@ -8,7 +8,7 @@ import type { Kysely } from "kysely";
 type ContentKernel = StorageKernel<Kysely<unknown>, unknown>;
 import type { PostAutosaveSnapshot, PostRecord, PostRepoPort, PostRevisionAppendResult, PostRevisionInput, PostRevisionRecord } from "@jini-ai/cms/posts/post";
 import type { GoLiveCandidatesPort } from "@jini-ai/cms/entries";
-import { toRecord, toRevisionRecord, toRevisionRow, toRow, updatableColumns, type PostTables } from "./repo.rows.js";
+import { toVersionSummary, toRecord, toRevisionRecord, toRevisionRow, toRow, updatableColumns, type PostTables } from "./repo.rows.js";
 import { toPostSearchDocument } from "@jini-ai/cms/posts/search";
 import { mentionPredicates } from "./mentions.js";
 import { postSearchFor } from "./search-index.js";
@@ -45,12 +45,14 @@ const notHeldAgentSchedule = sql<boolean>`NOT (posts.created_by_kind = 'agent' A
 /** Host-supplied clock, id, hashing and lock-key policy. Named (not `SqlPostRepo["runtime"]`) because a
  * private member's type is erased from the emitted declarations, which left host callbacks untyped. */
 export interface SqlPostRepoRuntime {
+  recordUserKind?: boolean;
   monitoring?: MonitoringSymptomCounter;
   nowIso: () => string; newId: () => string; hashJsonText: (text: string) => string;
   postRevisionLockKey: (scope: { workspaceId: string; postId: string }) => string;
 }
 
 export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
+  get recordUserKind(): boolean { return this.runtime.recordUserKind === true; }
   protected readonly kernel: ContentKernel;
   private readonly search: PostSearchProjection;
   /** The process-wide evidence store the composition root also hands the media-rendition reader; every write below clears the entries linked to this repo. */
@@ -61,6 +63,29 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
     this.mediaAccessEvidence = required.mediaAccessEvidence;
     this.search = required.search;
     this.runtime = required;
+  }
+
+  private editorialDates = false;
+
+  // Older schemas omit this field just like featured. Only cache a positive result so a
+  // running host can apply the migration without restarting or losing a subsequent date.
+  private async supportsEditorialDates(): Promise<boolean> {
+    if (this.editorialDates) return true;
+    const query = this.kernel.dialect === "sqlite"
+      ? sql`SELECT 1 FROM pragma_table_info('posts') WHERE name = 'published_at'`
+      : sql`SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+          AND table_name = 'posts' AND column_name = 'published_at'`;
+    const { rows } = await this.kernel.run(db => query.execute(db));
+    this.editorialDates = rows.length > 0;
+    return this.editorialDates;
+  }
+
+  private async writableRow(record: PostRecord) {
+    const editorialDates = await this.supportsEditorialDates();
+    if (!editorialDates && record.publishedAt != null) {
+      throw new Error("Apply posts-published-at.sql before saving an editorial publication date.");
+    }
+    return toRow({ record }, { editorialDates });
   }
 
   async findById(required: { workspaceId: string; id: string }): Promise<PostRecord | null> {
@@ -118,8 +143,11 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
   /** See `PostRepoPort.listPublishedPreviews`'s own doc for the exact contract. Every filter
    *  (workspace, `status`, `kind`, non-trashed) and the `LIMIT` are pushed into the ONE query — no
    *  in-JS filter or slice after the fact, the discipline that method's doc requires. */
-  async listPublishedPreviews(required: { workspaceId: string; limit: number; nowIso?: string; offset?: number }): Promise<PostRecord[]> {
+  async listPublishedPreviews(required: { workspaceId: string; limit: number; nowIso?: string; offset?: number; featuredFirst?: boolean }): Promise<PostRecord[]> {
     const nowIso = required.nowIso ?? this.runtime.nowIso();
+    const displayDate = await this.supportsEditorialDates()
+      ? sql`coalesce(published_at, publish_at, updated_at)`
+      : sql`coalesce(publish_at, updated_at)`;
     const rows = await this.kernel.run((db) =>
       db.withTables<PostTables>()
         .selectFrom("posts")
@@ -131,9 +159,10 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
         // Scheduled publishing: same rule as `isLiveAt` — ISO UTC strings compare in time order.
         .where((eb) => eb.or([eb("publish_at", "is", null), eb("publish_at", "<=", nowIso)]))
         .where(notHeldAgentSchedule)
+        .$if(required.featuredFirst === true, query => query.orderBy("featured", "desc"))
         // Display-date order (`postDisplayDateIso`): go-live time when set, else `updated_at`; `id`
         // breaks ties so OFFSET batches never repeat or skip a row.
-        .orderBy(sql`coalesce(publish_at, updated_at)`, "desc")
+        .orderBy(displayDate, "desc")
         .orderBy("id", "asc")
         .limit(required.limit)
         .offset(required.offset ?? 0)
@@ -169,7 +198,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
    *  than by a trigger on `posts`, because the indexed body is plain text walked out of a nested
    *  TipTap document — an extraction SQL has no business attempting. */
   async save(record: PostRecord): Promise<void> {
-    const row = toRow({ record });
+    const row = await this.writableRow(record);
     await this.kernel.transaction(async () => {
       await this.kernel.run((db) =>
         db.withTables<PostTables>()
@@ -193,7 +222,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
    * @complexity O(1) — one statement against the `posts` primary key.
    */
   async saveIfVersion(required: { record: PostRecord; ifVersion: number; ifSlug?: string }): Promise<{ applied: boolean }> {
-    const row = toRow({ record: required.record });
+    const row = await this.writableRow(required.record);
     const result = await this.kernel.transaction(async () => {
       const updated = await this.kernel.run((db) =>
         db.withTables<PostTables>()
@@ -352,6 +381,25 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
       await this.kernel.run((db) => db.withTables<PostTables>().insertInto("post_revisions").values(toRevisionRow({ input, id, hashJsonText: this.runtime.hashJsonText })).execute());
       return { id, previousId: prior?.id ?? null };
     });
+  }
+
+  async versionPage(input: { workspaceId: string; postId: string; before?: number; limit: number }) {
+    const rows = await this.kernel.run(db => {
+      const query = db.withTables<PostTables>().selectFrom("post_revisions")
+        .select(["id", "post_id", "workspace_id", "seq", "op", "content_hash", "actor_id", "actor_kind",
+          "delegated_by_workspace_id", "delegated_by_id", "restored_from", "recorded_at"])
+        .where("workspace_id", "=", input.workspaceId).where("post_id", "=", input.postId);
+      return (input.before === undefined ? query : query.where("seq", "<", input.before))
+        .orderBy("seq", "desc").limit(input.limit).execute();
+    });
+    return rows.map(toVersionSummary);
+  }
+
+  async versionById(input: { workspaceId: string; postId: string; revisionId: string }) {
+    const row = await this.kernel.run(db => db.withTables<PostTables>().selectFrom("post_revisions")
+      .selectAll().where("workspace_id", "=", input.workspaceId).where("post_id", "=", input.postId)
+      .where("id", "=", input.revisionId).executeTakeFirst());
+    return row && toRevisionRecord({ row });
   }
 
   /** See `PostRepoPort.listRevisions`'s own doc — the only read surface over `appendRevision`'s

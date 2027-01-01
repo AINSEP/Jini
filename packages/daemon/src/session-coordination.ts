@@ -1,3 +1,6 @@
+import { startupFailureEvidence } from './core/startup-failure.js';
+export { startupFailureEvidence };
+import type { FailureRecord } from '@jini-ai/core/redaction';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import type { SchedulerPort } from './scheduler.js';
 import type { AgentRuntimePort } from './ports/agent-runtime.js';
@@ -95,9 +98,10 @@ export async function waitForStoppingRuns({ tracker, lifecycle, scheduler, conve
   const ended = Promise.all(stopping.map(id => Promise.resolve().then(() => lifecycle.waitForTerminal({ runId: id })).then(() => tracker.unregister({ conversationId, runId: id }))));
   try { await Promise.race([ended, timedOut]); } finally { cancelTimer?.(); }
 }
+
 export interface FailingRunLifecycle {
-  emit(args: { runId: string; input: { event: 'error'; data: { message: string } } }, optional?: Record<string, never>): Promise<unknown>;
-  finish(input: { runId: string; status: 'failed'; code: null; signal: null; resumable: false }, optional?: Record<string, never>): Promise<unknown>;
+  emit(args: { runId: string; input: { event: 'error'; data: { message: string; failure?: FailureRecord } } }, optional?: Record<string, never>): Promise<unknown>;
+  finish(input: { runId: string; status: 'failed'; code: null; signal: null; resumable: false }, optional?: { failure?: FailureRecord }): Promise<unknown>;
 }
 /** A refusal with a startup exception carries the host's redacting formatter (`agentRuntime.failures.startupMessage`) with it: the type has no way to pass the raw cause without one. */
 export type FailRunBeforeStartInput = {
@@ -112,8 +116,9 @@ export type FailRunBeforeStartInput = {
 export async function failRunBeforeStart(input: FailRunBeforeStartInput, _optional: Record<string, never> = {}): Promise<void> {
   const { lifecycle, runId } = input;
   const reason = input.startup ? input.startupMessage(input.startup, {}) : input.message;
-  try { await lifecycle.emit({ runId: runId, input: { event: 'error', data: { message: reason } } }); } catch { /* Finishing remains mandatory. */ }
-  await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
+  const evidence = input.startup ? startupFailureEvidence({ error: input.startup.error, reason, runId, code: 'AGENT_EXECUTION_FAILED' }) : {};
+  try { await lifecycle.emit({ runId: runId, input: { event: 'error', data: { message: reason, ...evidence } } }); } catch { /* Finishing remains mandatory. */ }
+  await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false }, evidence);
 }
 
 export interface AgentCapabilities { readonly resumesSessionViaCli?: boolean; readonly resumesSessionViaAcpLoad?: boolean; readonly capturesSessionIdFromStream?: boolean }

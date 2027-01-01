@@ -92,6 +92,7 @@
  * a schema migration).
  */
 
+import { parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { scanHtmlEmbedReferences, toEmbedRef, type PageHtmlEmbedRef } from "../../core/html-embed-references.js";
 import {
   parseMarkerAttributes,
@@ -352,6 +353,7 @@ function substituteMediaMarker(
 }
 
 /**
+ * Set keepInner to retain authored children beside resolved media and plugins and on empty widget results.
  * Replaces every embed placeholder in `html` with `resolve(ref, occurrence)`'s return value.
  * `resolve` is synchronous and pure from this function's own perspective — the caller is expected
  * to have already batch-resolved every ref it cares about (mirroring how `render.ts`'s
@@ -390,27 +392,93 @@ function substituteMediaMarker(
  */
 export function substituteHtmlEmbeds(
   { html, resolve }: { html: string; resolve: (ref: PageHtmlEmbedRef, occurrence: EmbedOccurrence) => string | PluginExportRender | undefined },
-  _optional: Record<string, never> = {},
-
+  { keepInner = false }: { keepInner?: boolean } = {},
 ): string {
-  return substituteMarkers({ html: normalizeLegacyWidgetMarkers({ html }), resolve: (marker) => {
-    const ref = toEmbedRef({ marker });
-
-    if (ref.type === "plugin") return substitutePluginExport({ marker, resolved: resolve(ref, DEFAULT_OCCURRENCE) });
-    if (ref.type === "media") return substituteMediaMarker({ marker, ref, resolve: (mediaRef, occurrence) => {
-      const output = resolve(mediaRef, occurrence);
-      return typeof output === "string" ? output : undefined;
-    } });
-
-    const output = resolve(ref, DEFAULT_OCCURRENCE);
-    const replacement = typeof output === "string" ? output : undefined;
-    if (replacement === undefined) return undefined;
-    // A missing widget contributes nothing, including its authored wrapper/fallback content.
-    if (ref.type === "widget" && replacement === "") return "";
-    const inner = marker.inner + replacement;
-    // Final output strips marker metadata while retaining the authored wrapper.
-    // Children need their original container, even when the author gave it no attributes.
-    if (WRAPPER_PRESERVING_EMBED_TYPES.has(ref.type) || marker.inner.trim()) return withInnerContentFinal({ marker, inner });
-    return withElementKeptIfAttributed({ marker, inner: replacement });
+  const normalized = normalizeLegacyWidgetMarkers({ html });
+  let contexts: ReturnType<typeof widgetContexts> | undefined;
+  const context = (index: number) => {
+    contexts ??= widgetContexts(normalized);
+    return contexts.get(index);
+  };
+  return substituteMarkers({ html: normalized, resolve: marker => {
+    try {
+      return resolveMarker(marker, resolve, keepInner, context);
+    } catch (error) {
+      if (!marker.inner) throw error;
+      return withInnerContentFinal({ marker, inner: marker.inner });
+    }
   } });
+}
+
+function resolveMarker(marker: EmbedMarker, resolve: Parameters<typeof substituteHtmlEmbeds>[0]["resolve"], keepInner: boolean, context: (index: number) => WidgetContext | undefined) {
+  const ref = toEmbedRef({ marker });
+
+  if (ref.type === "plugin") {
+    const resolved = resolve(ref, DEFAULT_OCCURRENCE);
+    return substitutePluginExport({ marker, resolved }, { keepInner });
+  }
+  if (ref.type === "media") return substituteMediaMarker({ marker, ref, resolve: (mediaRef, occurrence) => {
+    const output = resolve(mediaRef, occurrence);
+    if (typeof output !== "string") return undefined;
+    return (keepInner || !output) && SELF_RENDERING_MEDIA_TAGS.has(marker.tag.toLowerCase()) ? marker.inner + output : output;
+  } });
+
+  const output = resolve(ref, DEFAULT_OCCURRENCE);
+  const replacement = typeof output === "string" ? output : undefined;
+  if (replacement === undefined) return undefined;
+  // A missing widget contributes nothing, including its authored wrapper/fallback content.
+  if (ref.type === "widget") {
+    if (!replacement && !keepInner) return "";
+    return renderWidgetMarker(marker, replacement, context);
+  }
+  const inner = marker.inner + replacement;
+  // Final output strips marker metadata while retaining the authored wrapper.
+  // Children need their original container, even when the author gave it no attributes.
+  if (WRAPPER_PRESERVING_EMBED_TYPES.has(ref.type) || marker.inner.trim()) return withInnerContentFinal({ marker, inner });
+  return withElementKeptIfAttributed({ marker, inner: replacement });
+}
+
+type WidgetContext = { inForm: boolean; inList: boolean };
+const listTags: ReadonlySet<string> = new Set(["ul", "ol", "menu"]);
+
+// Lazily parse the same normalized source once. Location offsets match the marker scanner.
+function widgetContexts(html: string) {
+  const contexts = new Map<number, WidgetContext>();
+  const root = parseFragment(html, { sourceCodeLocationInfo: true });
+  const stack: { node: DefaultTreeAdapterMap["parentNode"]; form: boolean }[] = [{ node: root, form: false }];
+  while (stack.length) {
+    const { node, form } = stack.pop()!;
+    const inList = "tagName" in node && listTags.has(node.tagName);
+    for (const child of node.childNodes) {
+      if (!("tagName" in child)) continue;
+      const index = child.sourceCodeLocation?.startOffset;
+      if (index !== undefined) contexts.set(index, { inForm: form, inList });
+      stack.push({ node: child, form: form || child.tagName === "form" });
+    }
+  }
+  return contexts;
+}
+
+function listWidget(marker: EmbedMarker, replacement: string, inList: boolean) {
+  const tag = marker.tag.toLowerCase();
+  const fallback = marker.inner.trim() ? withInnerContentFinal({ marker, inner: marker.inner }) : "";
+  if (tag === "li") return fallback + replacement;
+  if (inList) return (fallback ? "<li>" + fallback + "</li>" : "") + replacement;
+  if (listTags.has(tag)) {
+    const authored = marker.inner.trim() && !/^\s*<li[\s>]/i.test(marker.inner) ? "<li>" + marker.inner + "</li>" : marker.inner;
+    return withInnerContentFinal({ marker, inner: authored + replacement });
+  }
+  const inner = marker.inner + "<ul>" + replacement + "</ul>";
+  return fallback ? withInnerContentFinal({ marker, inner }) : withElementKeptIfAttributed({ marker, inner });
+}
+
+function renderWidgetMarker(marker: EmbedMarker, replacement: string, context: (index: number) => WidgetContext | undefined): string {
+  if (/<form[\s>]/i.test(replacement)) {
+    if (context(marker.index)?.inForm) return withInnerContentFinal({ marker, inner: marker.inner });
+    if (marker.tag.toLowerCase() === "form") return marker.inner + replacement;
+  }
+  if (/^\s*<li[\s>]/i.test(replacement)) return listWidget(marker, replacement, context(marker.index)?.inList === true);
+  return marker.inner.trim()
+    ? withInnerContentFinal({ marker, inner: marker.inner + replacement })
+    : withElementKeptIfAttributed({ marker, inner: replacement });
 }

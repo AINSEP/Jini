@@ -143,7 +143,8 @@
   "symbols": {
    "createMemoryClientRegistrationCache": "function:4c080ab1be",
    "createMemoryTokenStore": "function:0bd674035b",
-   "createPendingAuthorizationStore": "function:33d72277c6"
+   "createPendingAuthorizationStore": "function:33d72277c6",
+   "createTestAuthorizationServer": "function:2620a6e394"
   }
  }
 }

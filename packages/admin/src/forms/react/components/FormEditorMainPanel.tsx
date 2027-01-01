@@ -1,11 +1,13 @@
+import type { FormTab } from '../../rules.js';
 import type * as React from 'react';
 import type { FormAnswerColumn } from '../../html-rules.js';
 import { FormSubmissions } from "./FormSubmissions.js";
 export function FormEditorMainPanel(props: {
   isNew: boolean;
-  tab: "fields" | "submissions";
+  tab: FormTab;
   formId: string;
   fieldsBody: React.ReactNode;
+  emailBody?: React.ReactNode;
   /** Translator closure — see `FormEditor()`'s own `t`. */
   t: (key: string) => string;
   answerColumns: FormAnswerColumn[];
@@ -14,6 +16,13 @@ export function FormEditorMainPanel(props: {
 
   if (isNew) {
     return <div className="jini-form-editor-panel">{fieldsBody}</div>;
+  }
+  if (tab === "email") {
+    return (
+      <div className="jini-form-editor-panel" role="tabpanel" id="form-panel-email" aria-labelledby="form-tab-email">
+        {props.emailBody}
+      </div>
+    );
   }
   if (tab === "fields") {
     return (

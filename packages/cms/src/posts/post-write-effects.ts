@@ -27,7 +27,8 @@ export function appendPostRevision(
   optional: { restoredFrom?: string | null } = {}
 ): Promise<PostRevisionAppendResult> {
   const { repo, post, op, attribution } = required;
-  const actorKind = ledgerActorKind(postEventActor({ actorId: attribution.actorId, actor: attribution.actor }));
+  const actor = postEventActor({ actorId: attribution.actorId, actor: attribution.actor });
+  const actorKind = ledgerActorKind(actor, { recordUserKind: repo.recordUserKind === true });
   return repo.appendRevision({
     postId: post.id,
     workspaceId: post.workspaceId,
@@ -35,7 +36,8 @@ export function appendPostRevision(
     op,
     stateJson: post,
     // Use the event's vouched attribution; a bare principal id carries no kind.
-    ...(actorKind === undefined ? {} : { actorKind }),
+    ...(actorKind === "user" ? { userActorKind: actorKind } : {}),
+    ...(actorKind !== undefined && actorKind !== "user" ? { actorKind } : {}),
     actorId: attribution.actorId ?? SYSTEM_ACTOR_ID,
     delegatedByWorkspaceId: attribution.delegatedByWorkspaceId ?? null,
     delegatedById: attribution.delegatedById ?? null,

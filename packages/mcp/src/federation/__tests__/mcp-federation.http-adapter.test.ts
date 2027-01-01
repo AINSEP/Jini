@@ -41,18 +41,21 @@ const ONE_TOOL = [{ name: "generate_image", description: "d", inputSchema: OBJEC
 /** A well-behaved server: answers initialize, the initialized notification, tools/list and
  *  tools/call. Overrides let one test change one thing. */
 function politeServer(options: { tools?: unknown[] | undefined; callResult?: unknown | undefined; sessionId?: string | undefined } = {}) {
+  const sessionId = options.sessionId ?? "sess-1";
+  const tools = options.tools ?? ONE_TOOL;
+  const result = options.callResult ?? { content: [{ type: "text", text: "ok" }] };
   return (request: CapturedHttpRequest): ScriptedHttpReply | undefined => {
     const method = request.message?.method;
     if (method === "initialize") {
-      return { body: { jsonrpc: "2.0", id: request.message?.id, result: INIT_RESULT }, sessionId: options.sessionId ?? "sess-1" };
+      return { body: { jsonrpc: "2.0", id: request.message?.id, result: INIT_RESULT }, sessionId };
     }
     // A notification has no id and, per the spec, gets an empty 202 rather than a JSON-RPC frame.
     if (method === "notifications/initialized") return { status: 202, contentType: "", body: "" };
     if (method === "tools/list") {
-      return { body: { jsonrpc: "2.0", id: request.message?.id, result: { tools: options.tools ?? ONE_TOOL } } };
+      return { body: { jsonrpc: "2.0", id: request.message?.id, result: { tools } } };
     }
     if (method === "tools/call") {
-      return { body: { jsonrpc: "2.0", id: request.message?.id, result: options.callResult ?? { content: [{ type: "text", text: "ok" }] } } };
+      return { body: { jsonrpc: "2.0", id: request.message?.id, result } };
     }
     if (request.method === "DELETE") return { status: 200, body: "" };
     return undefined;
@@ -752,4 +755,78 @@ test('plugin calls receive only explicitly requested run-granted attachments in 
       id: allowed, name: 'notes.txt', mediaType: 'text/plain', base64: Buffer.from('private notes').toString('base64'),
     } },
   }, { name: 'read_notes', arguments: {} }]);
+});
+
+test('uses the current trace on each HTTP request of a reused session', async () => {
+  const exchange = new ScriptedMcpHttpExchange({ respond: ({ request }) => politeServer()(request) });
+  let parent: string | undefined;
+  const session = await connectMcpHttpSession({ messages: defaultFederationMessages, clientInfo, bearerToken: () => undefined,
+    exchange, spec: SPEC, requestTimeoutMs: 1000, activeTraceparent: () => parent });
+  for (const digit of ['1', '2']) {
+    parent = '00-' + digit.repeat(32) + '-' + '3'.repeat(16) + '-01';
+    await session.listTools();
+    assert.equal(exchange.lastRequestFor({ method: 'tools/list' })?.headers.traceparent, parent);
+  }
+});
+
+test("the response error keeps the parser cause in memory and excludes body text from evidence", async () => {
+  const { thrownStack } = await import('@jini-ai/core/redaction');
+  const exchange = new ScriptedMcpHttpExchange({
+    respond: ({ request }) => request.message?.method === 'tools/list' ? { body: 'private-response' } : politeServer()(request),
+  });
+  const session = await connect(exchange);
+  await assert.rejects(session.listTools(), error => {
+    assert.ok(error instanceof McpProtocolError && error.cause instanceof SyntaxError);
+    const evidence = thrownStack({ error }) ?? '';
+    assert.match(evidence, /SyntaxError/);
+    assert.doesNotMatch(evidence, /private/);
+    return true;
+  });
+});
+
+test("a failed transport keeps the original error", async () => {
+  const cause = new TypeError('unreachable');
+  const exchange = new ScriptedMcpHttpExchange({
+    respond: ({ request }) => {
+      if (request.message?.method === 'tools/list') throw cause;
+      return politeServer()(request);
+    },
+  });
+  const session = await connect(exchange);
+  await assert.rejects(session.listTools(), error => error instanceof McpProtocolError && error.cause === cause);
+});
+
+test("invalid connection errors keep the validation cause", async () => {
+  const { assertValidExternalMcpServerId } = await import('../hosted/store-input.js');
+  assert.throws(() => assertValidExternalMcpServerId({ serverId: '' }), error => error instanceof Error && error.cause instanceof Error);
+});
+
+test('invalid URL errors keep the validation cause', async () => {
+  const { resolveTransportTarget } = await import('../hosted/store-input.js');
+  assert.throws(() => resolveTransportTarget({ transport: 'http', input: { url: 'invalid' },
+    ports: { credential: { messages: { url: 'invalid url' } } } } as never), error => error instanceof Error && error.cause instanceof TypeError);
+});
+
+test('private parser text stays out of saved environment evidence', async () => {
+  const { parseEnvBlock } = await import('../hosted/store-input.js');
+  const { thrownStack } = await import('@jini-ai/core/redaction');
+  assert.throws(() => parseEnvBlock({ text: '{"x":private}', ports: { credential: { messages: { env: 'invalid' } } } as never }), error => {
+    assert.ok(error instanceof Error && error.cause instanceof SyntaxError);
+    assert.doesNotMatch(thrownStack({ error }) ?? '', /private/);
+    return true;
+  });
+});
+
+test('a configured mixed-case trace header never duplicates the current request parent', async () => {
+  const exchange = new ScriptedMcpHttpExchange({ respond: ({ request }) => politeServer()(request) });
+  const parent = '00-' + '4'.repeat(32) + '-' + '5'.repeat(16) + '-01';
+  const spec = { ...SPEC, headers: { ...SPEC.headers, Traceparent: 'old' } };
+  const session = await connectMcpHttpSession({ messages: defaultFederationMessages, clientInfo, bearerToken: () => undefined,
+    exchange, spec, requestTimeoutMs: 1000, activeTraceparent: () => parent });
+  try {
+    await session.listTools();
+    const headers = exchange.lastRequestFor({ method: 'tools/list' })?.headers;
+    assert.equal(new Headers(headers).get('traceparent'), parent);
+    assert.equal(spec.headers.Traceparent, 'old');
+  } finally { await session.close({}); }
 });

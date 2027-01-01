@@ -386,3 +386,18 @@ it.each([
   await expect(service.set({ themeId: 'glide', mode: 'dark', tokens })).rejects.toMatchObject({ code: 'css-invalid' });
   expect(store.data.size).toBe(0);
 });
+
+it('persists both accent colors and exports readable ink per scheme', async () => {
+  const store = memoryStore();
+  await createAppearance(store, themeOptions).set({ schemeAccents: { light: '#FFFFFF', dark: '#000000' } });
+  const service = createAppearance(store, themeOptions);
+  expect((await service.get()).accent).toBeNull();
+  expect((await service.get()).schemeAccents).toEqual({ light: '#ffffff', dark: '#000000' });
+  const { css } = await service.exportActive();
+  for (const scheme of ['light', 'dark'] as const) {
+    const tokens = effectiveTokens([css], scheme);
+    expect(tokens.get('--highlight')).toBe(scheme === 'light' ? '#ffffff' : '#000000');
+    expect(tokens.get('--highlight-ink')).toBe(scheme === 'light' ? '#000000' : '#ffffff');
+  }
+  await expect(service.set({ accent: { light: '#ffffff', dark: 'invalid' } })).rejects.toThrow(/hex/);
+});

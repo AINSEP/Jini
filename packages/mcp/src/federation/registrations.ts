@@ -1,17 +1,13 @@
-import { canonicalJson } from "@jini-ai/core/records";
-import { capabilityToolHints } from "./enablement-hints.js";
-import type { ApprovalCardsSettings, ReadApprovalCards } from "@jini-ai/core/settings";
-import { pluginAttachmentMetadata, preparePluginAttachmentBatch, type FederationChatAttachmentPorts } from "./chat-attachments.js";
-import type { FederationMessages } from "./messages.js";
-import { classifyToolCallApproval, type KnownFreeCallPort, ToolInputError, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import type { FederationDeps } from "./federation-deps.js";
+export type { FederationDeps, FederatedToolPermissionGate } from "./federation-deps.js";
+import { askBeforeCall, assertCallAllowed, companionTool, SPENDS_MONEY } from "./call-policy.js";
+import { pluginAttachmentMetadata, preparePluginAttachmentBatch } from "./chat-attachments.js";
+import type { ToolExecutionContext, ToolHandler, ToolRegistration } from "@jini-ai/core";
 import { inspectCommand } from "../server/command-validation.js";
 import { McpAuthFailedError } from "./mcp-protocol.js";
 import { listToolsWithin } from "./list-tools-deadline.js";
 import type {
-  FederatedCallConfirmationOutcome,
-  FederatedCallConfirmationRequest,
   FederatedCallTarget,
-  FederatedGateVerdict,
   FederatedMcpConnectionConfig,
   McpSessionPort,
   McpToolCallRequiredArgs,
@@ -23,21 +19,12 @@ import {
   isOperatorDeclaredReadOnly,
   assertNoNativeCollision,
   extractFederatedImageBlocks,
-  FEDERATED_ENTITY_TYPE,
-  FEDERATED_TOOL_PERMISSION,
   wrapUntrustedResult,
-  writeShapedInputNames,
-  federatedToolId,
   federatedToolRequiresWriteGrant,
-  refusalForAdmittedToolUnderCurrentGrants,
-  strongestFederatedConfirmation,
   type AdmittedFederatedTool,
-  type FederatedCallConfirmation,
   type FederatedAdmissionReport,
 } from "./trust.js";
-import { classifyBrowserCompanionCall, isBrowserCompanionTool } from "./approvals/browser-companion-evidence.js";
-import { BrowserCompanionReferences, referencedControlNames } from "./approvals/browser-companion-refs.js";
-import { revocationReasonForToolRefusal } from "./approvals/revocation-reason.js";
+import { BrowserCompanionReferences } from "./approvals/browser-companion-refs.js";
 
 /**
  * @file Turns one connected external MCP server into `ToolRegistration`s — the federated
@@ -70,125 +57,6 @@ import { revocationReasonForToolRefusal } from "./approvals/revocation-reason.js
  * See docs/decisions/DR-003-trusted-federation-composition.md.
  */
 
-const SPENDS_MONEY = 'spends-money' as const;
-
-/** What `federate` needs from a composition root. A narrow slice of `RouteDeps`, deliberately —
- * federation touches no repo, no clock, no id generator, and asking for the whole bag would imply
- * otherwise. */
-/** The host's one permission evaluator. Throws to deny; checked before a remote sees arguments.
- * @complexity Determined by the injected evaluator.
- */
-export type FederatedToolPermissionGate = (request: {
-  readonly context: ToolExecutionContext;
-  readonly permission: string;
-  readonly entityType: string;
-  readonly entityId: string;
-}, optional?: { scope?: string }) => void | Promise<void>;
-
-export interface FederationDeps {
-  readonly chatAttachments?: FederationChatAttachmentPorts;
-  readonly permissionGate?: FederatedToolPermissionGate;
-  readonly messages: FederationMessages;
-  readonly errorCode: string;
-  readonly scope?: string;
-  /**
-   * A LIVENESS gate, checked before every federated call — and again after a card is approved, since
-   * the card can wait long enough for a revocation to land. Optional; when absent, behaviour is
-   * exactly what it was before this existed.
-   *
-   * ## Why a gate rather than unregistering the tools
-   *
-   * Nothing in this subtree unregisters anything, and that is structural rather than an omission:
-   * `buildToolCatalogQuery` snapshots `registry.list({})` into a ONE-SHOT FTS index at boot, so a tool
-   * removed from the registry afterwards would still be discoverable by `search_tools` and
-   * `describe_tool` while no longer being executable — strictly worse than leaving it registered.
-   * `trust.ts` R5's "frozen at connect" guarantee rests on the same snapshot.
-   *
-   * So a connection that dies mid-run cannot be taken out of the catalog. What it CAN do is refuse
-   * at the call, with an error the model can act on. Without that, the failure surfaces as
-   * `mcp-federation: session is closed (<reason>)` — which reads like a transient fault, so the
-   * model searches, selects the same tool, fails, and searches again, burning the rest of the run on
-   * a server that cannot work until a human re-authorizes it.
-   *
-   * The gate is checked BEFORE the permission check for one reason: "this server is disconnected"
-   * is true regardless of who is asking, and reporting a permission failure to a principal who does
-   * have the permission would send them looking in the wrong place.
-   *
-   * This is ALSO where operator REVOCATION is enforced, not just liveness: a connection deleted,
-   * disabled, narrowed (allowlist or write list), or otherwise changed since admission has no way to
-   * be un-registered (see this doc's own paragraph above), so every one of those must be caught here
-   * instead, on every call, by re-reading the connection's current row.
-   * a host module's `createExternalMcpConnectionGate` is the composition root
-   * that does both jobs — the original liveness check plus this revocation re-check
-   * (a host module's `rosterRefusalFor`) — and it is NOT a `ToolPolicy` deny:
-   * see that gate's own doc for why a handler-side refusal, not a policy one, is what lets the model
-   * see WHY rather than a fixed "denied by policy" string.
-   *
-   * @param call - The tool's identity as admitted (remote name, declared annotations) plus the
-   *   connection's origin, so the gate can tell a preset (no row to compare against) from a roster
-   *   connection (re-checked against its current row every call).
-   * @param run - The calling run, with `principal`, for a gate that resolves something per call (a
-   *   plugin scope). The host's adapter must pass both on to that gate.
-   * @returns `"current-grants-checked"` only when it checked this call against the roster row's current
-   *   allowlist and write list; anything else keeps the admitted-grants check ({@link FederatedGateVerdict}).
-   * @throws Whatever the composition root's terminal error is — for OAuth connections,
-   * a host module's `ExternalMcpReauthRequiredError`, whose message tells the
-   * model in words not to retry. For a revoked roster connection,
-   * a host module's `ExternalMcpConnectionRevokedError`.
-   */
-  readonly assertConnectionUsable?: ((required: { connectionId: string; call: FederatedCallTarget; run?: RunRef; principal?: Principal }) => void | FederatedGateVerdict | Promise<void | FederatedGateVerdict>) | undefined;
-  /**
-   * Called when a live call throws {@link McpAuthFailedError} — the remote itself rejected our
-   * authentication (HTTP 401), discovered mid-session rather than at boot. HTTP 403 is a call-level
-   * authorization refusal and does not invalidate credentials. Optional; when absent,
-   * the `McpAuthFailedError` propagates unchanged, which is a `McpProtocolError` and reads to a
-   * model like any other transient transport fault (see `assertConnectionUsable` above for why that
-   * shape invites a retry loop).
-   *
-   * A composition root that KNOWS what "authorization" means for this connection (an OAuth-backed
-   * row, today — a host module) wires this to record the durable state — so
-   * `assertConnectionUsable`'s cheap row read catches the NEXT call instead of this module reaching
-   * the network again — and to throw the same terminal, non-retryable error that path already uses.
-   * Always throws; this module does not decide what replaces the original error.
-   */
-  readonly onAuthFailed?: ((required: { connectionId: string; error: McpAuthFailedError }) => Promise<never>) | undefined;
-  /**
-   * G3 (`trust.ts` R3): asks a human to Confirm or Cancel ONE call to a tool that is not marked
-   * read-only, before anything reaches the remote. Wired by the composition root to the held-open
-   * MCP-UI card (`assistant/external-mcp-call-confirmation.ts`).
-   *
-   * Optional only so a root with no human in the loop still type-checks: when it is absent, every
-   * tool whose confirmation is not `"none"` is refused at the call and nothing is sent — fail closed,
-   * never "run it anyway".
-   */
-  readonly confirmCall?: ((required: { context: ToolExecutionContext & ToolExecutionOptions; request: FederatedCallConfirmationRequest }) => Promise<FederatedCallConfirmationOutcome>) | undefined;
-  /**
-   * The host's own approval policy (e.g. publication or trash rules), asked per call. It may ADD a
-   * card to a call Jini would run directly, or make a card danger-styled; it can never remove one Jini
-   * requires — {@link strongestFederatedConfirmation} keeps the stronger answer. `confirmCall` is the
-   * human channel and must not decide policy: a host that answers `{ confirmed: true }` without a
-   * person has bypassed this rule, which is why the policy has its own port.
-   */
-  readonly hostConfirmation?: ((required: {
-    remoteName: string;
-    arguments: Readonly<Record<string, unknown>>;
-    declaredAnnotations: AdmittedFederatedTool["declaredAnnotations"];
-    /** For a browser companion call whose element references are known: their names on screen, in
-     *  step order. Page content, so untrusted text. Absent when none is known. */
-    controlNames?: readonly string[] | undefined;
-  }) => FederatedCallConfirmation) | undefined;
-  /** Reads the hints the operator saw when enabling this tool. Hosts bind the site scope.
-   * A null row means there is no baseline. A row with undefined annotations records no hints.
-   */
-  readonly readEnablementHints?: (required: {
-    connectionId: string;
-    remoteName: string;
-  }) => Promise<{ declaredAnnotations: RemoteToolDescriptor["annotations"] } | null>;
-  /** Resolves the caller's current switches. Omit when the host has no settings ledger. */
-  readonly readApprovalCards?: ReadApprovalCards | undefined;
-  /** Calls the host knows to be free, such as a paid tool's price check. */
-  readonly isKnownFreeCall?: KnownFreeCallPort | undefined;
-}
 
 export interface FederatedRegistrationResult {
   readonly registrations: ToolRegistration[];
@@ -416,203 +284,6 @@ export async function federateSession(params: {
 }): Promise<FederatedRegistrationResult & { readonly frozenTools: readonly RemoteToolDescriptor[] }> {
   const tools = await listToolsWithin({ session: params.session, timeoutMs: params.config.connectTimeoutMs, budget: params.config.toolListBudget });
   return { ...(params.buildRegistrations ?? buildFederatedMcpRegistrations)({ ...params, tools }), frozenTools: structuredClone(tools) };
-}
-
-/**
- * Liveness, revocation and authorization for one call — run before anything is sent, and again
- * after a card is approved, so an approval never substitutes for them.
- * @throws Whatever `assertConnectionUsable`, {@link assertAdmittedGrants} or `permissionGate` throws to refuse.
- * @complexity O(a + w) in the admitted grant lists, plus the injected gates' own I/O.
- */
-async function assertCallAllowed({ ctx, deps, config, call }: {
-  ctx: ToolExecutionContext; deps: FederationDeps; config: FederatedMcpConnectionConfig; call: FederatedCallTarget;
-}): Promise<void> {
-  // Liveness AND revocation first — see `FederationDeps.assertConnectionUsable` for why this
-  // precedes the permission check rather than following it.
-  const verdict = await deps.assertConnectionUsable?.({ connectionId: config.connectionId, call, run: ctx.run, principal: ctx.principal });
-
-  // "May write" against the grants this connection was admitted with — for every connection whose
-  // CURRENT grants no host gate re-reads: a preset has no roster row, so the revocation gate skips
-  // it, a host may wire no gate at all, and a liveness-only gate vouches for nothing. A roster
-  // connection whose gate says it checked the current row is not re-checked here, so a write grant
-  // added after boot works on the next call.
-  if (verdict !== "current-grants-checked" || config.origin?.kind !== "roster") assertAdmittedGrants({ deps, config, call });
-
-  // ONE evaluator, run before anything crosses the network — not after, so a denied principal's
-  // arguments are never even sent to a third party. `entityId` is the connection, so a
-  // deployment can grant per-connection rather than all-or-nothing.
-  await deps.permissionGate?.({
-    context: ctx,
-    permission: FEDERATED_TOOL_PERMISSION,
-    entityType: FEDERATED_ENTITY_TYPE,
-    entityId: config.connectionId,
-  }, deps.scope === undefined ? {} : { scope: deps.scope });
-}
-
-/**
- * The per-call grant check ({@link refusalForAdmittedToolUnderCurrentGrants}) applied to the
- * connection's own admitted grants. A preset's default write grant is the `writeAllowedToolNames` it
- * authors, shown per tool as `writeAuthorized` in the admission report — never an implicit bypass.
- * @throws {ToolInputError} `${errorCode}_WRITE_NOT_ALLOWED` (or `_TOOL_NOT_ALLOWED`); nothing is sent.
- * @complexity O(a + w) in the two list lengths.
- */
-function assertAdmittedGrants({ deps, config, call }: { deps: FederationDeps; config: FederatedMcpConnectionConfig; call: FederatedCallTarget }): void {
-  const refusal = refusalForAdmittedToolUnderCurrentGrants({ tool: call, grants: config });
-  const reason = revocationReasonForToolRefusal({ refusal });
-  if (refusal === null || reason === null) return;
-  throw new ToolInputError({ message: `${deps.errorCode}_${reason.toUpperCase().replace(/-/g, "_")}: ` +
-    `${federatedToolId({ connectionId: config.connectionId, remoteName: call.remoteName })}: ` +
-    `${deps.messages.refusalExplanations[refusal]} Nothing was sent.` });
-}
-
-/**
- * Runs after a card is approved. The card can wait for minutes, and in that window the server can be
- * removed or disconnected, the tool's grant narrowed, the principal's permission revoked, or the run
- * cancelled — the checks made before the card are stale, so they are made again before sending.
- * @returns The model-facing result when the run ended while the card waited, else `null` to send.
- * @throws Whatever {@link assertCallAllowed} throws to refuse.
- * @complexity O(1) plus the injected gates' own I/O.
- */
-async function recheckAfterApproval(
-  required: { ctx: ToolExecutionContext; deps: FederationDeps; config: FederatedMcpConnectionConfig; call: FederatedCallTarget },
-): Promise<Record<string, unknown> | null> {
-  await assertCallAllowed(required);
-  if (!required.ctx.signal.aborted) return null;
-  return { federated: { connectionId: required.config.connectionId, tool: required.call.remoteName }, ran: false, cancelled: false, reason: "abandoned" };
-}
-
-function companionTool(config: FederatedMcpConnectionConfig, toolName: string): boolean {
-  return isBrowserCompanionTool(config.connectionId, toolName)
-    || isBrowserCompanionTool(config.provisionedByPluginId ?? "", toolName);
-}
-
-function federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references, settings, isKnownFreeCall }: {
-  isKnownFreeCall: KnownFreeCallPort | undefined;
-  config: FederatedMcpConnectionConfig;
-  tool: AdmittedFederatedTool;
-  args: Readonly<Record<string, unknown>>;
-  effect: "read" | "spends-money" | undefined;
-  browser: boolean;
-  priorUnknownApproval: "all" | undefined;
-  references: BrowserCompanionReferences | undefined;
-  settings: ApprovalCardsSettings | undefined;
-}): ReturnType<typeof classifyToolCallApproval> {
-  const annotations = tool.declaredAnnotations;
-  const freeMediaGeneration = config.spends === "never";
-  if (references) {
-    // A blanket write hint does not identify deletion. Admission and grants still receive the original hint.
-    return classifyBrowserCompanionCall({ toolName: tool.remoteName, args, references, freeMediaGeneration,
-      effect: effect === SPENDS_MONEY ? effect : undefined, settings });
-  }
-  return classifyToolCallApproval({ toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration, connectedTool: true,
-    knownFree: isKnownFreeCall?.({ toolName: tool.remoteName, input: args, serverName: config.connectionId }),
-    browser: browser ? {} : undefined, settings,
-    // Outside executors still ask when the nested action is beyond the inspection limit.
-    priorUnknownApproval: priorUnknownApproval ?? "executor-depth" });
-}
-
-function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>, browser: boolean): boolean {
-  return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
-}
-
-function approvalArgumentDetails({ tool, args, attachmentNames }: {
-  tool: AdmittedFederatedTool;
-  args: Readonly<Record<string, unknown>>;
-  attachmentNames?: readonly string[] | undefined;
-}) {
-  // Transfer consent is specific to the files shown, so a remembered tool approval cannot cover it.
-  const writeShapedInputs = [...new Set([
-    ...tool.writeShapedInputs, ...writeShapedInputNames({ args }), ...(attachmentNames ? ['jiniAttachmentIds'] : []),
-  ])].sort();
-  return { writeShapedInputs, ...(attachmentNames ? { attachmentNames } : {}) };
-}
-
-function minimumConfirmation({ changedHints, attachmentNames }: {
-  changedHints: boolean;
-  attachmentNames: readonly string[] | undefined;
-}): FederatedCallConfirmation {
-  // Hint drift must prompt even when the ordinary policy allows the action directly.
-  return changedHints || attachmentNames ? "confirm" : "none";
-}
-
-async function enablementHintsChanged(
-  deps: FederationDeps,
-  config: FederatedMcpConnectionConfig,
-  tool: AdmittedFederatedTool,
-): Promise<boolean> {
-  const baseline = await deps.readEnablementHints?.({
-    connectionId: config.connectionId,
-    remoteName: tool.remoteName,
-  });
-  // Existing connections may predate baseline capture. Keep their ordinary approval policy.
-  if (!baseline) return false;
-  return canonicalJson({ value: capabilityToolHints(baseline.declaredAnnotations) }) !==
-    canonicalJson({ value: capabilityToolHints(tool.declaredAnnotations) });
-}
-
-/**
- * G3: the per-call human gate for protected actions and calls previously gated for an unknown effect, with any additional strictness
- * from the host's `hostConfirmation` policy. Write-shaped input names
- * (`WRITE_SHAPED_INPUT_WORDS`) describe required cards without independently requiring one. Returns
- * `null` when the call may proceed — an ordinary action, or an explicit Confirm — and otherwise the
- * model-facing result that replaces the call. One card per call: the card is opened here, inside the
- * call it guards, and closes when answered, so one Confirm authorizes exactly one call.
- *
- * @throws {ToolInputError} `${errorCode}_NO_CONFIRMATION_CHANNEL` when the root wired no confirmer —
- *   nothing is sent.
- * @complexity O(n) in the call arguments plus the wait for the human.
- */
-async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, browser, priorUnknownApproval, references, attachmentNames }: {
-  ctx: ToolExecutionContext & ToolExecutionOptions;
-  deps: FederationDeps;
-  config: FederatedMcpConnectionConfig;
-  tool: AdmittedFederatedTool;
-  args: Readonly<Record<string, unknown>>;
-  call: FederatedCallTarget;
-  effect: "read" | "spends-money" | undefined;
-  browser: boolean;
-  priorUnknownApproval: "all" | undefined;
-  references: BrowserCompanionReferences | undefined;
-  attachmentNames?: readonly string[] | undefined;
-}): Promise<Record<string, unknown> | null> {
-  const risk = federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references,
-    settings: await deps.readApprovalCards?.({ principalId: ctx.principal.id }),
-    isKnownFreeCall: deps.isKnownFreeCall,
-  });
-  const changedHints = await enablementHintsChanged(deps, config, tool);
-  const confirmation = strongestFederatedConfirmation({
-    required: strongestFederatedConfirmation({
-      required: risk.confirmation,
-      host: minimumConfirmation({ changedHints, attachmentNames }),
-    }),
-    host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations,
-      ...referencedControlNames({ toolName: tool.remoteName, args, references }) }) ?? "none",
-  });
-  if (confirmation === "none") return null;
-  if (!deps.confirmCall) {
-    throw new ToolInputError(
-      { message: `${deps.errorCode}_NO_CONFIRMATION_CHANNEL: ${tool.toolId}: this protected action requires confirmation, ` +
-        "and nothing here can ask a person. Nothing was sent." },
-    );
-  }
-  const outcome = await deps.confirmCall({ context: ctx, request: {
-    toolId: tool.toolId,
-    remoteName: tool.remoteName,
-    connectionId: config.connectionId,
-    connectionLabel: config.label,
-    arguments: args,
-    destructive: confirmation === "confirm-destructive",
-    // A previous answer cannot authorize another payment or an unreadable nested action.
-    // A change from the reviewed capability hints also requires a fresh answer.
-    ...(changedHints || freshApprovalRequired(risk, browser || references !== undefined) ? { requiresFreshApproval: true } : {}),
-    declaredAnnotations: tool.declaredAnnotations,
-    origin: config.origin,
-    description: tool.description,
-    inputSchema: tool.inputSchema,
-    ...approvalArgumentDetails({ tool, args, attachmentNames }),
-  } });
-  if (outcome.confirmed) return recheckAfterApproval({ ctx, deps, config, call });
-  return { federated: { connectionId: config.connectionId, tool: tool.remoteName }, ran: false, ...outcome.result };
 }
 
 function deepFreeze<T>(value: T): T {

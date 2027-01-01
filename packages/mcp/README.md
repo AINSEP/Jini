@@ -477,8 +477,10 @@ danger-styled) and never remove one. For a browser companion call it also gets `
 on-screen names behind the call's element references when they are known:
 
 ```ts
-hostConfirmation: ({ remoteName, controlNames }) =>
-  remoteName === "browser_click" && controlNames?.includes("Publish") ? "confirm" : "none",
+import type { FederationDeps } from '@jini-ai/mcp/federation';
+
+const hostConfirmation: FederationDeps['hostConfirmation'] = ({ remoteName, controlNames }) =>
+  remoteName === "browser_click" && controlNames?.includes("Publish") ? "confirm" : "none";
 ```
 
 The names are page content: match on them to add a card, never to skip one.

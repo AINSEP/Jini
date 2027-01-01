@@ -31,6 +31,15 @@ describe('provider catalog pagination through injected HTTP', () => {
     expect(result.ok).toBe(false); expect(result.detail).toBe('Provider repeated a pagination cursor.');
     expect(JSON.stringify(result)).not.toContain('private-cursor');
   });
+  it('stops after 100 pages when a caller projects rows and the cursor never ends', async () => {
+    let calls = 0;
+    // Ends after 150 pages so a missing limit fails the assertions instead of looping forever.
+    const fetchFn: typeof fetch = async () => Response.json({ data: [{ id: 'chat' }], ...(++calls < 150 ? { next_cursor: String(calls) } : {}) });
+    const result = await listProviderModels({ protocol: 'openai', baseUrl: 'https://api.openai.com', apiKey: 'test-secret' },
+      { dnsLookup: noDns, fetchFn, projectPage: () => [{ id: 'chat', label: 'chat' }] });
+    expect(result).toMatchObject({ ok: false, kind: 'unknown', detail: 'Provider pagination exceeded its safety limit.' });
+    expect(calls).toBe(100);
+  });
   it('treats a scalar JSON body as a single page with no models and no pagination envelope', async () => {
     let calls = 0;
     const fetchFn: typeof fetch = async () => { calls += 1; return new Response('"maintenance"', { status: 200 }); };

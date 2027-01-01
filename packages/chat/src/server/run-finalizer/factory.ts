@@ -311,6 +311,7 @@ export function createAssistantRunFinalizer(options: AssistantRunFinalizerOption
     get reporter() { return options.reporter; },
   });
   const { recovery, attemptEnded } = createRecoveryBinding({
+    timers, launchTimeoutMs: settings.resolutionTimeoutMs,
     ledger: options.ledger, durable, now, mintRunId: options.mintRunId ?? randomUUID, daemon,
     recoveryDaemon: () => options.recoveryDaemon,
     probe: ({ run, client }) => probeRun({ timers, statusTimeoutMs: settings.statusTimeoutMs, client, run }),

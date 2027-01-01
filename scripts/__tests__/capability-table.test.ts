@@ -71,6 +71,18 @@ describe('screen declarations', () => {
 });
 
 describe('source declarations', () => {
+  it('publishes the host-named key tool and still reports a second unknown declaration', () => {
+    const file = 'packages/agent-plugins/src/connect/api-keys.ts';
+    const scan = sourceCommands(tree({ [file]: `
+      export function createApiKeyTools(toolId: string) {
+        return [{ name: toolId, description: 'Manage keys.', inputSchema: {} },
+          { name: toolId, description: 'Another tool.', inputSchema: {} }];
+      }
+    ` }));
+    expect(scan.hosted?.get('@jini-ai/agent-plugins/connect')).toEqual(['createApiKeyTools (host-defined id): Manage keys.']);
+    expect(unaccounted(scan.unread)).toHaveLength(1);
+  });
+
   it('reads ids built from constants, spec tables and helpers, and reports a host-chosen one', () => {
     const root = tree({
       'packages/demo/package.json': '{"name":"@jini-ai/demo","exports":{}}',

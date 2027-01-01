@@ -12,6 +12,8 @@
  * The server-side manifest checks (integrity, sdkRange) have already run before any
  * request reaches this function; it never sees a plugin the loader has not cleared.
  */
+import { traceIdsFromTraceparent, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { runTracedOperation } from "@jini-ai/core/errors/reporter";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,6 +26,7 @@ import type { Tier2FailureStage, Tier2Reply, Tier2Request } from "./protocol.js"
 
 export interface RunTier2CallRequired {
   readonly request: Tier2Request;
+  readonly observability?: Pick<ObservabilityPort, "trackOperation">;
   /** Imports the plugin entry. The worker entry supplies real `import()` after registering the
    * `@jini-ai/plugin-sdk` resolver; tests supply a fake. */
   readonly importModule: PluginModuleImportPort;
@@ -69,6 +72,18 @@ async function runBeforeSave(
  *   worker's timeout and heap limits on the server side, not here).
  */
 export async function runTier2Call(required: RunTier2CallRequired, _optional: RunTier2CallOptional = {}): Promise<Tier2Reply> {
+  const { request, observability } = required;
+  if (!observability) return execute(required);
+  const { traceparent } = request;
+  const parent = typeof traceparent === "string" && traceIdsFromTraceparent({ traceparent }) ? { traceparent } : {};
+  return runTracedOperation({
+    name: request.kind === "probe" ? "plugin.probe" : "plugin.beforeSave",
+    observability: { trackOperation: input => observability.trackOperation({ ...input, ...parent }) },
+    work: () => execute(required),
+  }, { completed: reply => ({ failed: !reply.ok, outcome: reply.ok ? "completed" : reply.stage }) });
+}
+
+async function execute(required: RunTier2CallRequired): Promise<Tier2Reply> {
   const { request, importModule, pluginSdkBinding, createInvocationCoreDeps } = required;
   const HOOK_CONTENT_ENTRY_BEFORE_SAVE = pluginSdkBinding.beforeSaveHook;
   const { pluginId, entryPath, capabilities, hooks } = request.plugin;

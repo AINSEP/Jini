@@ -55,7 +55,7 @@ function spanOutcome({ options, failure }: { options: SpanOptions; failure?: { e
  */
 function thrownOutcome({ options, outcome, error }: { options: SpanOptions; outcome: SpanOutcome | undefined; error: unknown }, _options = {}): SpanOutcome {
   if (!outcome) return spanOutcome({ options, failure: { error } });
-  if ("statusCode" in outcome) return outcome.statusCode >= 500 ? outcome : { ...outcome, statusCode: 500 };
+  if ("statusCode" in outcome) return outcome.failed || outcome.statusCode >= 500 ? outcome : { ...outcome, statusCode: 500 };
   if ("status" in outcome) return outcome.status === "succeeded" ? { status: "failed", error } : outcome;
   return outcome.failed || ["canceled", "cancelled"].includes(outcome.outcome) ? outcome : spanOutcome({ options, failure: { error } });
 }

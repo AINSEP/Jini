@@ -93,7 +93,7 @@ export async function resolvePostTypeEmbeds(
       const renderContext = await resolvePostContentRenderContext({ deps, bodyJson: post.bodyJson, context });
       resolved.set(key, {
         componentId: "post-content",
-        props: { title: post.title, slug: post.slug, updatedAt: post.updatedAt, publishAt: post.publishAt ?? null, bodyJson: post.bodyJson, ...renderContext },
+        props: { title: post.title, slug: post.slug, updatedAt: post.updatedAt, ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}), publishAt: post.publishAt ?? null, bodyJson: post.bodyJson, ...renderContext },
       });
     })
   );

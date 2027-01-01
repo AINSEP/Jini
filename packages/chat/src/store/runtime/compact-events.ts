@@ -1,6 +1,7 @@
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { AgentEvent } from '@jini-ai/core/contracts/site/chat-core';
-import { sql, type Kysely } from 'kysely';
+import { sql } from '../sql/kysely.js';
+import type { Kysely } from 'kysely';
 import { PERSISTED_RAW_LINE_CHARS, persistedEvents } from '../../core/persisted-events.js';
 import { chatKernelTables } from '../sql/boundary.js';
 import type { ChatDatabase } from '../sql/tables.js';

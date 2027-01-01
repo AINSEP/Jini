@@ -345,6 +345,18 @@ The command reports all findings with the workflow file, job and step. It checks
 
 Checkout, toolchain and install steps can use normal setup gating. Checks may explicitly require a setup step to have succeeded. Publish, deploy, release, tag and push steps may stop on failure and must be gated on success. The guard analyzes workflow and package script text, so it cannot see commands generated at runtime or hidden in external actions or shell scripts.
 
-For a custom setup script, add `# ci-guard-setup: <reason>` on the step's YAML property, for example `run: bash scripts/bootstrap.sh # ci-guard-setup: installs build dependencies`. This lets checks explicitly depend on that step's outcome. Recognized release commands and command findings still receive their usual checks.
+For a custom setup script, add `# ci-guard-setup: <reason>` on the step's YAML property, for example `run: bash scripts/bootstrap.sh # ci-guard-setup: installs build dependencies`. This lets checks explicitly depend on that step's outcome. Recognized release commands and command findings still receive their usual checks. Marked setup steps must let failures surface. The check reports `continue-on-error: true`, `|| true`, `|| :` and `|| exit 0`.
 
 To document a deliberate exception, put `# ci-guard-exception <rule>: <reason>` on the affected YAML property. Use the rule identifier from the finding.
+
+### Finishing a staged site import
+
+Call `backend.finishImport({ principalId, importId, outcome: "updated" })` after the host has
+successfully applied the bundle from `stageCopyUpdate`. Staging alone leaves the import pending.
+If the user discards a pending import or abandons the update, pass `outcome: "dropped"` once
+all work using the stage has stopped. Keep the stage for a retryable failure.
+
+Use the importing principal. Repeated calls preserve the first outcome and retry cleanup of the
+import stage. The backend refuses active verification and site creation. It cannot observe an
+external publisher, so wait for that publisher to finish before calling. No site directory or
+published content is removed. New-site imports continue to use `completeOwner`.

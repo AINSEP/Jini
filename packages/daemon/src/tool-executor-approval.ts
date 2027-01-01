@@ -1,6 +1,7 @@
+import type { createToolCallOrder } from './tool-executor-order.js';
 import { describeToolApprovalAsync, type ToolApprovalDescriber, APPROVAL_WAIT_TIMEOUT_MS, type RunRef, type ToolDescriptor, isReadOnlyTool } from '@jini-ai/core';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
-import type { ToolExecutionResult, ExecutionDelegate, ConfirmationDecision, ToolConfirmationRequest } from './tool-executor-types.js';
+import type { CreateToolExecutorOptions, ToolExecutionResult, ExecutionDelegate, ConfirmationDecision, ToolConfirmationRequest } from './tool-executor-types.js';
 import type { createExecutionOperationalFailure, createExecutionTerminal } from './tool-executor-output.js';
 import type { RunApprovalEvidence } from '@jini-ai/protocol';
 import { recordRunApprovalEvidence, recordRunApprovalTiming } from './run-approval-timing.js';
@@ -37,7 +38,7 @@ export function createExecutionApprovalStateChange({ approvalWaits, onApprovalWa
   return approvalStateChange;
 }
 
-export function createExecutionApprovalRefusal({ approvalWaits, appendEvent }: { approvalWaits: Map<string, Map<string, string>>; appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
+export function createExecutionApprovalRefusal({ order, approvalWaits, appendEvent }: { order: ReturnType<typeof createToolCallOrder>; approvalWaits: Map<string, Map<string, string>>; appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
   /** Refuses writes using the registered read-only contract, never a model's claim.
    * The validation result reaches every delegated transport as an actionable error, without
    * resolving or approving the original call. @complexity O(1) time/space. */
@@ -45,7 +46,8 @@ export function createExecutionApprovalRefusal({ approvalWaits, appendEvent }: {
     { executionId, run, descriptor }: { executionId: string; run: RunRef; descriptor: ToolDescriptor },
     _optional = {},
   ): ToolExecutionResult | undefined {
-    const pendingToolId = approvalWaits.get(run.id)?.values().next().value;
+    const waiting = approvalWaits.get(run.id);
+    const pendingToolId = waiting && order.conflict(run.id, executionId, waiting);
     if (pendingToolId === undefined || isReadOnlyTool({ descriptor })) return undefined;
     const error = JSON.stringify({
       status: 'awaiting_approval', started: false, toolId: descriptor.id, pendingToolId,
@@ -97,7 +99,34 @@ function approvalOutcome({ expired, signal, confirmation }: { expired: boolean; 
   return confirmation === 'confirm' ? 'approved' : 'declined';
 }
 
-export function createExecutionConfirmGate({ approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal }: {
+function confirmationRecord(store: CreateToolExecutorOptions['confirmations'], request: ToolConfirmationRequest) {
+  const { executionId } = request;
+  let saved = false;
+  return {
+    save() {
+      if (!store) return;
+      store.save({ executionId, toolId: request.tool.id, runId: request.run.id, principalId: request.principal.id });
+      saved = true;
+    },
+    consume(controller: AbortController) {
+      saved = false;
+      if (store && store.take({ executionId }) !== true) controller.abort();
+    },
+    discard(cause: unknown) {
+      if (!saved) return cause;
+      try { store?.take({ executionId }); }
+      catch (cleanupError) {
+        /* Startup recovery closes the remaining wait. */
+        return new AggregateError([cause, cleanupError], 'Confirmation and record cleanup both failed.', { cause });
+      }
+      return cause;
+    },
+  };
+}
+
+export function createExecutionConfirmGate({ confirmations, missingDelegate, approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal }: {
+  confirmations: CreateToolExecutorOptions["confirmations"];
+  missingDelegate?: boolean;
   approvalStateChange: ReturnType<typeof createExecutionApprovalStateChange>;
   delegate: ExecutionDelegate;
   pendingConfirmations: Map<string, (decision: ConfirmationDecision) => void>;
@@ -123,22 +152,29 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
     const { executionId } = request;
     const { signal } = controller;
     if (signal.aborted) return terminal({ executionId, status: 'cancelled' });
+    if (missingDelegate) return terminal({ executionId, status: 'denied', explanation: {
+      errorCode: 'CONFIRMATION_UNAVAILABLE',
+      error: 'This tool needs your confirmation, but confirmation is unavailable in this host. The tool did not run.',
+    } });
     const state = { run: request.run, executionId, toolId: request.tool.id };
     const coordinates = { executionId, toolId: request.tool.id };
     const observe = (evidence: RunApprovalEvidence) => recordRunApprovalEvidence(request.run, { id: executionId, evidence });
     let expired = false;
     const timer = setTimeout(() => { expired = true; controller.abort(); }, Math.min(APPROVAL_WAIT_TIMEOUT_MS, request.expiresInMs ?? APPROVAL_WAIT_TIMEOUT_MS));
     timer.unref?.();
-    let abandon!: () => void;
+    let abandon = () => {};
+    const record = confirmationRecord(confirmations, request);
     try {
       // Reserve the wait before queuing evidence so the open wait is visible at handoff.
       approvalStateChange({ ...state, pending: true });
+      record.save();
       observe({ ...coordinates, phase: 'policy', outcome: 'required' });
       const confirmation = await new Promise<ConfirmationDecision>((resolve, reject) => {
         abandon = () => {
           pendingConfirmations.delete(executionId);
           resolve('deny');
         };
+        if (signal.aborted) return abandon();
         signal.addEventListener('abort', abandon, { once: true });
         const show = (card: ToolConfirmationRequest) => {
           if (signal.aborted) return;
@@ -161,6 +197,7 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
       // before answering. The abort signal distinguishes them so the audit trail never
       // reports a decision nobody made.
       // The deadline also aborts this controller, so expiry takes precedence.
+      record.consume(controller);
       const outcome = approvalOutcome({ expired, signal, confirmation });
       observe({ ...coordinates, phase: 'decision', outcome });
       if (outcome === 'expired') return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
@@ -169,8 +206,9 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
       appendEvent(executionId, 'confirmed');
       return undefined;
     } catch (cause) {
+      const failure = record.discard(cause);
       // Same reasoning as the authorization gate: terminal, recorded, and generic.
-      return operationalFailure({ executionId, error: 'confirmation failed', cause });
+      return operationalFailure({ executionId, error: 'confirmation failed', cause: failure });
     } finally {
       clearTimeout(timer);
       signal.removeEventListener('abort', abandon);

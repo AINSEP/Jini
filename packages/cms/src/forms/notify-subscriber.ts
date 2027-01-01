@@ -138,27 +138,66 @@ export async function registerFormNotifySubscriber(
   return async () => { await stopSource(); await stopDelivery(); };
 }
 
+type RouteCondition = NonNullable<FormDefinitionRecord["notify"]["routes"]>[number]["when"]["rules"][number];
+
+function answerValues(answer: FormSubmissionRecord["data"][string] | undefined): string[] {
+  if (answer === undefined || answer === "") return [];
+  if (Array.isArray(answer)) return answer;
+  return [typeof answer === "object" ? answer.filename : String(answer)];
+}
+
+function matchesAnswer({ field, op, value }: RouteCondition, data: FormSubmissionRecord["data"]): boolean {
+  const values = answerValues(Object.hasOwn(data, field) ? data[field] : undefined);
+  switch (op) {
+    case "empty": return values.length === 0;
+    case "notEmpty": return values.length !== 0;
+    case "equals": return values.includes(value);
+    case "notEquals": return !values.includes(value);
+    default: return false;
+  }
+}
+
+/** A removed field cannot satisfy even an empty or negative condition. */
+function routedRecipients(definition: FormDefinitionRecord, submission: FormSubmissionRecord): string[] {
+  const { routes, recipients } = definition.notify;
+  if (!routes?.length) return recipients;
+  const ids = new Set(definition.fields.map(field => field.id));
+  const matched = routes.filter(route => route.when.rules.every(rule =>
+    ids.has(rule.field) && matchesAnswer(rule, submission.data)
+  ));
+  return matched.length ? [...new Set(matched.flatMap(route => route.recipients))] : recipients;
+}
+
+async function planNotifications({ deps, definition, submissionId }: {
+  deps: RegisterFormNotifySubscriberDeps; definition: FormDefinitionRecord; submissionId: string;
+}) {
+  const { recipients, routes } = definition.notify;
+  // Unconditional durable jobs still need only references, even while planning.
+  if (!routes?.length && (deps.outbox || recipients.length === 0)) return { recipients };
+  const submission = await deps.formSubmissionRepo.findById({ workspaceId: definition.workspaceId, id: submissionId });
+  if (!submission || submission.formDefinitionId !== definition.id) return { recipients: [] };
+  return { recipients: routedRecipients(definition, submission), submission };
+}
+
 /** Plan stable recipient jobs, or deliver inline for a legacy host without an outbox.
  * @complexity O(recipients), one definition read and reference-only jobs. */
 async function handleSubmissionReceived({ deps, event }: { deps: RegisterFormNotifySubscriberDeps; event: DomainEvent<FormSubmissionReceivedPayload> }): Promise<void> {
   const { workspaceId, formDefinitionId, submissionId } = event.payload;
 
   const definition = await deps.formDefinitionRepo.findById({ workspaceId, id: formDefinitionId });
-  if (!definition || !definition.notify.enabled || definition.notify.recipients.length === 0) {
-    return;
-  }
+  if (!definition?.notify.enabled) return;
+  const { recipients, submission } = await planNotifications({ deps, definition, submissionId });
 
   if (deps.outbox) {
-    for (const recipient of definition.notify.recipients) {
+    for (const recipient of recipients) {
       await deps.outbox.enqueue({ ...event, id: `forms:notify:${submissionId}:${recipient}`, name: FORM_NOTIFY_DELIVERY_EVENT,
         aggregateId: submissionId, payload: { workspaceId, formDefinitionId, submissionId, recipient } });
     }
     return;
   }
-  const submission = await deps.formSubmissionRepo.findById({ workspaceId, id: submissionId });
   if (!submission) return;
 
-  for (const recipient of definition.notify.recipients) {
+  for (const recipient of recipients) {
     await sendNotification({ deps, definition, submission, recipient, payload: { workspaceId, formDefinitionId, submissionId } });
   }
 }

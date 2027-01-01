@@ -65,3 +65,10 @@ describe('ZoomMenu', () => {
     expect(useDismissOnOutsideOrEscapeHook).toHaveBeenCalled();
   });
 });
+
+it('moves to the last preset and selects it', async () => {
+  const select = vi.fn();
+  render(<ZoomMenu zoom={100} levels={[50, 100, 150]} isOpen onToggle={vi.fn()} onClose={vi.fn()} onSelect={select} />);
+  await userEvent.keyboard('{End}{Enter}');
+  expect(select).toHaveBeenCalledWith(150);
+});

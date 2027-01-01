@@ -13,6 +13,8 @@ export interface FormsPorts {
   readonly formsNavigation?: FormsNavigationPort;
 }
 export interface FormsReactOptions {
+  /** Set in the module factory when the host routes /forms/:formId/email to this editor. */
+  emailTab?: boolean;
   t?: FormsTranslator;
   locale?: string;
   adminBase?: string;

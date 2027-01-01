@@ -1,3 +1,7 @@
+import type { ObservabilityRoute } from '@jini-ai/core/contracts/observability-module';
+import { createBrowserObservabilityPort } from '@jini-ai/observability';
+import { mountObservabilityRoutes } from '@jini-ai/observability/routes';
+import { createTraceObservabilityReader } from '../observability-reader.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -160,6 +164,58 @@ it('expires rows more than 30 days old even when recording is off', async () => 
     }
   } finally {
     clock.mockRestore();
+    await trace.dispose();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+it('finds masked failures in an installed Electron app with full tracing off', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'desktop-record-'));
+  const original = Object.getOwnPropertyDescriptor(process.versions, 'electron');
+  Object.defineProperty(process.versions, 'electron', { configurable: true, value: '40.0.0' });
+  try {
+    const trace = openAppTrace({ appName: 'fixture', dataDir, development: false }, { exactSecrets: ['private-value'] });
+    try {
+      trace.port.reportError({ error: new Error('Save failed private-value'), context: { operation: 'save' } });
+      const errors = await trace.timings.readErrorGroups!({ since: 0 });
+      expect(errors.rows).toHaveLength(1);
+      expect(JSON.stringify(errors)).not.toContain('private-value');
+      expect((await trace.timings.readTimings({})).rows).toEqual([]);
+    } finally { await trace.dispose(); }
+  } finally {
+    if (original) Object.defineProperty(process.versions, 'electron', original);
+    else Reflect.deleteProperty(process.versions, 'electron');
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+it('keeps the loopback host and safe failure reason through browser delivery and timing reads', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'browser-timing-'));
+  const trace = openAppTrace({ appName: 'test', dataDir, development: true });
+  const routes = new Map<string, ObservabilityRoute>();
+  mountObservabilityRoutes({
+    host: { mount: route => { routes.set(route.id, route); } },
+    reader: createTraceObservabilityReader({ path: ':memory:' }),
+  }, {
+    origin: { originPolicy: { isSameOrigin: () => true } }, ingest: { observability: trace.port },
+  });
+  let body = '';
+  const browser = createBrowserObservabilityPort({ path: 'https://example.test/browser' }, {
+    fetch: async (input, init) => {
+      body = String(init?.body);
+      return routes.get('browser_measurements')!.handler({ request: new Request(input, init), params: {} });
+    },
+  });
+  try {
+    const url = 'http://user:password@127.0.0.1:8080/private-path?query=value';
+    browser.trackOutboundCall({ method: 'POST', url }).end({ error: new TypeError('Failed to fetch ' + url) });
+    await browser.flush();
+    expect.soft(body).not.toMatch(/password|private-path|query=value/);
+    expect.soft(body).toContain('http://localhost:8080');
+    const { rows } = await trace.timings.readTimings({});
+    expect.soft(rows[0]?.name).toBe('POST localhost');
+    expect(rows[0]?.failure?.reasons[0]?.text).toBe('Failed to fetch');
+  } finally {
     await trace.dispose();
     rmSync(dataDir, { recursive: true, force: true });
   }

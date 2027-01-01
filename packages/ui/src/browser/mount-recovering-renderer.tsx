@@ -20,7 +20,7 @@ export function mountRecoveringRenderer(
     renderIncident: RendererIncident;
     bootIncident: RendererIncident;
   },
-  { rootId = 'root', extensionRecovery }: { rootId?: string; extensionRecovery?: ExtensionRecovery } = {},
+  { rootId = 'root', extensionRecovery, strictMode = true }: { rootId?: string; strictMode?: boolean; extensionRecovery?: ExtensionRecovery } = {},
 ): { root: RendererRoot; stopMountDetector: () => void } {
   const record = (error: unknown): void => { tryRecordFailureReference({ ...renderIncident, error }, { reporter }); };
   const ReporterProvider = extensionRecovery?.ReporterProvider;
@@ -42,13 +42,12 @@ export function mountRecoveringRenderer(
     },
     wrap: children => {
       const boundary = <KitErrorBoundary title={title} incident={{ ...renderIncident, reporter }}>{children}</KitErrorBoundary>;
-      return (
-        <StrictMode>
-          <UiFailureProvider reporter={reporter}>
-            {ReporterProvider ? <ReporterProvider reporter={reporter}>{boundary}</ReporterProvider> : boundary}
-          </UiFailureProvider>
-        </StrictMode>
+      const tree = (
+        <UiFailureProvider reporter={reporter}>
+          {ReporterProvider ? <ReporterProvider reporter={reporter}>{boundary}</ReporterProvider> : boundary}
+        </UiFailureProvider>
       );
+      return strictMode ? <StrictMode>{tree}</StrictMode> : tree;
     },
   });
   const stopMountDetector = installWhiteScreenDetector({

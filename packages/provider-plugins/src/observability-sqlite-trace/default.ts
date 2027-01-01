@@ -52,7 +52,7 @@ interface TraceSettingsOptions extends Omit<LocalTraceOpenOptions, 'retention'> 
   capture?: 'full' | 'metadata';
   /** `'failed'` keeps only failed database queries; a number also keeps those slower than that many
    * milliseconds. Request spans count every query either way. @default 'all' */
-  recordDbQueries?: 'all' | 'failed' | number;
+  recordDbQueries?: 'all' | 'failed' | 'every' | number;
   repeatedQueryThreshold?: number;
   /** Keep redacted outbound exception messages if the error-text policy allows them. */
   recordOutboundFailureText?: boolean | undefined;
@@ -263,6 +263,7 @@ function openLocalTrace(
       timings: localTraceTimings({ settings, options, driver, store }),
       ...productPort(store, options.localProductAnalytics),
       signals: store.signals,
+      recordingStats: store.recordingStats,
       droppedWrites: () => store.droppedWrites({}),
       storedLosses: () => store.storedLosses({}),
       open: store.open,
@@ -273,6 +274,7 @@ function openLocalTrace(
       }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
       recordAiFailure: store.recordAiFailure,
+      importTrace: (request: { path: string }) => store.importTrace(request, driver.openReader),
       clear: (request: TraceClearRequest) => store.clear(request),
       close: () => store.close({}),
     };
@@ -294,6 +296,7 @@ export type AppTraceOptions = Omit<TraceSettingsOptions, 'retention'> & HostDriv
 
 /** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */
 export interface AppTrace extends ObservabilityAdapter {
+  importTrace?(request: { path: string }): Promise<{ inserted: number }>;
   aiTraceSink: AiTraceSink;
   productAnalytics?: ProductAnalyticsPort | undefined;
   /** Empties the trace file, or what is from before a time, and returns the space. The current launch
@@ -329,16 +332,18 @@ function emptyTimings(): Required<Omit<ObservabilityReader, 'readVersionComparis
   };
 }
 
-function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
+function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace & Required<Pick<AppTrace, "importTrace">> {
   if (!trace) {
     return {
       port: createNoopObservabilityPort({}), aiTraceSink: noopAiTraceSink,
+      importTrace: async () => { throw new Error("Trace recording is disabled."); },
       clear: async () => ({ removed: 0 }), dispose: async () => {}, timings: emptyTimings(),
     };
   }
   return {
     port: trace.observability,
     aiTraceSink: trace.aiTraceSink,
+    importTrace: trace.importTrace,
     clear: (request = {}) => trace.clear(request),
     timings: trace.timings,
     productAnalytics: trace.productAnalytics,
@@ -355,6 +360,8 @@ const APP_TRACE_RETENTION = { maxAgeMs: 60 * 24 * 60 * 60 * 1_000, maxBytes: 250
 /** Field by field, so an explicit `undefined` or a single given limit keeps the other default. */
 function appTraceRetention(retention: AppTraceOptions['retention']) {
   return {
+    ...(retention?.strictOldestFirst ? { strictOldestFirst: true } : {}),
+    ...(retention?.tableLimits && { tableLimits: retention.tableLimits }),
     maxAgeMs: retention?.maxAgeMs ?? APP_TRACE_RETENTION.maxAgeMs,
     maxBytes: retention?.maxBytes ?? APP_TRACE_RETENTION.maxBytes,
   };
@@ -362,7 +369,7 @@ function appTraceRetention(retention: AppTraceOptions['retention']) {
 
 /**
  * The one call a host makes for its own trace file, `<dataDir>/traces/<appName>.sqlite`: on in
- * development, off otherwise unless `enabled` is true. Outside development it defaults to `metadata`
+ * development, off otherwise unless `enabled` is true. It defaults to `metadata`
  * capture. Rows are kept for 60 days and up to 250 MiB, oldest dropped first. Database queries of
  * 50 ms or less are only counted on their request span. Each process
  * start is recorded as a launch, and disposing records its clean stop. It never throws: an unusable
@@ -371,18 +378,28 @@ function appTraceRetention(retention: AppTraceOptions['retention']) {
 export function openAppTrace(
   required: { appName: string; dataDir?: string; development: boolean },
   { enabled = required.development, appVersion, windowsRoot, processRole: role, ...options }: AppTraceOptions = {},
-): AppTrace {
-  if (!enabled) return appTraceOf(undefined);
+): AppTrace & Required<Pick<AppTrace, "importTrace">> {
+  if (!enabled) {
+    if (required.development || !process.versions.electron) return appTraceOf(undefined);
+    const dataDir = required.dataDir ?? join(homedir(), '.jini', 'observability');
+    const failures = openAppFailureRecord({ appName: required.appName, dataDir }, options);
+    const off = appTraceOf(undefined);
+    return {
+      ...off, port: failures.port, aiTraceSink: failures.aiTraceSink, dispose: failures.dispose,
+      timings: { ...off.timings, readError: failures.timings.readError, readErrorGroups: failures.timings.readErrorGroups,
+        readErrorOccurrences: failures.timings.readErrorOccurrences },
+    };
+  }
   return appTraceOf(openLocalTrace(required, {
     ...options,
     // `??` rather than a spread order: an explicit `undefined` must not widen what is captured.
-    capture: options.capture ?? (required.development ? 'full' : 'metadata'),
+    capture: options.capture ?? 'metadata',
     recordDbQueries: options.recordDbQueries ?? SLOW_WORK_MS,
     retention: appTraceRetention(options.retention),
   }, { appVersion, windowsRoot, role }));
 }
 
-export type AppFailureRecordOptions = Pick<TraceSettingsOptions, 'exactSecrets' | 'homeDir' | 'appRoot' | 'onFailure'>
+export type AppFailureRecordOptions = Pick<TraceSettingsOptions, 'errorText' | 'exactSecrets' | 'homeDir' | 'appRoot' | 'onFailure'>
   & HostDriverOptions;
 
 /** Failure records exist to explain recent problems, so they age out sooner than an app trace. */
@@ -397,7 +414,7 @@ export function openAppFailureRecord(
   const path = join(required.dataDir, 'failure-records', `${encodeURIComponent(required.appName)}.sqlite`);
   const settings = failureRecordingSettings({ path: `${path}.disabled` });
   const trace = openDefaultLocalTrace(required, {
-    ...options, path, capture: 'metadata', errorText: 'redacted',
+    ...options, path, capture: 'metadata', errorText: options.errorText ?? 'redacted',
     homeDir: options.homeDir ?? homedir(),
     retention: FAILURE_RECORD_RETENTION,
   });
@@ -421,7 +438,7 @@ export function openAppFailureRecord(
     },
     aiTraceSink: {
       capture: 'metadata',
-      keepsErrorText: true,
+      keepsErrorText: options.errorText !== 'type',
       record(event) {
         if (event.kind === 'run_finished' && event.outcome === 'failed' && isEnabled()) trace?.recordAiFailure(event);
       },
@@ -431,3 +448,6 @@ export function openAppFailureRecord(
     dispose: appTraceOf(trace).dispose,
   };
 }
+
+// Keep the optional driver behind the host's existing provider boundary.
+openDefaultLocalTrace.openFailureRecord = openAppFailureRecord;

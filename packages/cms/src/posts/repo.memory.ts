@@ -1,3 +1,4 @@
+import { summary } from "./versions.js";
 import { matchesRecordFields, upsertRecord } from "@jini-ai/core/records";
 import type { MediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 
@@ -68,12 +69,15 @@ class InMemoryPostRepo implements PostRepoPort, GoLiveCandidatesPort {
    *  `kind: "post"`-filtered, newest display date first). Filter-sort-slice here is this in-memory
    *  adapter's own stand-in for a real bounded query — `repo.sqlite.ts`'s adapter is the one that
    *  must push the equivalent `WHERE`/`ORDER BY`/`LIMIT` down to SQLite itself. */
-  async listPublishedPreviews(required: { workspaceId: string; limit: number; nowIso?: string; offset?: number }): Promise<PostRecord[]> {
+  async listPublishedPreviews(required: { workspaceId: string; limit: number; nowIso?: string; offset?: number; featuredFirst?: boolean }): Promise<PostRecord[]> {
     const nowIso = required.nowIso ?? this.runtime.nowIso();
     const offset = required.offset ?? 0;
     const live = this.rows.filter((row) => row.workspaceId === required.workspaceId && row.kind === "post" && isLiveAt({ record: row, nowIso }));
     return (await withoutHeldAgentSchedule({ workspaceId: required.workspaceId, rows: live, agentHold: this.agentHold }))
-      .sort(comparePostsByDisplayDate)
+      .sort((a, b) => {
+        const priority = required.featuredFirst ? Number(b.featured === true) - Number(a.featured === true) : 0;
+        return priority || comparePostsByDisplayDate(a, b);
+      })
       .slice(offset, offset + required.limit);
   }
 
@@ -208,6 +212,7 @@ class InMemoryPostRepo implements PostRepoPort, GoLiveCandidatesPort {
       stateJson: input.stateJson,
       contentHash,
       actorId: input.actorId,
+      ...(input.userActorKind ? { userActorKind: input.userActorKind } : {}),
       ...(input.actorKind ? { actorKind: input.actorKind } : {}),
       delegatedByWorkspaceId: input.delegatedByWorkspaceId ?? null,
       delegatedById: input.delegatedById ?? null,
@@ -216,6 +221,15 @@ class InMemoryPostRepo implements PostRepoPort, GoLiveCandidatesPort {
     });
 
     return { id, previousId };
+  }
+
+  async versionPage(input: { workspaceId: string; postId: string; before?: number; limit: number }) {
+    return this.revisions.filter(row => row.workspaceId === input.workspaceId && row.postId === input.postId &&
+      (input.before === undefined || row.seq < input.before)).sort((a, b) => b.seq - a.seq).slice(0, input.limit).map(summary);
+  }
+
+  async versionById(input: { workspaceId: string; postId: string; revisionId: string }) {
+    return this.revisions.find(row => row.workspaceId === input.workspaceId && row.postId === input.postId && row.id === input.revisionId);
   }
 
   /** See `PostRepoPort.listRevisions`'s own doc — ascending `seq`, matching `repo.sqlite.ts`'s

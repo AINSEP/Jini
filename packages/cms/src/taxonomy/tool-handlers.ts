@@ -116,7 +116,7 @@ export const taxonomyGetAssignedTermsHandler = ({ deps }: TaxonomyHandlerArgs): 
   // time, O(all terms) space, a = assigned terms; no assignment or revision writes.
   const { items } = await listTaxonomiesWithTerms({ taxonomies: deps.taxonomyRepo, terms: deps.termRepo });
   const terms = items.flatMap(({ taxonomy, terms }) => terms.filter(term => assigned.has(term.id)).map(term => ({
-    termId: term.id, name: term.name, slug: deps.toSlug({ text: term.name }), taxonomyId: taxonomy.id, taxonomyName: taxonomy.name,
+    termId: term.id, name: term.name, slug: term.slug ?? deps.toSlug({ text: term.name }), taxonomyId: taxonomy.id, taxonomyName: taxonomy.name,
   })));
   terms.sort((a, b) => a.taxonomyName.localeCompare(b.taxonomyName) || a.name.localeCompare(b.name) || a.termId.localeCompare(b.termId));
   return { contentType, contentId, terms };
@@ -153,6 +153,7 @@ export const taxonomyRenameTermHandler = ({ deps }: TaxonomyHandlerArgs): ToolHa
     principalId: ctx.principal.id,
     actor: deps.mutationActor?.({ principalId: ctx.principal.id }),
     termId: requireString({ input: input, key: "termId" }),
+    ...(input.slug === undefined ? {} : { slug: requireString({ input, key: "slug" }) }),
     newName: requireString({ input: input, key: "newName" }),
   });
   return { term };

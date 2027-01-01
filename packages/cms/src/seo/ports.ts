@@ -49,6 +49,7 @@ export interface SeoPostRecord {
   version: number;
   seoExtJson?: string | null | undefined;
   deletedAt?: string | null | undefined;
+  publishedAt?: string | null | undefined;
   publishAt?: string | null | undefined;
   featuredMediaId?: string | null | undefined;
   memberAccessJson?: string | null | undefined;

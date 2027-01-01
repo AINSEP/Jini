@@ -6,7 +6,8 @@
 export interface AdminFormField {
   id: string;
   label: string;
-  type: "text" | "email" | "textarea" | "checkbox";
+  type: import("../../../core/ports/forms.js").FormFieldType;
+  options?: Array<{ value: string; label: string }>;
   required: boolean;
   maxLength?: number | null;
   className?: string;
@@ -16,6 +17,7 @@ export interface AdminFormField {
 export interface AdminFormNotify {
   enabled: boolean;
   recipients: string[];
+  routes?: NonNullable<import("@jini-ai/core/contracts/site/cms-forms").NotifyConfig["routes"]>;
 }
 
 export interface AdminFormDefinition {

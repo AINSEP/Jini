@@ -64,12 +64,19 @@ function heldUntil(kernel: KyselyKernel<unknown>, pending: Promise<void>) {
   };
 }
 
-export interface DialectCase { name: string; make: () => KyselyKernel<unknown> }
+export interface DialectCase { name: string; prepare?: () => Promise<void>; make: () => KyselyKernel<unknown> }
 
 /** Both dialects, each `make()` yielding an empty, schema-ready kernel. Registers file-level cleanup. */
 export function embeddedDialects(): DialectCase[] {
   const sqliteConnections: Database.Database[] = [];
   let shared: { kernel: PgKernel<unknown>; schema: Promise<void> } | undefined;
+  function sharedDatabase() {
+    if (shared === undefined) {
+      const kernel = openPgliteKernel<unknown>({ PGlite }, {});
+      shared = { kernel, schema: kernel.ready.then(() => createTables(kernel)) };
+    }
+    return shared;
+  }
   let previous: ReturnType<typeof heldUntil> | undefined;
   // Registered at import (file level): an `after` registered inside a test would run after THAT test.
   afterAll(async () => {
@@ -89,12 +96,9 @@ export function embeddedDialects(): DialectCase[] {
     },
     {
       name: "pglite",
+      prepare: () => sharedDatabase().schema,
       make: () => {
-        if (shared === undefined) {
-          const kernel = openPgliteKernel<unknown>({ PGlite }, {});
-          shared = { kernel, schema: kernel.ready.then(() => createTables(kernel)) };
-        }
-        const { kernel, schema } = shared;
+        const { kernel, schema } = sharedDatabase();
         // A timed-out test can resume later. Drain its started work and prevent new calls before reusing its tables.
         const emptied = Promise.all([schema, previous?.retire()]).then(() =>
           kernel.execute(sql`TRUNCATE ${sql.join(Object.values(TABLES).map((table) => sql.table(table)))}`));

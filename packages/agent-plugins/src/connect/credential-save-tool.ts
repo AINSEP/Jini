@@ -1,3 +1,4 @@
+import { readCardInput } from './card-input.js';
 import type { ToolExecutionOptions } from "@jini-ai/core";
 import { loadPluginCredentialCardsSafely } from "./plugin-credential-card.js";
 import type { PluginCredentialCard } from '@jini-ai/core/contracts/credentials';
@@ -39,7 +40,7 @@ const SAVE_FIELDS = {
   'agent-plugin-token': ['target'],
   'plugin-provider': ['target'],
   'provider-settings': ['target'],
-  'cli-provider-key': ['target'],
+  'cli-provider-key': ['target', 'action'],
 } as const satisfies Record<CredentialKind | 'api rotation', readonly string[]>;
 
 const SAVE_FIELD_GUIDANCE = Object.entries(SAVE_FIELDS)
@@ -58,9 +59,9 @@ function buildCredentialSaveCatalog({ toolId, categories, description }: { toolI
   description: `${description}
 Use when: Saving a new credential, rotating an existing API credential, saving (or replacing) a provider API key for a chat CLI, or updating provider settings in the owning domain’s human form. The human enters any secrets directly in that form.
 Don't use when: You need browser sign-in for an installed plugin (agent_plugin_connect), OAuth for an external MCP server (external_mcp_oauth_connect), or external MCP server configuration (external_mcp_save). To reuse an existing project key, use credential_copy_from_project if available.
-Arguments: Choose kind first ('api' | 'media-provider' | 'source-control' | 'publish-host' | 'agent-plugin-token' | 'plugin-provider' | 'provider-settings' | 'cli-provider-key'). For 'cli-provider-key', target is "<cli id>/<provider id>", for example "opencode/google"; the CLI, and the commands it runs, can read the saved key. To look a provider up, pass part of its name as target; the refusal lists a few matching targets. Allowed non-secret metadata by kind (api with target rotates): ${SAVE_FIELD_GUIDANCE}. Omit target for kind 'api' creation; for 'publish-host', prefill must be a string-valued object without a target key.
+Arguments: Choose kind first ('api' | 'media-provider' | 'source-control' | 'publish-host' | 'agent-plugin-token' | 'plugin-provider' | 'provider-settings' | 'cli-provider-key'). For 'cli-provider-key', the owner can pass action 'delete' to remove the saved key without a form. The target is "<cli id>/<provider id>", for example "opencode/google"; the CLI, and the commands it runs, can read the saved key. To look a provider up, pass part of its name as target; the refusal lists a few matching targets. Allowed non-secret metadata by kind (api with target rotates): ${SAVE_FIELD_GUIDANCE}. Omit target for kind 'api' creation; for 'publish-host', prefill must be a string-valued object without a target key.
 Returns: The owning adapter’s result, with any transformation from the host’s savedResult hook. Fields depend on the selected kind and host.
-Side effects: Delegates to the credential or settings owner, which runs its human form and handles any save or rotation.
+Side effects: Deletion removes saved CLI provider fields directly. Saving delegates to the credential or settings owner, which runs its human form and handles any save or rotation.
 Fails when: ToolInputError for malformed input, a missing or unknown kind, disallowed fields, publish-host prefill that is not an object or includes target, unavailable provider settings, CLI provider keys or card authorization, an unknown CLI or provider (the message lists matching targets), or a plugin card that requires OAuth. Domain adapter and host result-hook failures propagate.
 Keywords: save key, replace token, provider setup
 Example requests: "Save my API key for this provider.", "Replace the access token for my installed plugin."`,
@@ -70,6 +71,7 @@ Example requests: "Save my API key for this provider.", "Replace the access toke
     type: 'object', additionalProperties: false, required: ['kind'],
     properties: {
       kind: { type: 'string', enum: [...KINDS], description: 'Credential domain. Determines the accepted fields and whether a target is needed.' },
+      action: { type: 'string', enum: ['delete'], description: 'Only for cli-provider-key. Delete the saved fields for this target as the owner. Omit to save or replace.' },
       target: { type: 'string', minLength: 1, description: 'Existing API credential label to rotate, media/source-control/publish/plugin provider ID, or installed plugin ID, or "<cli id>/<provider id>" for a CLI provider key, according to kind. For kind api, omit target to create a credential.' },
       label: { type: 'string', description: 'Optional new API or source-control credential label; never a secret.' },
       baseUrl: { type: 'string', description: 'API creation only: non-secret base URL prefill.' },
@@ -126,7 +128,7 @@ function routeSave({ selectedKind, metadata, adapters }: {
     case 'publish-host': return selectPublishSave({ metadata, adapters });
     case 'provider-settings': return selectProviderSettingsSave({ adapters, target: metadata.target });
     case 'plugin-provider': return { handler: adapters.pluginProvider, input: { provider: metadata.target } };
-    case 'cli-provider-key': return selectCliProviderKeySave({ adapters, target: metadata.target });
+    case 'cli-provider-key': return selectCliProviderKeySave({ adapters, target: metadata.target, action: metadata.action });
     // selectSave validates KINDS; adding a kind must also add its route here.
     default: return selectedKind satisfies never;
   }
@@ -137,9 +139,10 @@ function selectProviderSettingsSave({ adapters, target }: { adapters: Credential
   return { handler: adapters.providerSettings, input: { pluginId: target } };
 }
 
-function selectCliProviderKeySave({ adapters, target }: { adapters: CredentialSaveAdapters; target: unknown }, _options = {}): { handler: ToolHandler; input: Record<string, unknown> } {
+function selectCliProviderKeySave({ adapters, target, action }: { adapters: CredentialSaveAdapters; target: unknown; action: unknown }, _options = {}): { handler: ToolHandler; input: Record<string, unknown> } {
   if (!adapters.cliProviderKey) throw new ToolInputError({ message: 'CLI provider keys are not available here.' });
-  return { handler: adapters.cliProviderKey, input: { target } };
+  if (action !== undefined && action !== 'delete') throw new ToolInputError({ message: 'Unknown CLI provider key action.' });
+  return { handler: adapters.cliProviderKey, input: { target, ...(action && { action }) } };
 }
 
 /** Forward a provider target to its existing domain, retaining that domain's validation. */
@@ -170,7 +173,7 @@ function routePluginCard({ card, selected, adapters, oauthRefusal }: { oauthRefu
     case 'source-control': return { handler: adapters.sourceControl, input: { provider: target } };
     case 'agent-plugin-token': return { handler: adapters.agentPluginToken, input: { pluginId: target } };
     case 'provider-settings': return selectProviderSettingsSave({ adapters, target });
-    case 'oauth': throw new ToolInputError({ message: oauthRefusal });
+    case 'oauth': throw new ToolInputError({ dispatch: 'not-dispatched', message: oauthRefusal });
     default: return selected;
   }
 }
@@ -199,12 +202,12 @@ async function runCredentialSave({ ctx, options, toolId, oauthRefusal, hooks }: 
   ctx: ToolExecutionContext; options: ToolExecutionOptions; toolId: string; oauthRefusal: string; hooks: CredentialSaveRegistrationInput;
 }): Promise<unknown> {
   const { adapters, loadPluginCredentialCards, authorizePluginProvider, adaptersForCards, savedResult } = hooks;
-  const selected = selectSave({ input: requireInputRecord({ input: ctx.input }), adapters, toolId });
+  const selected = readCardInput(ctx.input, input => selectSave({ input, adapters, toolId }));
   if (selected.handler !== adapters.pluginProvider || !loadPluginCredentialCards) {
     return invokeSaveAdapter({ selected, ctx, options, savedResult });
   }
   // A card can choose a domain, so require the entry permission before reading plugin data.
-  if (!authorizePluginProvider) throw new ToolInputError({ message: 'Plugin credential card authorization is unavailable. Use the credential kind directly.' });
+  if (!authorizePluginProvider) throw new ToolInputError({ dispatch: 'not-dispatched', message: 'Plugin credential card authorization is unavailable. Use the credential kind directly.' });
   await authorizePluginProvider(ctx);
   const cards = await loadPluginCredentialCardsSafely({ loadCards: loadPluginCredentialCards, workspaceId: '' });
   const resolvedAdapters = adaptersForCards?.({ cards }) ?? adapters;

@@ -36,9 +36,15 @@ export function UnsavedNotes({ ui, unsaved }: { ui: NotesUi; unsaved: ReturnType
   const t = ui.useT();
   // Only one reopened draft at a time, so opening another cannot drop it.
   const busy = Boolean(unsaved.restored);
-  return <>{unsaved.failed.map((note) => <div role="alert" key={note.key}>
-    <p>{note.draft.title || t('New note')}: {failureText({ problem: note.problem, ui, t })}</p>
-    <button type="button" className="jini-office-button" disabled={busy} onClick={() => unsaved.restore(note)}>{t('Open unsaved draft')}</button>
-    {' '}<button type="button" className="jini-office-button" onClick={() => unsaved.discard(note.key)}>{t('Discard unsaved draft')}</button>
-  </div>)}</>;
+  return <>{unsaved.failed.map((note, index) => {
+    const title = note.draft.title || t('New note');
+    const name = unsaved.failed.length > 1 ? `${title} (${index + 1})` : title;
+    return <div role="alert" key={note.key}>
+      <p>{title}: {failureText({ problem: note.problem, ui, t })}</p>
+      <button type="button" className="jini-office-button" disabled={busy}
+        aria-label={`${t('Open unsaved draft')} ${name}`} onClick={() => unsaved.restore(note)}>{t('Open unsaved draft')}</button>
+      {' '}<button type="button" className="jini-office-button" aria-label={`${t('Discard unsaved draft')} ${name}`}
+        onClick={() => unsaved.discard(note.key)}>{t('Discard unsaved draft')}</button>
+    </div>;
+  })}</>;
 }

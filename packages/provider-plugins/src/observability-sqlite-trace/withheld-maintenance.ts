@@ -26,14 +26,20 @@ async function blankFacts(db: SqliteTraceDatabase, rows: readonly SqliteTraceRow
   });
 }
 
+function sweepRows(db: SqliteTraceDatabase, table: string, marker: SqliteTraceRow, tags: readonly string[]) {
+  const after = marker.sweep_rowid as SqlValue;
+  const through = marker.pending_rule == null ? null : marker['through_' + table] as SqlValue;
+  return db.query({
+    sql: `SELECT rowid${table === 'errors' ? ', error_id' : ''} FROM ${table}
+      WHERE ${SAME_TAGS} AND trace_id = ? ${after === null ? '' : 'AND rowid > ?'}
+        ${through == null ? '' : 'AND rowid <= ?'} ORDER BY rowid LIMIT ?`,
+    params: [...tags, String(marker.trace_id), ...(after === null ? [] : [after]), ...(through == null ? [] : [through]), SLICE_ROWS],
+  });
+}
+
 async function blankWindow(db: SqliteTraceDatabase, table: string, marker: SqliteTraceRow, present: ReadonlySet<string>) {
   const tags = [String(marker.app), String(marker.scenario), String(marker.commit)];
-  const after = marker.sweep_rowid as SqlValue;
-  const rows = await db.query({
-    sql: `SELECT rowid${table === 'errors' ? ', error_id' : ''} FROM ${table}
-      WHERE ${SAME_TAGS} AND trace_id = ? ${after === null ? '' : 'AND rowid > ?'} ORDER BY rowid LIMIT ?`,
-    params: [...tags, String(marker.trace_id), ...(after === null ? [] : [after]), SLICE_ROWS],
-  });
+  const rows = await sweepRows(db, table, marker, tags);
   if (rows.length === 0) return null;
   const fields = TEXT_COLUMNS[table]!;
   const ids = rows.map(row => row.rowid as SqlValue);

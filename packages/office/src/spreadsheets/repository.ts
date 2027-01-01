@@ -1,11 +1,13 @@
+import { orFallback, recordFallback } from '@jini-ai/core/errors/idioms';
 import { OfficeError } from '../core/errors.js';
 import type { OfficeFile } from '../export.js';
 import type { OfficeRef, RevisionedStore, RevisionedTransaction, RevisionMatch, Versioned } from '../storage.js';
+import { columnName } from './column-name.js';
 import { xlsxExportWarnings } from './features.js';
 import { checkLimit, sheetFormat, sheetLimits, type SheetLimits } from './limits.js';
 import type { SheetPatch, WorkbookContent, WorkbookReveal } from './model.js';
 import type { SheetDocument, SheetFormat } from './ports.js';
-import { checkWorkbookCharts, checkWorkbookContent, emptyWorksheet, patchWorkbook, readRange, worksheet } from './ranges.js';
+import { checkWorkbookCharts, checkWorkbookContent, emptyWorksheet, patchWorkbook, readRange, worksheet, type WorkbookPatchOptions } from './ranges.js';
 import type { Sheets } from './service.js';
 import { checkHistoryProtection } from './sheet-protection.js';
 
@@ -47,11 +49,13 @@ export type RangeResult = ReturnType<typeof readRange>;
 export type SheetDescription = Awaited<ReturnType<Sheets['inspect']>>;
 export type SheetQueryResult = Awaited<ReturnType<Sheets['query']>>;
 
+type NativeSaveOptions = Pick<WorkbookPatchOptions, 'allowProtectionChanges'>;
+
 export interface WorkbookPort {
   create(input: WorkbookCreate): Promise<WorkbookSnapshot>;
   open(target: EditorTarget): Promise<WorkbookSnapshot>;
   readRange(input: WorkbookRange): Promise<RangeResult>;
-  edit(input: WorkbookEdit): Promise<WorkbookSnapshot>;
+  edit(input: WorkbookEdit, options?: NativeSaveOptions): Promise<WorkbookSnapshot>;
   accept(target: RevisionTarget): Promise<WorkbookSnapshot>;
   undo(target: RevisionTarget): Promise<WorkbookSnapshot>;
   inspect(input: SheetInspect): Promise<SheetDescription>;
@@ -67,8 +71,10 @@ type Version = Versioned<WorkbookRow, WorkbookRef>;
 type Tx = RevisionedTransaction<WorkbookRow, WorkbookRef>;
 
 export interface WorkbookAdapters {
+  observability?: Parameters<typeof recordFallback>[0]['port'];
   sheetLimits?: SheetLimits;
   sheets?: Sheets;
+  onCalculationFailure?: (failure: { error: unknown; step: string }) => void;
   calculate?: (document: SheetDocument) => Promise<SheetDocument>;
   /** Allow row and column deletions to leave #REF! in surviving formulas. */
   allowBrokenReferences?: boolean | undefined;
@@ -134,11 +140,12 @@ async function redoRow(tx: Tx, current: Version, limits: SheetLimits) {
   return write(tx, current, { ...next, reveal: undefined, redo: stack.slice(0, -1) }, limits);
 }
 
-async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters: WorkbookAdapters, limits: SheetLimits) {
+async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters: WorkbookAdapters, limits: SheetLimits, options?: NativeSaveOptions) {
   const { row } = current;
   // Native edits must not overwrite a pending owner review.
   if (row.pending && !input.suggestion) throw new OfficeError('invalid-data', 'Accept or undo spreadsheet suggestions before editing.');
   const draft = await patchWorkbook(row.draft, input.patch, {
+    allowProtectionChanges: !input.suggestion && options?.allowProtectionChanges,
     calculate: adapters.calculate, allowBrokenReferences: adapters.allowBrokenReferences, sheetLimits: limits,
   });
   // Calculation can intentionally advance the revision even when cached values match.
@@ -146,6 +153,32 @@ async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters
   const pending = input.suggestion ? row.pending + 1 : row.pending;
   return write(tx, current, { ...row, draft, pending, redo: undefined, accepted: pending ? row.accepted : draft,
     undoRevision: current.revision, canUndo: true, reveal: nextReveal(draft, input.patch) }, limits);
+}
+
+function missingResults(content: WorkbookContent, sheet: string | undefined) {
+  const tab = worksheet(content, sheet);
+  return tab.cells.filter(cell => cell.formula && cell.value === null)
+    .map(cell => `${tab.name}!${columnName(cell.column)}${cell.row + 1}`);
+}
+
+async function prepareCsv(content: WorkbookContent, sheet: string | undefined, { calculate, observability, onCalculationFailure }: WorkbookAdapters) {
+  let missing = missingResults(content, sheet);
+  if (missing.length && calculate) {
+    // Keep the saved values and identify every blank formula result in the exported tab.
+    const result = await orFallback({ step: 'Calculate workbook for CSV', fallback: { content, missing }, work: async () => {
+      const calculated = { ...content, workbook: await calculate(structuredClone(content.workbook)) };
+      return { content: calculated, missing: missingResults(calculated, sheet) };
+    } }, { observe: failure => {
+      recordFallback({
+        port: observability, error: failure.error, wanted: 'spreadsheet.calculate', used: 'saved-values', reasonCode: 'CALCULATION_UNAVAILABLE',
+      });
+      onCalculationFailure?.(failure);
+    } });
+    content = result.content;
+    missing = result.missing;
+  }
+  const warnings = missing.length ? [`CSV has blank formula results in ${missing.join(', ')}.`] : [];
+  return { content, warnings };
 }
 
 export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookRef>, adapters: WorkbookAdapters = {}): WorkbookPort {
@@ -174,7 +207,7 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
       return snapshot({ ...version, row });
     },
     readRange: async input => readRange((await load(input)).row.draft, input.sheet, input.range, adapters.sheetLimits),
-    edit: input => mutate(input, (tx, current) => applyEdit(tx, current, input, adapters, limits)),
+    edit: (input, options) => mutate(input, (tx, current) => applyEdit(tx, current, input, adapters, limits, options)),
     accept: input => mutate(input, async (tx, current) => {
       if (!current.row.pending) throw new OfficeError('invalid-data', 'There are no spreadsheet suggestions to accept.');
       return write(tx, current, { ...current.row, accepted: current.row.draft, pending: 0 }, limits);
@@ -202,11 +235,13 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
       checkRevision(current, input.expectedRevision);
       const original = current.row.original?.mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         ? current.row.original.bytes : undefined;
+      const { content, warnings } = input.format === 'csv'
+        ? await prepareCsv(current.row.accepted, input.sheet, adapters)
+        : { content: current.row.accepted, warnings: xlsxExportWarnings(current.row.accepted.workbook.grid) };
       const { bytes, mime } = await required(adapters.encode, 'export')({
-        content: current.row.accepted, format: input.format, sheet: input.sheet, original,
+        content, format: input.format, sheet: input.sheet, original,
       });
       const name = current.row.title.replace(/\.(?:csv|xlsx)$/iu, '') + '.' + input.format;
-      const warnings = input.format === 'xlsx' ? xlsxExportWarnings(current.row.accepted.workbook.grid) : [];
       return { name, mimeType: mime, bytes, ...(warnings.length && { warnings }) };
     },
   };

@@ -1,3 +1,4 @@
+import { normalizePublishAt, presentScheduleFields } from "./post-write-fields.js";
 import { type PostRepoPort, PostConflictError, type PostRecord, PostVersionConflictError } from "./post.js";
 import { type UUID, type Clock as ClockPort, nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import type { OutboxPort } from "@jini-ai/core/contracts/events";
@@ -166,10 +167,11 @@ export async function importPostEntity(required: {
   } });
   const ext = mergeExt({ existingExt: record.ext, patch: extPatch });
 
-  const { ext: _incomingExt, ...carriedOver } = record;
+  const { ext: _incomingExt, publishedAt, publishAt, ...carriedOver } = record;
   const now = clockNowIso({ clock: deps.clock });
   const post: PostRecord = {
     ...carriedOver,
+    ...presentScheduleFields({ publishedAt: normalizePublishAt({ value: publishedAt }), publishAt }, { now }),
     workspaceId,
     updatedAt: now,
     version: (existing?.version ?? 0) + 1,

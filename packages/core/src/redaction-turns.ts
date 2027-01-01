@@ -14,9 +14,9 @@ import { collectSpans } from './redaction-collectors.js';
 import { JSON_ESCAPED_RE } from './redaction-escaped.js';
 import { collectStrictCardSpans, isIdField } from './redaction-cards.js';
 import { maskedSpanText, mergeSpans, type Span } from './redaction-spans.js';
-import type { SecretRedactionOptions } from './redaction-patterns.js';
+import { cardPolicy, type SecretRedactionOptions } from './redaction-patterns.js';
 
-export interface TurnedRedactionOptions extends Pick<SecretRedactionOptions, 'extraPatterns' | 'redactPii' | 'redactCards' | 'exactSecrets'> {
+export interface TurnedRedactionOptions extends Pick<SecretRedactionOptions, 'extraPatterns' | 'redactPii' | 'redactCards' | 'cardMatching' | 'exactSecrets'> {
   /** Resolves once the event loop has had a turn. */
   turn: () => Promise<void>;
   /** Leave a short exact secret alone inside a longer word, as `redactValue` does. */
@@ -47,8 +47,9 @@ interface Reading {
 
 export async function redactSecretsInTurns(
   { input }: { input: string },
-  { turn, windowChars = WINDOW_CHARS, marginChars = 16 * 1024, ...rules }: TurnedRedactionOptions,
+  { turn, windowChars = WINDOW_CHARS, marginChars = 16 * 1024, ...settings }: TurnedRedactionOptions,
 ): Promise<string> {
+  const rules = cardPolicy(settings);
   const windows = windowRanges({ text: input, size: Math.max(1, windowChars) });
   const margin = Math.max(1, marginChars);
   // Read card spans in the original text so a window cannot cut off a JSON key or token boundary.
@@ -76,9 +77,10 @@ export async function redactSecretsInTurns(
  * every 20 ms, and a long text is masked in windows. The output is that of `redactValue`.
  */
 export async function redactValueInTurns(
-  { value }: { value: unknown }, { turn, ...options }: SecretRedactionOptions & Pick<TurnedRedactionOptions, 'turn'>,
+  { value }: { value: unknown }, { turn, ...settings }: SecretRedactionOptions & Pick<TurnedRedactionOptions, 'turn'>,
 ): Promise<JsonValue> {
   try {
+    const options = cardPolicy(settings);
     const parsed = parsedForRedaction(value);
     const structured = { ...options, wholeTokensOnly: true };
     const texts = { ordinary: new Set<string>(), ids: options.redactCards === true ? new Set<string>() : undefined };

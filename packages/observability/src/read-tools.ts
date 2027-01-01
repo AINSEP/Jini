@@ -52,7 +52,7 @@ Keywords: compare versions, release regression, slowdown, new errors. Example re
     description: `Returns recent occurrences behind one timing row, each with its trace id.
 Use when: You have a kind and name from observability_read_timings and need occurrences of it to open.
 Don't use when: You want percentiles (use observability_read_timings) or the slowest work of any name (use observability_read_slowest).
-Arguments: Required: kind, name. Optional: sinceIso, untilIso, appVersion, arch, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Required: kind, name. Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { examples }, each with its duration, outcome, failed, attributes and traceId.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -76,7 +76,7 @@ Keywords: trace, spans, waterfall, steps. Example requests: "what happened insid
     description: `Returns one row per process start, newest first.
 Use when: The user asks when the app started or whether it ended unexpectedly, or you need to compare versions.
 Don't use when: You want crash details (use observability_read_crashes).
-Arguments: Optional: sinceIso, untilIso, appVersion, arch, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { launches, truncated } with version, system, times and status (stopped, running, ended_unexpectedly, unknown).
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -88,7 +88,7 @@ Keywords: launches, restarts, versions, ended unexpectedly. Example requests: "w
     description: `Returns one row per AI run.
 Use when: The user asks about particular AI runs that were slow, failed or used many tokens.
 Don't use when: You want figures per agent or model (use observability_read_ai_totals).
-Arguments: Optional: sinceIso, untilIso, appVersion, limit, agentId, model, outcome. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit, agentId, model, outcome. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. null means not known, never zero.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -100,7 +100,7 @@ Keywords: ai runs, agent, model, tokens, retries, slow reply. Example requests: 
     description: `Returns one row per agent and model over the range.
 Use when: The user asks which agent or model is slow, failing or using the most tokens.
 Don't use when: You want single runs (use observability_read_ai_runs).
-Arguments: Optional: sinceIso, untilIso, appVersion, limit, agentId, model, outcome. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit, agentId, model, outcome. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet; percentiles are null when no run had the value. A row with failed runs has failure: { lastFailedAt, stillFailing (its newest run failed), appVersion?, reasons: [{ text, count, lastAt, stack? }] }.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -112,7 +112,7 @@ Keywords: ai totals, usage by model, token totals. Example requests: "which mode
     description: `Returns one row per group of errors that look like one cause.
 Use when: The user asks what is failing, what broke after an update or how often something fails.
 Don't use when: You need one group's single occurrences (use observability_read_error_occurrences) or log lines (use system_read_server_logs).
-Arguments: Optional: sinceIso, untilIso, appVersion, limit, origins, excludeOrigins. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit, origins, excludeOrigins. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. A group with groupedBy "operation" is rougher and can hold two faults; message is null when the app saves no text.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -124,7 +124,7 @@ Keywords: errors, failures, exceptions, what is broken. Example requests: "what 
     description: `Returns the stored errors of one group.
 Use when: You have a groupId from observability_read_error_groups and need each error, its operation or its trace.
 Don't use when: You have no groupId yet (use observability_read_error_groups).
-Arguments: Required: groupId. Optional: sinceIso, untilIso, appVersion, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Required: groupId. Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet; message and stack hold only types and locations when the app saves no text.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -148,7 +148,7 @@ Keywords: error id, reference, look up an error, ERR. Example requests: "what wa
     description: `Returns one row per crash.
 Use when: The user says the app closed, died or restarted on its own.
 Don't use when: You want errors the app survived (use observability_read_error_groups).
-Arguments: Optional: sinceIso, untilIso, appVersion, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. A crash whose handler never ran has no error facts.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -160,7 +160,7 @@ Keywords: crash, crashed, closed by itself, killed. Example requests: "why did t
     description: `Returns the recorded readings.
 Use when: You need exact readings over a short range.
 Don't use when: The range is long; the row limit cuts it (use observability_read_resource_series).
-Arguments: Optional: sinceIso, untilIso, appVersion, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -172,7 +172,7 @@ Keywords: memory, processor, cpu, readings. Example requests: "what was memory u
     description: `Returns readings gathered into stretches of bucketMs milliseconds.
 Use when: The user asks how high memory or processor use is, or how it moved over time.
 Don't use when: You need exact single readings (use observability_read_resource_samples) or want to know which process leaks memory (use observability_read_process_memory).
-Arguments: Required: bucketMs. Optional: sinceIso, untilIso, appVersion, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Required: bucketMs. Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet; each row has the average, peak and lowest for one process role, not a total.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -184,7 +184,7 @@ Keywords: memory over time, cpu usage, peak. Example requests: "what did memory 
     description: `Returns one row per process with the growth of its total memory, JavaScript heap, external memory, buffers and SQLite memory.
 Use when: The user suspects a memory leak, or asks which process or which kind of memory keeps growing.
 Don't use when: You want a chart over time (use observability_read_resource_series) or exact readings (use observability_read_resource_samples).
-Arguments: Optional: sinceIso, untilIso, appVersion, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. Figures are bytes: growth is the lowest reading of the last third less the lowest of the first third, and null means not measured. A process also grows while it starts, so compare firstAt and lastAt.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -196,7 +196,7 @@ Keywords: memory leak, growth, heap, buffers, which process. Example requests: "
     description: `Returns the recorded freezes.
 Use when: The user says the app hangs, freezes or stops responding.
 Don't use when: A single request is slow but the app still answers (use observability_read_slowest).
-Arguments: Optional: sinceIso, untilIso, appVersion, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit, roles. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -208,7 +208,7 @@ Keywords: freeze, hang, unresponsive, stuck. Example requests: "did the app free
     description: `Returns the warnings about work that does not stop.
 Use when: The user says the app is running hot, draining the battery, looping or using more and more memory, or asks what a warning was about.
 Don't use when: The user asks about one failure (use observability_read_error_groups) or one slow request (use observability_read_slowest).
-Arguments: Optional: sinceIso, untilIso, appVersion, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }, newest first. Each row has role (the process), cause, callKind and name (what it is about), since, value and limit in the cause's unit (repeat: calls a second; cpu: processor cores; freezes: freezes in an hour; memory: bytes, where memoryValue says in_use, added, or heap_added for JavaScript memory added), state (ongoing or ended) and interrupted. ongoing means no end was saved, also when the app stopped; those are returned whatever their age. recording: false means nothing records this.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -220,7 +220,7 @@ Keywords: warning, loop, runaway, busy, memory growth. Example requests: "why is
     description: `Returns one row per job attempt.
 Use when: The user asks about particular background jobs that failed, wait or are stuck.
 Don't use when: You want the size of the backlog (use observability_read_job_totals; do not count these rows).
-Arguments: Optional: sinceIso, untilIso, appVersion, limit, states, stuckAfterMs. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit, states, stuckAfterMs. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. errorCode 'no reason given' means a failed job's app reported none.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -232,7 +232,7 @@ Keywords: jobs, queue, background work, stuck job. Example requests: "which jobs
     description: `Returns the backlog now and the jobs that ended in the range.
 Use when: The user asks how big the queue is, whether jobs are keeping up, or which jobs keep failing and why.
 Don't use when: You want the jobs themselves (use observability_read_jobs).
-Arguments: Optional: sinceIso, untilIso, appVersion, stuckAfterMs. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, stuckAfterMs. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { queued, running, stuck, oldestQueuedAt, succeeded, failed, canceled, interrupted, truncated, failures?, recording? }. failures lists each job name with failed jobs: { name, runs, failed, failure: { lastFailedAt, stillFailing (its newest job that succeeded or failed, failed), appVersion?, reasons: [{ text, count, lastAt, stack? }] } }.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -244,11 +244,23 @@ Keywords: queue size, backlog, job counts. Example requests: "how many jobs are 
     description: `Returns the recorded start-up steps; launchId ties one start together.
 Use when: The user asks why the app is slow to start.
 Don't use when: You want request or page timings (use observability_read_timings).
-Arguments: Optional: sinceIso, untilIso, appVersion, limit, roles, launchId. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit, roles, launchId. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
 Keywords: startup, launch time, slow to start. Example requests: "why does the app take so long to start?"`,
+  }],
+  ["readProductUsage", {
+    name: "observability_read_product_usage", sideEffects: "none", authorization: READ,
+    purpose: "Read anonymous product event counts over a selected time range.",
+    description: `Read product event counts, first and last sightings and sampling information.
+Use when: The user asks how often a feature was used.
+Don't use when: You need individual activity or page performance.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit. Times use ISO-8601.
+Returns: { rows, truncated, recording? }. Each row has name, count, firstSeenAt, lastSeenAt and sampled.
+Side effects: None.
+Fails when: An argument is invalid, the read fails or the caller lacks system.read.
+Keywords: product usage, event counts. Example requests: "How often was export used this week?"`,
   }],
   ["readPagePaints", {
     name: "observability_read_page_paints", sideEffects: "none", authorization: READ,
@@ -256,7 +268,7 @@ Keywords: startup, launch time, slow to start. Example requests: "why does the a
     description: `Returns one row per page view.
 Use when: You need single views of a page.
 Don't use when: You want figures per page; the row limit would skew them (use observability_read_page_paint_totals).
-Arguments: Optional: sinceIso, untilIso, appVersion, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. A figure is null when the browser did not report it.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -268,7 +280,7 @@ Keywords: page views, paint, layout shift. Example requests: "show recent views 
     description: `Returns one row per page, with p50 (typical) and p95 (slow) and how many views each rests on.
 Use when: The user asks which pages feel slow or jumpy.
 Don't use when: You want server request times (use observability_read_timings).
-Arguments: Optional: sinceIso, untilIso, appVersion, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
+Arguments: Optional: sinceIso, untilIso, appVersion, arch, computerFamily, limit. Times are ISO-8601; without sinceIso only the last 24 hours are read.
 Returns: { rows, truncated, recording? }. recording: false means nothing records this yet. Treat a figure with few samples as weak.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -296,7 +308,7 @@ const LOSSES: ToolText = {
 Use when: Figures look short, or the user asks whether anything went unrecorded.
 Don't use when: You want what an outside service missed (use observability_read_export_status).
 Arguments: Takes no arguments.
-Returns: { notSaved, note, inStore?, inStoreUnread? }. notSaved counts since the app started. inStore, when the store keeps it, counts every run since the store was last cleared and can overlap notSaved. inStoreUnread: true means that count could not be read, so it is not zero. note says what a count cannot include.
+Returns: { notSaved, note, inStore?, inStoreUnread?, recorders?, lastSavedAt?, dropped?, refused?, cutShort?, failedToSave?, browserDropped? }. Browser losses include only counts delivered by a later request. Shortened records can still be saved. notSaved counts since the app started. inStore, when the store keeps it, counts every run since the store was last cleared and can overlap notSaved. inStoreUnread: true means that count could not be read, so it is not zero. note says what a count cannot include.
 Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
 Keywords: lost records, dropped records, missing data, incomplete counts. Example requests: "did we lose any records?"`,
@@ -312,11 +324,11 @@ const ARGUMENT: Partial<Record<QueryKey, string>> = { since: "sinceIso", until: 
 
 // The overview's active-only request is a page filter, outside the assistant tool inputs.
 // The test harness has its own authenticated read route.
-type ToolQueryKey = Exclude<QueryKey, 'activeFailures' | 'testRunId'>;
+type ToolQueryKey = Exclude<QueryKey, 'includeFailedCalls' | 'activeFailures' | 'testRunId'>;
 const SCHEMAS: Readonly<Record<ToolQueryKey, Readonly<Record<string, unknown>>>> = {
   since: dateTime, until: dateTime, limit: { type: "integer", minimum: 1, maximum: 500, clamp: true }, minCount: count, bucketMs: count, stuckAfterMs: count,
   releaseKind: { type: "string", enum: ["version", "commit"] }, baseline: text, candidate: text,
-  appVersion: text, arch: text, agentId: text, model: text, kind: text, name: text, nameContains: text, traceId: text,
+  appVersion: text, arch: text, computerFamily: text, agentId: text, model: text, kind: text, name: text, nameContains: text, traceId: text,
   launchId: text, groupId: text, errorId: text, kinds: stringArray, roles: stringArray, origins: stringArray, excludeOrigins: stringArray,
   states: { type: "array", items: { type: "string", enum: ["queued", "running", "succeeded", "failed", "canceled", "interrupted"] } },
   sort: { type: "string" }, outcome: { type: "string", enum: ["succeeded", "failed", "cancelled"] },
@@ -330,7 +342,7 @@ type ToolReadDefinition = Omit<ReadDefinition, 'keys' | 'required'> & {
   required?: readonly ToolQueryKey[];
 };
 
-const toolQueryKey = (key: QueryKey): key is ToolQueryKey => key !== 'activeFailures' && key !== 'testRunId';
+const toolQueryKey = (key: QueryKey): key is ToolQueryKey => key !== 'includeFailedCalls' && key !== 'activeFailures' && key !== 'testRunId';
 
 function readOf(method: keyof ObservabilityReader): ToolReadDefinition {
   const { keys, required, ...read } = READS.find(candidate => candidate.method === method)!;

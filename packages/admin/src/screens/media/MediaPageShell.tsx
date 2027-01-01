@@ -24,6 +24,7 @@ import type { MediaProps } from "./Media.js";
  * `MediaLibraryPanel`'s grid or `ExternalProvidersPanel`.
  */
 export function MediaPageShell({
+  contentLabel, description,
   t,
   activeTab,
   setActiveTab,
@@ -36,7 +37,7 @@ export function MediaPageShell({
    *  absent id renders no badge at all. */
   tabCounts: Partial<Record<MediaTabId, number>>;
   children: React.ReactNode;
-} & Pick<MediaProps, "kit">, _optional = {}) {
+} & Pick<MediaProps, "kit" | "description" | "contentLabel">, _optional = {}) {
   const { Icon, TabBar, PublishSectionButton } = kit;
   return (
     <div className="page">
@@ -45,9 +46,9 @@ export function MediaPageShell({
         {...agentHandle({ handle: "media-header" }, { role: "region", label: "Media header — page title" })}
       >
         <div className="page-header-text">
-          <p className="page-kicker">{t("Content")}</p>
+          <p className="page-kicker">{contentLabel ?? t("Content")}</p>
           <h1 className="page-title">{t("Media")}</h1>
-          <p className="page-description">{t("Upload and manage image and video assets used across the site.")}</p>
+          <p className="page-description">{description ?? t("Upload and manage image and video assets used across the site.")}</p>
         </div>
         <div className="page-actions">
           <PublishSectionButton section="media" />

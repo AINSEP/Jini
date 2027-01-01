@@ -11,6 +11,7 @@ import { errorCodeOf } from "@jini-ai/core/primitives/errors";
 import { spawn, type ChildProcess, type ChildProcessByStdio, type StdioOptions } from "node:child_process";
 import type { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
+export { isProcessZombie };
 import { windowsPowerShell } from "./windows-system-tools.js";
 
 import type { CommandInvocationRequest } from "@jini-ai/core/contracts/runtime/command";
@@ -19,7 +20,7 @@ import type { ProcessPrivateMemory, ProcessUsage } from "@jini-ai/core/contracts
 import { createCommandInvocation } from "./command.js";
 import { execFileBuffered } from "./shell.js";
 import { DARWIN_FOOTPRINT_SCRIPT, darwinFootprintReadings } from "./process-darwin-footprint.js";
-import { listPosixProcessSnapshots, listWindowsProcessSnapshots, parsePsUsage, parseCimUsage, processUsageCommand, processProbeOutput, parsePrivateWorkingSets, assertPrivateMemorySample } from "./process-probes.js";
+import { isProcessZombie, listPosixProcessSnapshots, listWindowsProcessSnapshots, parsePsUsage, parseCimUsage, processUsageCommand, processProbeOutput, parsePrivateWorkingSets, assertPrivateMemorySample } from "./process-probes.js";
 
 type ProcessStampShape = object;
 
@@ -261,7 +262,7 @@ export function isProcessAlive(pid: number | null | undefined): boolean {
   if (typeof pid !== "number") return false;
   try {
     process.kill(pid, 0);
-    return true;
+    return !isProcessZombie({ pid });
   } catch (error) {
     return errorCodeOf({ error }) !== "ESRCH";
   }
@@ -560,3 +561,7 @@ export {
   createHelperProcessSupervisor, type HelperChild, type HelperProcessLoss, type HelperProcessState,
   type HelperProcessSupervisor, type HelperProcessSupervisorOptions, type HelperProcessSupervisorPorts,
 } from './process/helper-supervisor.js';
+export { engineLiveness } from "./process/engine-state.js";
+
+export { recordLaunchTempOwner, createLaunchTempDirectory, sweepLaunchTempDirectories } from "./core/launch-temp.js";
+export { startProcessTrace } from "@jini-ai/core/contracts/runtime/process";

@@ -352,3 +352,47 @@ it('allows only explicitly listed, case-sensitive launch environment names', () 
     .toEqual({ PATH: '/bin', Path: '/tools', HOME: '/home/user' });
   expect(withoutCredentialEnv({ env }, { allowlist: [] })).toEqual({});
 });
+
+it('reports the login fallback without changing resolution when recording fails', async () => {
+  const cause = new Error('shell unavailable');
+  const reportError = vi.fn(() => { throw new Error('offline'); });
+  const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: {},
+    loginShell: async () => { throw cause; } }, { source: () => ({ EXAMPLE_API_KEY: fake }), observability: { reportError } });
+  expect((await resolver.credentialEnv({ agentId: 'opencode' })).env).toEqual({ EXAMPLE_API_KEY: fake });
+  expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ error: cause, context: expect.objectContaining({
+    operation: 'fallback', attributes: { wanted: 'login', used: 'held', reasonCode: 'LOGIN_UNAVAILABLE' },
+  }) }));
+});
+
+it('reports the failed catalog when using offline models', async () => {
+  const { createAgentModelDiscovery } = await import('../model-discovery.js');
+  const { discoveryContext } = await import('../defs/__tests__/discovery-fakes.js');
+  const reportError = vi.fn();
+  const error = new Error('offline');
+  const fail = async () => { throw error; };
+  const discovery = createAgentModelDiscovery({ agentId: 'example', configuration: { fallbackModels: () => [] },
+    deps: { ...offlineDiscoveryDeps(), observability: { reportError } }, probes: { catalog: fail, cliCache: fail, timeoutMs: () => 1000 } });
+  await discovery.discoverModels({ context: discoveryContext });
+  expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ error, context: expect.objectContaining({
+    attributes: { wanted: 'model-list', used: 'offline', reasonCode: 'CATALOG_UNAVAILABLE' },
+  }) }));
+});
+
+it('uses the host recorder for model discovery and login failures', async () => {
+  const { createHostedAgentRuntime } = await import('../native-runtime.js');
+  const { getRuntimeModelDiscoveryDeps } = await import('../model-discovery-adapters.js');
+  const observability = { reportError: vi.fn() };
+  const { runtime } = createHostedAgentRuntime({ env: {}, hostOptions: {} }, { observability });
+  const cause = new Error('login unavailable');
+  const native = createNativeAgentRuntime({ env: {} }, { observability, providerEnv: {
+    cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, loginShell: async () => { throw cause; },
+  } });
+  try {
+    expect.soft(getRuntimeModelDiscoveryDeps({ state: runtime.state }).observability).toBe(observability);
+    await native.providerEnv!.credentialEnv({ agentId: 'opencode' });
+    expect.soft(observability.reportError).toHaveBeenCalledWith(expect.objectContaining({ error: cause }));
+  } finally {
+    await runtime.dispose({});
+    await native.dispose({});
+  }
+});

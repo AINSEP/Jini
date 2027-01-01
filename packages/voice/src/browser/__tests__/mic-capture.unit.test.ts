@@ -188,3 +188,21 @@ it("reports missing browser support without probing the host speech bridge", asy
   expect(isAvailable).toHaveBeenCalledTimes(1);
   expect(f.getUserMedia).not.toHaveBeenCalled();
 });
+
+it("stops every microphone track even when live preview cancellation throws", async () => {
+  const f = setup();
+  const failure = new Error("preview cancellation failed");
+  const capture = createMicPushToTalkCapture({
+    isAvailable: async () => ({ available: true }),
+    transcribe: f.transcribe,
+    openStream: async () => ({
+      write: vi.fn(),
+      finish: async () => ({ text: "", elapsedMs: 0 }),
+      cancel: () => { throw failure; },
+    }),
+  });
+  await capture.start({ onPreview: vi.fn() });
+  await expect(capture.cancel()).rejects.toBe(failure);
+  for (const track of f.tracks) expect(track.stop).toHaveBeenCalledTimes(1);
+  expect(f.context.close).toHaveBeenCalledTimes(1);
+});

@@ -37,6 +37,7 @@ export interface PostToolView {
   version: number;
   /** Present only when set, like on the record — see {@link scheduleView}. */
   publishAt?: string;
+  publishedAt?: string;
   featuredMediaId?: string;
   /** Present (always `true`) only while a published row waits for `publishAt`. */
   scheduled?: true;
@@ -50,8 +51,9 @@ export interface PostToolView {
  *
  * @complexity O(1).
  */
-export function scheduleView({ post }: { post: PostRecord }, _optional = {}): Pick<PostToolView, "publishAt" | "featuredMediaId" | "scheduled"> {
+export function scheduleView({ post }: { post: PostRecord }, _optional = {}): Pick<PostToolView, "publishedAt" | "publishAt" | "featuredMediaId" | "scheduled"> {
   return {
+    ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
     ...(post.publishAt ? { publishAt: post.publishAt } : {}),
     ...(post.featuredMediaId ? { featuredMediaId: post.featuredMediaId } : {}),
     ...(isScheduledAt({ record: post, nowIso: currentIso() }) ? { scheduled: true as const } : {}),

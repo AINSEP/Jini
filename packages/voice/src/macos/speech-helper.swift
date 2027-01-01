@@ -16,10 +16,10 @@ import Speech
 /// Speech callbacks arrive via XPC onto the main queue. A bare CLI has no application loop;
 /// blocking that thread on a semaphore starves its own callbacks and repeatedly hits the 30s
 /// recognition timeout. Pumping the run loop keeps the queue alive between completion checks.
-func spinRunLoop(until isDone: () -> Bool, timeoutSeconds: TimeInterval) -> Bool {
+func spinRunLoop(until isDone: () -> Bool, timeoutSeconds: TimeInterval, extendedDeadline: (() -> Date)? = nil) -> Bool {
     let deadline = Date().addingTimeInterval(timeoutSeconds)
     while !isDone() {
-        if Date() > deadline { return false }
+        if Date() > max(deadline, extendedDeadline?() ?? deadline) { return false }
         RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1))
     }
     return true
@@ -148,6 +148,7 @@ func runTranscribe(path: String, locale: String) -> Never {
     request.shouldReportPartialResults = true
 
     let start = Date()
+    var lastProgress = start
     var transcript = Transcript()
     var finalError: Error?
     var finished = false
@@ -159,14 +160,21 @@ func runTranscribe(path: String, locale: String) -> Never {
             return
         }
         if let result = result {
+            let previous = transcript.text
             transcript.add(result.bestTranscription.formattedString, closesStretch: closesStretch(result))
+            if transcript.text != previous { lastProgress = Date() }
             if result.isFinal { finished = true }
         }
     }
     _ = task
 
-    let timeoutSeconds = recognitionTimeoutSeconds(audioSeconds: audioSeconds(path: path))
-    let completed = spinRunLoop(until: { finished }, timeoutSeconds: timeoutSeconds)
+    let duration = audioSeconds(path: path)
+    let timeoutSeconds = recognitionTimeoutSeconds(audioSeconds: duration)
+    let grace: TimeInterval = duration > 30 ? 30 : 0
+    let limit = start.addingTimeInterval(recognitionTimeoutSeconds(audioSeconds: duration + grace))
+    let completed = spinRunLoop(until: { finished }, timeoutSeconds: timeoutSeconds, extendedDeadline: {
+        min(limit, lastProgress.addingTimeInterval(grace))
+    })
     let elapsedMs = Int(Date().timeIntervalSince(start) * 1000)
 
     if !completed {

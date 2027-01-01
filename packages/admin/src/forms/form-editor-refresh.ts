@@ -27,8 +27,9 @@ export function formDraftIsDirty({ state }: { state: FormEditorWriteState }, _op
 
 /** The persisted definition, excluding status and revision. `notify` is included: it has no UI, so
  * a change to it is an outside edit even though it never makes the draft dirty. */
+// Email now participates in the baseline directly, including legacy forms without routes.
 function definitionSignature({ form }: { form: AdminFormDefinition }): string {
-  return JSON.stringify({ draft: formEditorBaseline({ form, isNew: false }), notify: form.notify });
+  return JSON.stringify(formEditorBaseline({ form, isNew: false }));
 }
 
 /** Whether two reads carry the same definition (status and version aside).
@@ -68,6 +69,17 @@ function authoringPatch({ mode, html, savedMode }: { mode: "builder" | "html"; h
   return savedMode === "html" ? { mode } : {};
 }
 
+// Keep spaces and trailing commas while typing. Normalize the addresses only at the API boundary.
+function addresses(values: readonly string[]) {
+  return values.map(value => value.trim()).filter(Boolean);
+}
+function notifyForSave(notify: AdminFormNotify): AdminFormNotify {
+  const { enabled, recipients, routes } = notify;
+  const defaults = { enabled, recipients: addresses(recipients) };
+  if (!routes) return defaults;
+  return { ...defaults, routes: routes.map(route => ({ ...route, recipients: addresses(route.recipients) })) };
+}
+
 /** The update a Save sends. The real id and the basis come from the same applied snapshot as the
  * draft, so a Save can never pair this draft with a version it was not made from. A legacy read
  * (no version) omits `expectedVersion` entirely rather than inventing a basis.
@@ -76,7 +88,7 @@ export function formSaveInput({ state }: { state: FormEditorWriteState }, _optio
   const { form, mode, html, name, fields, notify, provider } = state;
   const authoring = { ...authoringPatch({ mode, html, savedMode: form?.mode }), ...(provider.id !== "builtin" || form?.provider ? { provider } : {}) };
   const basis = typeof form?.version === "number" ? { expectedVersion: form.version } : {};
-  return { ...(form ? { id: form.id } : {}), patch: { name, fields, notify, ...authoring, ...basis } };
+  return { ...(form ? { id: form.id } : {}), patch: { name, fields, notify: notifyForSave(notify), ...authoring, ...basis } };
 }
 
 /** Conflict is detected by the typed code, never by matching message text. */

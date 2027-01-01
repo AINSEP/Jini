@@ -703,7 +703,7 @@ describe('AgentExecutor — successful run end-to-end', () => {
     await flushAsync();
     await runPromise;
 
-    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'restricted', model: 'fixture-model' }, runtimeContext: undefined });
+    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'restricted', model: 'fixture-model', selectionSource: 'discovery' }, runtimeContext: undefined });
   });
 
   it('supplies full access when model, reasoning, and permissionMode are all absent', async () => {
@@ -715,7 +715,7 @@ describe('AgentExecutor — successful run end-to-end', () => {
     await flushAsync();
     await runPromise;
 
-    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model' }, runtimeContext: undefined });
+    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model', selectionSource: 'discovery' }, runtimeContext: undefined });
   });
 
   it('keeps a host-supplied cliParity off while still defaulting to bypass', async () => {
@@ -727,7 +727,7 @@ describe('AgentExecutor — successful run end-to-end', () => {
     await flushAsync();
     await runPromise;
 
-    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', model: 'fixture-model' }, runtimeContext: undefined });
+    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', model: 'fixture-model', selectionSource: 'discovery' }, runtimeContext: undefined });
   });
 
   it('forwards a host-supplied resumeSessionId into runtimeContext even when nothing else is staged', async () => {
@@ -739,7 +739,7 @@ describe('AgentExecutor — successful run end-to-end', () => {
     await flushAsync();
     await runPromise;
 
-    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model' }, runtimeContext: { resumeSessionId: 'sess-from-prior-turn' } });
+    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model', selectionSource: 'discovery' }, runtimeContext: { resumeSessionId: 'sess-from-prior-turn' } });
   });
 
   it('forwards a host-minted newSessionId into runtimeContext even when nothing else is staged', async () => {
@@ -751,7 +751,7 @@ describe('AgentExecutor — successful run end-to-end', () => {
     await flushAsync();
     await runPromise;
 
-    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model' }, runtimeContext: { newSessionId: 'freshly-minted-id' } });
+    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model', selectionSource: 'discovery' }, runtimeContext: { newSessionId: 'freshly-minted-id' } });
   });
 });
 
@@ -789,7 +789,7 @@ describe('AgentExecutor — image prompt delivery (MSG-4: prompt-path defs)', ()
     await flushAsync();
     await runPromise;
 
-    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model' }, runtimeContext: undefined });
+    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model', selectionSource: 'discovery' }, runtimeContext: undefined });
     expect(child.stdin!.writes).toEqual(['do the thing']);
   });
 
@@ -821,7 +821,7 @@ describe('AgentExecutor — image prompt delivery (MSG-4: prompt-path defs)', ()
 
     expect(buildArgs).toHaveBeenCalledWith(
       /*  unaugmented  unwidened */
-{ prompt: 'describe this', imagePaths: ['/uploads/reference.png'] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model' }, runtimeContext: undefined },
+{ prompt: 'describe this', imagePaths: ['/uploads/reference.png'] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model', selectionSource: 'discovery' }, runtimeContext: undefined },
     );
     expect(child.stdin!.writes).toEqual(['describe this']);
   });

@@ -59,16 +59,18 @@ it('masks configured secrets in the warning and preserves the original failure f
 
 it('passes the capture policy to the store', () => {
   expect(open({ capture: 'metadata' })[0].capture).toBe('metadata');
-  expect(open({})[0].capture).toBe('full');
+  expect(open({ capture: 'full' })[0].capture).toBe('full');
+  expect(open({})[0].capture).toBe('metadata');
 });
 
-it('opens an app trace in development or by opt-in, keeping only metadata outside development', () => {
+it('opens an app trace in development or by opt-in, defaulting to metadata', () => {
   const app = (development: boolean, options: Parameters<typeof openAppTrace>[1] = {}) => {
     vi.mocked(createSqliteTraceStore).mockClear();
     const trace = openAppTrace({ appName: 'test', dataDir: '.', development }, options);
     return { off: isNoopObservabilityPort(trace.port), capture: vi.mocked(createSqliteTraceStore).mock.calls[0]?.[0].capture };
   };
-  expect(app(true)).toEqual({ off: false, capture: 'full' });
+  expect(app(true)).toEqual({ off: false, capture: 'metadata' });
+  expect(app(true, { capture: 'full' })).toEqual({ off: false, capture: 'full' });
   expect(app(false)).toEqual({ off: true, capture: undefined });
   expect(app(false, { enabled: true })).toEqual({ off: false, capture: 'metadata' });
 });

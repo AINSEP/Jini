@@ -8,6 +8,16 @@ const config = (over: object = {}) => ({ mode: 'jini' as const, client, copy: {}
 /** The JSON page config the client will read, parsed back from the rendered head. */
 const pageConfig = (head: string) => JSON.parse(new RegExp(`<script type="application/json" id="${CONFIG_ID}">(.*?)</script>`).exec(head)![1]!);
 
+test('resolved copy and theme options keep Reject visible beside Accept', () => {
+  const copy = { rejectLabel: '  ', acceptLabel: 'Allow', hideReject: true };
+  const options = { customCss: '#jini-consent [data-consent-action="reject"]{display:none}', hideReject: true };
+  expect.soft(resolveCopy(copy).rejectLabel).toBe(DEFAULT_COPY.rejectLabel);
+  const { head, body } = renderBanner(config({ copy }), options);
+  expect.soft(body).toContain('<div class="jini-consent-actions"><button type="button" data-consent-action="reject">Reject</button><button type="button" data-consent-action="accept">Allow</button></div>');
+  expect(head).not.toContain(options.customCss);
+  expect(head).toContain('ENGINE PARITY BLOCK');
+});
+
 describe('renderBanner modes', () => {
   test('off emits only the anonymous runtime; an unknown mode emits nothing', () => {
     const off = renderBanner(config({ mode: 'off' }), { clientSrc: '/client.js' });

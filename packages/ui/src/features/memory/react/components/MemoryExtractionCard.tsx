@@ -15,6 +15,7 @@ import type { MemoryExtractionRecord } from '../../types.js';
 
 export function MemoryExtractionCard({
   record,
+  position,
   nowClock,
   onOpenPreview,
   onDelete,
@@ -22,6 +23,7 @@ export function MemoryExtractionCard({
   useTHook = useT,
 }: {
   record: MemoryExtractionRecord;
+  position?: number;
   /** Wall clock so relative ages ("12s ago") re-render without freezing. */
   nowClock: number;
   onOpenPreview: (id: string) => void;
@@ -74,7 +76,7 @@ export function MemoryExtractionCard({
           className="ghost library-card-action"
           onClick={() => onDelete(record.id)}
           title={t('Remove')}
-          aria-label={t('Remove')}
+          aria-label={position === undefined ? t('Remove') : `${t('Remove')} ${title} (${position})`}
           {...agentHandleProps({}, { base: agentHandle, ...({ action: 'delete', role: 'button', label: t('Remove') }) })}
         >
           <Icon name="close" size={14} />

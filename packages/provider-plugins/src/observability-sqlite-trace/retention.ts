@@ -4,10 +4,8 @@ import { SqliteTraceFailure } from './failures.js';
 import { createWithheldMaintenance } from './withheld-maintenance.js';
 import { sqliteUsedBytes } from './used-bytes.js';
 
-export interface TraceRetention {
-  readonly maxAgeMs: number;
-  readonly maxBytes: number;
-}
+import type { TraceRetention } from './retention-policy.js';
+export type { TraceRetention };
 
 // Maintenance can always run later, so it gives up on a held lock long before ordinary writes do:
 // the driver is synchronous, and waiting for a lock stops the whole process.
@@ -71,6 +69,8 @@ const BACKOFF_FACTOR = 10;
 export function createRetentionMaintenance({ tags, retention, serialize, report, alsoPrune }: MaintenanceOptions) {
   let timer: NodeJS.Timeout | undefined;
   let active: Promise<void> | undefined;
+  // With table limits the ordered pass owns launch and crash expiry too.
+  const additional = Object.keys(retention.tableLimits ?? {}).length ? undefined : alsoPrune;
   const maintainWithheld = createWithheldMaintenance();
   let started = false;
   let stopped = false;
@@ -88,7 +88,7 @@ export function createRetentionMaintenance({ tags, retention, serialize, report,
     const retry = await serializeTraceAccess(db, () => withLockWait(db, MAINTENANCE_LOCK_WAIT_MS, async () => {
       const result = await pruneHeld({ db, tags, ...retention, nowMs: Date.now(), usedBytes: measureUsedBytes(db),
         includeStandalone: true, everyTag: true, keepGoing });
-      const extra = await alsoPrune?.(db, { before: Date.now() - retention.maxAgeMs, keepGoing }) ?? 0;
+      const extra = await additional?.(db, { before: Date.now() - retention.maxAgeMs, keepGoing }) ?? 0;
       const withholding = await maintainWithheld(db, { before: Date.now() - retention.maxAgeMs, keepGoing });
       const shouldResume = withholding || result.pending || !keepGoing() || (result.overBudget && result.removed > 0);
       if (result.removed + extra > 0) await reclaim(db);

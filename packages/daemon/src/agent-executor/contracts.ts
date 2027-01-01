@@ -1,3 +1,4 @@
+import type { LaunchModelDefaults, ResumedModelOptions } from '@jini-ai/core/contracts/agents';
 import { legacyWarmOption, type LegacyWarmOptions } from '@jini-ai/core/contracts/agents/live-chat-session';
 import type { AgentConfigHomeOptions } from '@jini-ai/core/contracts/agents';
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -178,14 +179,14 @@ export type ArgvPromptVariants = {
   ) => Promise<void>;
 };
 
-export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
+export interface AgentExecutorRunInput extends AgentConfigHomeOptions, ResumedModelOptions {
   /**
    * Trusted host identity, never inferred from prompt text or CLI frames. `false` says this run is
    * not a live chat: it gets no identity (not even from `warmChat` or a session id), so it runs
    * one-shot, receives no peer mail and does not count as a principal. A host that gives its chats a
    * real principal id should pass `false` for its other runs.
    */
-  readonly liveChat?: import('./live-chat/registry.js').LiveChatRunInput | false;
+  readonly liveChat?: import('./live-chat/identity.js').LiveChatRunInput | false;
   /** @deprecated One-release alias of `liveChat`, with `siteName` as the label. */
   readonly warmChat?: { workspaceId: string; principalId: string; chatId: string; siteName: string };
   /** The run's scheduled grant. A call approved with the schedule runs without a second card. */
@@ -340,7 +341,7 @@ export interface AgentExecutor {
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "approvedSchedule" | "approvals" | "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "approvedSchedule" | "approvals" | "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "resumedModelId" | "resumedModelWasDefault" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message
@@ -648,7 +649,9 @@ export interface FailureClassificationContext {
  */
 export type ClassifyFailure = (context: FailureClassificationContext) => boolean | Promise<boolean>;
 
-export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
+export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions, LaunchModelDefaults {
+  /** Stored owner selections scoped to this site and run, resolved again before each launch. */
+  readonly readFolderGrants?: (input: { runId: string; filesystemRoot: string }) => Promise<readonly string[]>;
   /**
    * Asked before the person's own MCP tools spend, post, send or delete, so the host can show a card
    * (`createPersonalToolApprovalGate` from `@jini-ai/mcp/federation/approvals`). Omit to leave those
@@ -752,6 +755,8 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   readonly mcpServerName?: string;
   /** Inherit personal CLI config by default. A reader is sampled once per CLI launch. */
   readonly cliIsolation?: 'app' | 'inherit-user' | (() => 'app' | 'inherit-user' | Promise<'app' | 'inherit-user'>);
+  readonly processRecorder?: Partial<Pick<import('@jini-ai/core/contracts/observability').ObservabilityPort,
+    'recordFinished' | 'activeTraceparent' | 'reportError'>> | undefined;
   /** Receives payload-free launch and child-driven stream marks. Do not do blocking I/O here. */
   readonly startupSpanSink?: StartupSpanSink;
   /** Monotonic milliseconds for startup measurement. Defaults to the process monotonic clock. */

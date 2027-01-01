@@ -243,8 +243,8 @@ const cliProviderKey = createCliProviderKeySaveAdapter({
   toolId: 'credential_save', app, cards, surfaceExchanges, askThenReport,
   clis: () => AGENT_DEFS,
   authorize: ({ ctx }) => requireCredentialPermission(ctx),
-  // Seal it, for example in a `@jini-ai/platform/secrets/credential-sets` row per CLI and name.
-  save: ({ agentId, envName, value }) => keyStore.put({ agentId, envName, value }),
+  // Seal it, for example in a `@jini-ai/platform/secrets/credential-sets` row per CLI, provider and name.
+  save: ({ agentId, providerId, envName, value }) => keyStore.put({ agentId, providerId, envName, value }),
 });
 // Pass it as `adapters.cliProviderKey` to `buildCredentialSaveRegistrations`.
 
@@ -254,15 +254,20 @@ const runtime = createNativeAgentRuntime({ env: process.env }, {
     cliProviderKeys: {},
     loginShell,
     // Omit names with no saved key. Reject when a saved key may exist and cannot be read.
-    savedKeys: ({ agentId, names }, { signal }) => keyStore.read({ agentId, names }, { signal }),
+    savedKeys: (selection, { signal }) => keyStore.read(selection, { signal }),
   },
 });
 
 // 3. Run.
-const { env, diagnostics, fingerprint } = await runtime.providerEnv!.credentialEnv({ agentId: 'opencode' });
+const { env, diagnostics, fingerprint } = await runtime.providerEnv!.credentialEnv(
+  { agentId: 'opencode', providerId: 'google' }, { strict: true },
+);
 await executor.run({ runId, agentId: 'opencode', prompt, cwd }, { credentialEnv: env });
 ```
 
+- **Provider selection.** Pass the selected model’s provider ID to `credentialEnv` or `childEnv`.
+  The store must honor that ID even when providers use the same variable name. Omitting it retains
+  CLI-wide resolution for discovery and existing integrations.
 - **Opt-in and order.** Saving is the opt-in: no `cliProviderKeys` entry is needed. Only the exact names
   in the CLI's table count. For each name the saved key wins, then the login shell, then the held map.
 - **Failures.** A read that rejects, or takes longer than `savedKeyTimeoutMs` (5 seconds), passes no
@@ -342,9 +347,37 @@ unavailable. Provider settings and credentials are never returned.
 with source `config-file`. It is omitted when the probe has no verified default.
 
 `recentModel` reports the last model recorded by OpenCode with source `history`.
-It stays separate from configured providers and catalog rows. A recent model can
-still supply the default selection when settings leave it unspecified and the
-catalog verifies the model ID.
+It stays separate from configured providers and catalog rows. Neither recent
+history nor the CLI's configured default selects a model for an unpinned run.
+
+### OpenCode launch defaults
+
+For `opencode` and `opencode-acp`, omit `model` or pass `default` to request a live
+free offer. Both transports prefer `opencode/big-pickle`, then the first
+recognized free offer from the CLI. Positive token rates count as paid. Missing
+or zero rates alone leave pricing unknown. A missing or stale list cannot
+authorize a default. If no free offer is found, launch stops before the prompt
+and the daemon reports `AGENT_MODEL_UNRESOLVED`. This also applies in CLI parity mode.
+
+- Read `defaultModelResolution` and each model's `pricing` from discovery. The
+  catalog also exposes the effective default ID as `defaultSelectionId` when
+  available. Display the current answer and keep the user's Default selection
+  distinct from an explicit model choice. The live list can change by launch.
+- Hosts can set `openCodeDefaultModel` in the second argument to
+  `createAgentExecutor`. Pass the same setting in the discovery context for
+  picker agreement. An override names a concrete model and may incur charges.
+- Keep passing an explicit `model` as before. When resuming, pass
+  `resumeSessionId` and the chat's known starting model as `resumedModelId`.
+  Leave the latter absent or set it to `default` for old Default chats.
+  Explicit picks take precedence over session metadata and the host setting.
+- CLI resume passes both `-s` and `-m`. ACP loads the session, compares its
+  active model and applies the selection before prompting. A rejected or
+  mismatched selection stops the turn. A host binding ACP directly should pass
+  the agent ID and resolved model. A host assembling argv directly should call
+  `resolveModelForLaunch` before `buildArgs`.
+- The run log records the request as `starting_model`. Prefer `observed_model`
+  and later `model_switch` events for the model the adapter actually reported.
+  When the CLI returns no model metadata, only the requested ID is known.
 
 ### OpenCode startup timing
 
@@ -718,3 +751,13 @@ const fixture = liveAgentFixture({
 Use a disposable working directory. The fixtures emulate ordinary commands and
 only unlink a scripted workspace file after the daemon accepts its approval
 request. Neither fixture calls a model or requires credentials.
+
+### Responses endpoints
+
+Existing exhaustive maps can continue using `ProviderProtocol`. For Responses,
+use `ProviderEndpoint` and `ProviderToolTurnInput<ProviderEndpoint>` from
+`@jini-ai/agent-runtime/providers/tool-turn`. Extend a label map with
+`const endpoints: Record<ProviderEndpoint, string> = { ...labels, 'openai-responses': 'Responses' }`.
+Pass `{ includeResponses: true }` as the options argument when resolving an
+endpoint or constructing a credential port. Schema and refusal callbacks use
+the OpenAI protocol for both endpoints.

@@ -14,3 +14,4 @@ export { updateLiveDocument } from './docs/live.js';
 export type { LiveDocOperation, LiveDocRequest, LiveDocSnapshot } from './docs/live.js';
 export { createDocCommands, registerDocImageCommand } from './docs/commands.js';
 export type { DocCommandHost } from './docs/commands.js';
+export { registerDocDeleteCommand } from './docs/delete-command.js';

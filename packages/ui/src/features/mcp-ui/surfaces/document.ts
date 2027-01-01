@@ -81,6 +81,10 @@ body {
 .mcpui-details dt { color: var(--jini-mcpui-text-soft); font-weight: 500; overflow-wrap: anywhere; }
 .mcpui-details dd { margin: 0; overflow-wrap: anywhere; color: var(--jini-mcpui-text); }
 .mcpui-details dt .mcpui-hint { display: block; font-weight: 400; }
+/* Text colour, not the accent: the accent is a fill colour and a light one is unreadable as text. */
+.mcpui-link { color: var(--jini-mcpui-text-strong); text-decoration: underline; text-underline-offset: 2px; }
+.mcpui-link:hover { text-decoration-thickness: 2px; }
+.mcpui-link:focus-visible { outline: 2px solid var(--jini-mcpui-accent-ring); outline-offset: 2px; border-radius: 2px; }
 /* A nested group (a tool's input fields) gets the card's full width, not the narrow value column. */
 .mcpui-details > dt:has(+ dd > .mcpui-detail-group),
 .mcpui-details > dd:has(> .mcpui-detail-group) { grid-column: 1 / -1; }
@@ -215,6 +219,7 @@ body {
 .mcpui-button-danger:hover:not([disabled]) { background: var(--jini-mcpui-danger-hover); border-color: var(--jini-mcpui-danger-hover); }
 .mcpui-button[disabled] { opacity: 0.55; cursor: default; }
 .mcpui-status { margin: 12px 0 0; min-height: 1.4em; color: var(--jini-mcpui-text-muted); }
+.mcpui-status:empty { margin: 0; min-height: 0; }
 .mcpui-status[data-state="failed"], .mcpui-status[data-state="invalid"], .mcpui-status[data-state="expired"] { color: var(--jini-mcpui-danger); }
 .mcpui-status[data-state="done"] { color: var(--jini-mcpui-text-strong); }
 /* Neither a plain success nor a failure: "uploaded, not yet reachable", a declined or an expired

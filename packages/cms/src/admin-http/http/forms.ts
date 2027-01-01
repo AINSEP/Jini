@@ -56,7 +56,11 @@ export function toAdminFormDefinitionDto({ definition }: { definition: FormDefin
     ...(definition.provider ? { provider: definition.provider } : {}),
     mode: definition.mode ?? "builder",
     html: definition.html,
-    notify: { enabled: definition.notify.enabled, recipients: [...definition.notify.recipients] },
+    notify: {
+      enabled: definition.notify.enabled,
+      recipients: [...definition.notify.recipients],
+      ...(definition.notify.routes === undefined ? {} : { routes: structuredClone(definition.notify.routes) }),
+    },
     status: definition.status,
     createdAt: definition.createdAt,
     updatedAt: definition.updatedAt,

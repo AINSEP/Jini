@@ -135,3 +135,24 @@ describe("SQLite read projection", () => {
       .toEqual([["sqlite_list_readable", true], ["sqlite_read_query", true]]);
   });
 });
+
+it("links child work to the query without sending SQL or error text to telemetry", async () => {
+  const traceparent = `00-${"1".repeat(32)}-${"2".repeat(16)}-01`;
+  const events: unknown[] = [];
+  let active = false;
+  const read = mount({ observability: {
+    activeTraceparent: () => active ? traceparent : undefined,
+    trackDbQuery: () => ({
+      run: work => { active = true; try { return work(); } finally { active = false; } },
+      end: outcome => { events.push(outcome); },
+    }),
+    recordFinished: event => { events.push(event); },
+  } });
+  await read.query("SELECT id FROM items");
+  await expect(read.query("SELECT private_note FROM items")).rejects.toThrow();
+  expect(events).toMatchObject([
+    { name: "sqlite.read", traceparent, failed: false }, { operation: "select" },
+    { name: "sqlite.read", traceparent, failed: true }, { operation: "select", error: new Error("SQLite read failed.") },
+  ]);
+  expect(JSON.stringify(events)).not.toMatch(/items|private_note|SELECT/);
+});

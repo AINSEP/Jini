@@ -238,3 +238,11 @@ describe('capabilities drift guard', () => {
       .toEqual(['createThing', 'helper', 'LIMIT']);
   });
 });
+
+it('indexes both credentialed HTTP tool factories', async () => {
+  const { readFileSync } = await import('node:fs');
+  const inventory = JSON.parse(readFileSync('packages/devops/capabilities.json', 'utf8'));
+  const tools = inventory.find((entry: { entryPoint: string }) =>
+    entry.entryPoint === '@jini-ai/integrations/credentialed-http/tools');
+  expect(tools.guardIdentifiers).toEqual(expect.arrayContaining(['createCredentialSaveHandlers', 'createSavedTokenTools']));
+});

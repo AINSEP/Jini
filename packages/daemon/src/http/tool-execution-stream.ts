@@ -59,6 +59,21 @@ function wireRefusal(error: unknown): ToolExecutionWireError | undefined {
   return undefined;
 }
 
+type WrappedResult = ToolExecutionResult | (Omit<ToolExecutionResult, 'status'> & { status: 'unavailable' });
+
+export interface ToolStreamExecutor {
+  execute(...args: Parameters<ToolExecutor['execute']>): Promise<WrappedResult>;
+}
+
+function settleWrapped(result: WrappedResult, emitted: boolean): ToolExecutionResult {
+  if (result.status !== 'unavailable') return result;
+  const rejected = !emitted && result.dispatch === 'not-dispatched' && result.errorKind === 'validation';
+  if (rejected && !result.workSaved && !result.receiptId) {
+    return { ...result, status: 'failed' };
+  }
+  throw new ToolRpcError({ code: 'TOOL_OUTCOME_UNKNOWN', message: 'The remote tool call outcome is unknown.' });
+}
+
 function wireResult(
   { result }: { result: ToolExecutionResult },
   { reportFailure }: { reportFailure?: StreamFailure | undefined } = {},
@@ -91,10 +106,11 @@ function wireInternalResult(
 }
 
 function wireValidationResult(
-  { executionId, error, normalizationNotes, failureStage, inputRecovery, recordIds }: ToolExecutionResult,
+  { executionId, error, dispatch, normalizationNotes, failureStage, inputRecovery, recordIds }: ToolExecutionResult,
 ): ToolExecutionResult {
   return {
     executionId, status: 'failed', errorKind: 'validation',
+    ...(dispatch && { dispatch }),
     error: redactSecrets({ input: error ?? '[jini:invalid_command_arguments] The tool rejected its input without supplying field details.' }),
     ...(normalizationNotes ? { normalizationNotes } : {}),
     ...(failureStage ? { failureStage } : {}),
@@ -117,12 +133,17 @@ export type RunWithToolContext = <T>(required: { readonly context: unknown; read
  * Never rejects: a throw from the executor is the terminal `throw` line.
  */
 export async function writeToolExecution(
-  { stream, call, executor }: { readonly stream: LineStream; readonly call: Omit<ToolExecutionWireRequest, 'executionId'>; readonly executor: Pick<ToolExecutor, 'execute'> },
+  { stream, call, executor }: { readonly stream: LineStream; readonly call: Omit<ToolExecutionWireRequest, 'executionId'>; readonly executor: ToolStreamExecutor },
   { runWithContext, reportFailure }: { readonly runWithContext?: RunWithToolContext | undefined; readonly reportFailure?: StreamFailure | undefined } = {},
 ): Promise<void> {
   let settled = false;
-  const emitSurface: SurfaceEmitter = async (emission) => { if (!settled) stream.write({ line: { type: 'surface', emission } }); };
-  const run = (): Promise<ToolExecutionResult> => executor.execute(
+  let emitted = false;
+  const emitSurface: SurfaceEmitter = async (emission) => {
+    if (settled) return;
+    emitted = true;
+    stream.write({ line: { type: 'surface', emission } });
+  };
+  const run = (): Promise<WrappedResult> => executor.execute(
     { principal: call.principal, run: call.run, toolId: call.toolId, input: call.input,
       ...(call.assistantApproval && { assistantApproval: call.assistantApproval }),
       ...(call.operationId === undefined ? {} : { operationId: call.operationId }) },
@@ -132,7 +153,7 @@ export async function writeToolExecution(
     if (stream.signal.aborted) return;
     const result = runWithContext ? await runWithContext({ context: call.context, fn: run }) : await run();
     settled = true;
-    stream.write({ line: { type: 'result', result: wireResult({ result }, { reportFailure }) } });
+    stream.write({ line: { type: 'result', result: wireResult({ result: settleWrapped(result, emitted) }, { reportFailure }) } });
   } catch (error) {
     settled = true;
     stream.write({ line: { type: 'throw', error: wireError({ error }, { reportFailure }) } });

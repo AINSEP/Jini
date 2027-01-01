@@ -80,3 +80,13 @@ describe('PresentMenu', () => {
     expect(screen.getByRole('button', { name: '«Present»' })).toBeInTheDocument();
   });
 });
+
+it('opens and selects presentation modes with the keyboard', async () => {
+  const fullscreen = vi.fn();
+  render(<PresentMenu onPresentInline={vi.fn()} onPresentFullscreen={fullscreen} onPresentInNewTab={vi.fn()} />);
+  const trigger = screen.getByRole('button');
+  trigger.focus();
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+  expect(fullscreen).toHaveBeenCalledOnce();
+  expect(trigger).toHaveFocus();
+});

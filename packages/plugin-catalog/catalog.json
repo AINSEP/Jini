@@ -19,7 +19,7 @@
       "dist/access.js": "sha256-511a52c8b5d2beb2acb1d47705bc708a0d7c9923ae17d4a25d7174d2687020d5",
       "dist/chats.d.ts": "sha256-7e7dced141db0d98e8cc93e09a525f73706d9873573fabb9a9decb1c9502aca4",
       "dist/chats.js": "sha256-d80de617b0642c64f39f349c191d02d429d627de03e9821f82972b5e5aa0d775",
-      "dist/dispatch.bundle.mjs": "sha256-44f228f7791ddb34b2f0e52f143f99c6c45c0c2e3dfec758c56ffa3b38f3c394",
+      "dist/dispatch.bundle.mjs": "sha256-9a0a6f75c3528c4830687ba3e4f90ddc49f7f6ef703c55d7f9fd729fc8a0438f",
       "dist/dispatch.d.ts": "sha256-fe0b27296beb7899f903558a9ef1c1e7cb4158606836f2ed77770c4d220332d0",
       "dist/dispatch.js": "sha256-8671a325f44a8b050894a311d53a8f47aa6f901f612e7da3b0ba57901678da7d",
       "dist/field-query.d.ts": "sha256-5f8c9f576cce9e5b93dbdd168b5119bc63d6f7c97251cda2200ecee2c2ec88da",
@@ -150,7 +150,7 @@
       "licenses/langfuse-core/package-license.json": "sha256-ddcfec5e1d2d66f0fa8747045c7318fadec83d68721520abfd8c9f45f3a545f5",
       "licenses/mustache/LICENSE": "sha256-e60b280838180a70cbb4b934f825c8119cdcf8912259ff4c6da20b284231c832",
       "licenses/mustache/package-license.json": "sha256-288d7af593a0809e08ead527831b7bd2dff0bd84fef7a5bbb61b0b9c812720ab",
-      "server/index.mjs": "sha256-ad6c4b01a777b5660783b3fc152f71102ad82c0490bdd4b3fc566780aac881e4"
+      "server/index.mjs": "sha256-bf995f8e5a7f7195099ccdfef3fcc73b02c3d56748695f6f464ee05dace3399f"
     }
   },
   {
@@ -246,29 +246,30 @@
     "version": "0.7.69",
     "description": "Stores calendar events in this workspace, expands their recurrence, and shows them in the host’s calendar page.",
     "expectedDigests": {
-      "README.md": "sha256-6ddc5a525b863883645e20435c25d34977d21d73780b050ba1f6eee2afa7cdd2",
+      "README.md": "sha256-3d7a1c0f52d27b1a355409b5d83faa00b7580ce3ed0b917f78adf7ca34e0d463",
       "exports/events-calendar.css": "sha256-8d78e49c076d40d9536d2f6435114ef70babb42ce4a5eeb1efe8a6039c4c8175",
       "exports/events-calendar.html": "sha256-b9ab8172567b99b317b8224156aeb0293bde9570ca98685889dd4bd5dfe5437b",
       "jini-agent-tools.json": "sha256-a69b3776c4f99491952470701542da652d3b8e47f3917cb1d1202bbc7c28f669",
       "jini-calendar-sources.json": "sha256-1fee4b66e5c3accdeefb731ec648cfc22ced77323e8ffda9245ce819b6caec3c",
-      "lib/availability.mjs": "sha256-fa65de4d72529a5381dc13ede2b2cea0adc2c6d1d952fbceacc60eca6e4bf815",
-      "lib/event-source.mjs": "sha256-8637c14c7fb15702c38cc32ca0ad2256ba05f767c631331733454de2db7e5b93",
+      "lib/availability.mjs": "sha256-1ea8c93f76283ab04a1dafff8fc2794fa240fb105f45d513062118cc83bc0f59",
+      "lib/dist/temporal.mjs": "sha256-70bae8abd052f4f3916dbd67ab7c22706ed299fd4a5939317d236ebf824fa5d2",
+      "lib/event-source.mjs": "sha256-beeed33e0f7552b4ee19a4b04a251672e80baa80432b3be0543a34df325de13f",
       "lib/export.mjs": "sha256-e14f2b51bcfef0b7e1395576063eef516e8245434a3acf7f2cbeaff584d4c000",
       "lib/host-event-link.mjs": "sha256-e38bbe31dd1943cdf839e9ba7df876ee315f1aa2538fa08ceadd45632fa6e358",
-      "lib/host-sources.mjs": "sha256-b1b7ffe024d26a7aeb329b5696d2084cba3629c0ac7bcc5ec2274f7437c8752f",
+      "lib/host-sources.mjs": "sha256-1b86d8fe97e6f31154c355043479dbe8e08d5ce389f0527704b68042e7b8c421",
       "lib/identity.mjs": "sha256-794cdb55255547c9031034b1af391c0b283279d5042f1ef690d3f0382654f448",
       "lib/import-events.mjs": "sha256-04a13ffb7f2695569d031b7462ea0e76c8d62393c939394c3391857300f43150",
       "lib/intervals.mjs": "sha256-5e257c1763b298a19c27c712caaf7966bee979779c05db8dc6a18e999068acd4",
       "lib/range.mjs": "sha256-71360da7de1d80627bcc7da2b1c14673f78386ded3447f0a8bbb3ad46f124169",
-      "lib/recurrence-rule.mjs": "sha256-6efe72a9c9503f150cd59b698cbc156764f8573c0fff1e0b574cec3100f0a7e8",
-      "lib/recurrence.mjs": "sha256-35345376a5609f36405f96c94a7440eaf76bf3ac568b7545e6d0156b40078f8d",
+      "lib/recurrence-rule.mjs": "sha256-1b5adea2b6a6ffd3562dc5ed7e636982c2acf748dbdcfb989d2cd4550f9f30d5",
+      "lib/recurrence.mjs": "sha256-8747ddc5e287283467dc076902f03ea2833615be9a8e38544bb264ccdc2d5b0b",
       "lib/schema.mjs": "sha256-230960afd7e5bb54dd05e752632404de8e081fde2d87cdc7d71066abc2411072",
       "lib/schemas.mjs": "sha256-2f4562ead71e767b3d730ec1f403c7af892ed4a872942890ed65982ec1fc5f81",
-      "lib/sqlite-store.d.mts": "sha256-05f6b251ab2ad36fa9fff0d50ccfa3203e49c38990d5dc038a074bc148f91073",
+      "lib/sqlite-store.d.mts": "sha256-ad0bac7d6b9254985eb66ccb7c134500c9c4e4684b6a793761f64e3366e9cfb0",
       "lib/sqlite-store.mjs": "sha256-741c8287868f813f4a271aea007270565d2c38b189b757ee21519285a80a7608",
-      "lib/store.mjs": "sha256-479ece955fb33b683785279869c04ea610a540eeb3913b8a991e7d1ca2cf44ee",
+      "lib/store.mjs": "sha256-dcd2ff32b64f60c3b467be04feca7bb43c87c11ce3849a9d3e642c88925e3179",
       "lib/timing.mjs": "sha256-e2e01d4efcba6f70e7e3b08ea3225d35687314cbb47c85c47f8b6a3bab2c1f45",
-      "lib/types.d.ts": "sha256-c67785d2342d9bd5ba3f1efe7dd7302b6109a5e00e06ec5af611b9e0f0efe473",
+      "lib/types.d.ts": "sha256-de7045499a46fcf14f1209be64d5a5d04e166736caee0f59e29071425f2cefbd",
       "lib/validate.mjs": "sha256-1fe332df26eab959db64b7e884b3b60e075538b7ca18ee9b2eb04fb9740145a3",
       "mcp.json": "sha256-91496bc8fd78bcacda833adf19c93f33c95154981ef617c6159cff0fa6eead13",
       "oauth-proxy.mjs": "sha256-57e0dde572945bc9cf3967171cdca017c6c2c3481547d4b39e368cd2c90503f7",
@@ -290,8 +291,8 @@
       "tools/control-page.mjs": "sha256-a0dfa612a9d4a9a32aa0a3ccb4011ec9b99fec3a317bd148d5ee491a463035f4",
       "tools/create-event.mjs": "sha256-3f4d0fddbb01569ddc47ee0dcfa8234db06dcba56412cc6c64395c9fc4d87149",
       "tools/delete-event.mjs": "sha256-079eca10d4f046e20621b61c553cc0a479d41ab46b77c113052878361fe9abc8",
-      "tools/find-time.mjs": "sha256-f2beac5fc325ed2e8a47cca3fafbf2cf46f2aec7b20fb9e6824a6079894be241",
-      "tools/free-busy.mjs": "sha256-c83f95c5ed1560faab33bd506a1129067d77a059858b8e79b2bd46209097dcf8",
+      "tools/find-time.mjs": "sha256-b25621ae4408bd9a44aa3cdb116460fe784375d5d9b0893ad7f178ddeda69fb8",
+      "tools/free-busy.mjs": "sha256-c3f4c18ba3b3941fc96d784c35e7fe3c2c6d568d1145ae21b8305a02b8db173e",
       "tools/get-event.mjs": "sha256-4bed5b3f0b66cfe44462060395ef05215d6530f92983bcafe754f5cc924d78aa",
       "tools/get-kind-visibility.mjs": "sha256-1c1b2a9f1495747faa61dccf8b9b417cd079a197c022c3b37b87d3ff6329f16d",
       "tools/get-page-state.mjs": "sha256-f576cc5eb0be1e9217b9effbe0de297136c18710e1fe97abc8def52db1724eb0",
@@ -877,7 +878,7 @@
   {
     "kind": "agent",
     "path": "expo-rn",
-    "pluginVersion": "0.1.6",
+    "pluginVersion": "0.1.7",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -888,12 +889,12 @@
     "version": "0.7.69",
     "description": "Build, test, debug and release native phone apps with Expo and React Native. The plugin works on its own.",
     "expectedDigests": {
-      "CHANGELOG.md": "sha256-3d9b58bc5f661f9158e61d616301e333723579834c1582dff5d1f63572fbf5e4",
+      "CHANGELOG.md": "sha256-45db2a874c1ebd839b199e1e564f0bb7fff768f78d578875451e685d611b63f6",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-e04420b9d7f06503800b53ff86ea3a31218bc0b67a7dae7641134168d8653529",
       "README.md": "sha256-906a68c5e29b0204d4792f9e2a1b052dae846e9d085da88599ffaecf1f2782e8",
       "THIRD_PARTY_NOTICES.md": "sha256-5fcb5aa51b7970df3d09d660778ef58798d1b27783ed2dc69151d2d711542518",
-      "plugin.json": "sha256-2fc252ccca5a1ddd0f83663a8cf60bccd3e833b693aca4e8ecdee7610c0bd877",
+      "plugin.json": "sha256-d85e88cc4abc15b37b677ed308b6a926e5a69c4e42d08e61d12b9723d1639b63",
       "skills/eas-app-stores/SKILL.md": "sha256-d313c7799b893378f490e5e0092baa98851772f723c5136d11c5e1e76ce213ea",
       "skills/eas-app-stores/agents/openai.yaml": "sha256-8dbb55d5571607b73dbe33710d5881c6fde148de3d743451cd22dcf4ab79507a",
       "skills/eas-app-stores/references/app-store-metadata.md": "sha256-49f2c37146e0283c5180920800983dda465a641aa66db64c1ab937d6623876a7",
@@ -947,6 +948,8 @@
       "skills/expo-brownfield/references/feature-integration.md": "sha256-375f163d1a43fcf2acef2f3b0ff6bbd9023263da0d472aa4033dc1cdc876a9ba",
       "skills/expo-brownfield/references/troubleshooting.md": "sha256-291853d91543a99fb603048ae347d277cee9032e59b1e886fd528cb152dbc24d",
       "skills/expo-brownfield/references/version-compatibility.md": "sha256-f8c26d9525d2b1e79bb5a683d6f1c4d41d9be5308c8ad4880b16f4833a75bb6b",
+      "skills/expo-build/SKILL.md": "sha256-a65db7fe4474a9ad51673a9944c54f64358be6e6cd7cfa7d26e62af69fde8b52",
+      "skills/expo-build/build.mjs": "sha256-9e3e0f5138d8eeb47d9874c8d75dd317fc5f9b3f27eb80e2e08bf137144b3dc3",
       "skills/expo-data-fetching/SKILL.md": "sha256-868f06c0254081ceb3bd74e42a4dd7ab8d75cb49e2f708ef31d5b14acce2c624",
       "skills/expo-data-fetching/agents/openai.yaml": "sha256-50254d420a1db8e631ee24aaf8463708a525049059ac391b0d219dce8ce82e0a",
       "skills/expo-data-fetching/references/expo-router-loaders.md": "sha256-3e07880ea5c97a7260c8cdf63cf6160ec46704e17a43a217cf5ef5c02a8d846b",
@@ -985,7 +988,7 @@
       "skills/expo-overview/references/launch-without-dev-menu.md": "sha256-77108a76b757756c96a3457c4fcba41254243e50822fa755a50f910f3d67bbc5",
       "skills/expo-project-structure/SKILL.md": "sha256-1c3650da413cfc57a6a465e5687f1d031632a2954c4012ddbc6f93bec49de0dd",
       "skills/expo-project-structure/agents/openai.yaml": "sha256-cd7a9387766af254f9d8f691c332606e71273b8dd1c99c949f0934ed693878e0",
-      "skills/expo-rn/SKILL.md": "sha256-2770ee27926637b5dd77353da947a9047447785388b076f4c0e012606744d96c",
+      "skills/expo-rn/SKILL.md": "sha256-c9703048aa29df1591d20a4edf76ac6946073a6c52ef6f1329bcba7c54ed93f1",
       "skills/expo-router/SKILL.md": "sha256-876ce36e44c6d8d63faf8ffe20eca460339f0157a78479afdcf8fae1b24dd678",
       "skills/expo-router/agents/openai.yaml": "sha256-7b76d9331a33e06e61504db9af069bccc8ab4a02e2f8be92727e8e0f9ad7941d",
       "skills/expo-router/references/form-sheet.md": "sha256-947de9cf35a15aacf3f02e96e45942b5e4826e536e529570886e5ddbb7ec8591",
@@ -1058,7 +1061,7 @@
       "skills/vercel-react-native-skills/rules/ui-safe-area-scroll.md": "sha256-3dd776caef2344d73529010940b50042861d06d31a192122a4df64bc06aed0e8",
       "skills/vercel-react-native-skills/rules/ui-scrollview-content-inset.md": "sha256-89e4bbe5e9a602660f4155e9d4c0dee09db1adf21c73f47213cd67ec896e5a13",
       "skills/vercel-react-native-skills/rules/ui-styling.md": "sha256-cdef4d8b1a097b844e5992ab78e66a2dc604faf1e90f8d325a0eb116e8ef6a7e",
-      "sources.json": "sha256-9729e72966f0b4d530c52528089ab4865280edf5eab497621b740b2b0f861864"
+      "sources.json": "sha256-ff790e7db2fde02657fb74fc34b90bf4d68df4e22be4720df6fb1e28c26bac5b"
     }
   },
   {
@@ -1664,7 +1667,7 @@
       "licenses/_opentelemetry_sdk-trace-node/package-license.json": "sha256-a9e210dd7a5ae500f89190574449fcfc99d2f9ad8a44bf83e4e81a889841af78",
       "licenses/_opentelemetry_semantic-conventions/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_semantic-conventions/package-license.json": "sha256-0ec80485a2d86ac074d8840badc0243f5c4481e542dfb9c3aa5d9dcbed96c386",
-      "server/index.mjs": "sha256-27091b5259d90f326db4f67635d09169844fa73f02f0b2b4976d6c381a489934"
+      "server/index.mjs": "sha256-402d627e4867a4da950802aa68d8b84ce708e8748c11dfe738b287ab1ffcb5fa"
     }
   },
   {
@@ -1704,7 +1707,7 @@
       "licenses/_sentry_server-runtime-injection/package-license.json": "sha256-d852acc4b363d34a0127cc6cfe36ec17058f3991d7a6a6dc61f16af156b64f5d",
       "licenses/_sentry_server-utils/LICENSE": "sha256-b6d1586282dc00c1c830bd4c6c4a122e8e8c4b898fd42a5f4ee99870374f2d3d",
       "licenses/_sentry_server-utils/package-license.json": "sha256-f20edcc9654fe79fd7bbcf78e795244eae25e5df8cf9c05989f24774811b4db0",
-      "server/index.mjs": "sha256-4c3ada1f2445d140180b8fa6965ae6687ed935f62e07dcff8e423fb6e5c0410f"
+      "server/index.mjs": "sha256-ba970ea768af563329bddf85aec30d971d03254445762e76542c26464228a0ef"
     }
   },
   {
@@ -1721,14 +1724,14 @@
     "version": "0.7.69",
     "description": "SQLite trace",
     "expectedDigests": {
-      "README.md": "sha256-386b38f6dd2076fee8f98d52da26d72a9ee0c7b9cdc28411e7d1150a321252fd",
+      "README.md": "sha256-178c4e7a16674b889e1e73eea10beaf2aa1cfc460b4cb7579ea1aad05c6eb05c",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_core/package-license.json": "sha256-4e48447877f77d74d693cc1d42ed627587ea04175a465517fd7842cc52a4f06d",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-a298eaed351dd91ae3a377db5bb9ff5737806b83ceca322520ba832a65bd16df",
-      "server/index.mjs": "sha256-2b9f75b93087555fbe7a9040bf6150f2f9340552dfb25599198284e7793e7269",
-      "trace-run.mjs": "sha256-0f4ddeddad5fc4371e97d9af8a9cc661c2af86febe95da59532a4db32d18023d"
+      "server/index.mjs": "sha256-d0547510050b0bba205fe45b58827bc0e6ffc00108950e5eee6480fe9a73390c",
+      "trace-run.mjs": "sha256-caa78f3796b43f669e5485263ebf4d7e670dd82c55d72357e6e215d8f88fdbf9"
     }
   },
   {
@@ -1746,15 +1749,18 @@
     "description": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
     "expectedDigests": {
       "README.md": "sha256-ba900fcff7b3fefad8813db13dfeea5085a6930b586924fedde8a9def830fdba",
+      "docs/page.d.mts": "sha256-5db3708edfdc1915e7c36dfa01909c738083d24a69ca4a0fa8c8ea27dda6312f",
       "docs/page.mjs": "sha256-9c26cfd6abe0bcb1dabe3f7ac2740cd0513edcdc83ebc69d8495f590ac3f5f1f",
+      "export/page.d.mts": "sha256-19d41fe76cda92fdf5bac9c99f848fe58ec22ce1d8eebc43976411ddda6e7a77",
       "export/page.mjs": "sha256-9051eafc054d1aa89ed3d5759cac6ccae45a8c96d33a02342b6df5bdbd218c91",
       "jini-agent-tools.json": "sha256-7180650580fecc4dadd12d673b521a34ab9b94e159819712116ed009718452c3",
+      "notes/page.d.mts": "sha256-a69c8989f912956de7c028895f47241b81fe6a54405aa67d0066df22ac745151",
       "notes/page.mjs": "sha256-a54dd06877efa8e9f0fee0d46e668ee0b2c18948263ebbed005406e14f370171",
       "pdf/README.md": "sha256-b583322417716fd3faaca6a42ea0799fa5e09f63e4dd5e8b471e921016a632e6",
-      "pdf/page.d.mts": "sha256-2aff9bcfd72c25067508dd5ed7f43a6c48cb33a8dc42c9de5b4002e76d2b28ee",
+      "pdf/page.d.mts": "sha256-fbab0fe35d828fe42bd3b7ba3f5c7c8467eed1108ae1fc32e168d38e54dbf184",
       "pdf/page.mjs": "sha256-c677dc2f55807bfdc4c86da7c4540c93cc2981e462959b128a7fff6ed237f773",
       "pdf/tsconfig.json": "sha256-69bb388f358599be5f24275be84e5d8aa25bde6ad99142f0996fea3732a8b1bb",
-      "pdf/ui/pdf.bundle.mjs": "sha256-cc51e2f8cfa6354e57a01b8b6326273da5ace062da3b0bc2cf1641cb72cfda96",
+      "pdf/ui/pdf.bundle.mjs": "sha256-9213425a7f2d44a9a6207430228599c42157bc474a1ba072ddc74791986fdf8f",
       "plugin.json": "sha256-9da2cfdbc1550f120ede711e70b0c797ddff31503216ab1330a8cfdfedc6f001",
       "slides/chunk-5T4YI5C4.bundle.mjs": "sha256-3fa3de387a1285cb504992c1d2b01a673ad306aba04ab81e51ed2e6e715f7e99",
       "slides/chunk-KZYR23WL.bundle.mjs": "sha256-9fcdeafb69cb585d1e969f6df67a6776f61283bba44ae98b6989ac25e676d547",
@@ -1762,16 +1768,19 @@
       "slides/chunk-SQZWMIXK.bundle.mjs": "sha256-71e9c1cf64534cc04a517255e6ee77a7f5aaebbd098e56621761fe103d514dbd",
       "slides/chunk-UXKLK3NE.bundle.mjs": "sha256-7689367dc3563be988c7b4a2c32d8e7568cd4b724645f8b14da9b45c48cd856f",
       "slides/chunk-ZXO5L4JS.bundle.mjs": "sha256-a10351768588732a0fcca4ac6cfb3c9a14c4fcaf04177570ff4bec2bbc279d2d",
+      "slides/page.d.mts": "sha256-37934142b94647ad5e2602bbd22128228ed4cdaa1bdf7c07bbe44395a18ef260",
       "slides/page.mjs": "sha256-ff25c78696a4dfb623e2092e0169fbde7cbf77234e9a254f78866ff2aa9e4eae",
       "slides/sheet-chrome.bundle.mjs": "sha256-ce63f58d2d19d3b32106961d8d07da4d5f31dcb634670bfb1c54507cae380caf",
-      "slides/slides.bundle.mjs": "sha256-28a4d2a50f387647f7330c6369879b1b0a4904407f737ed2790c1abde121b09d",
+      "slides/slides.bundle.mjs": "sha256-874f97465ae773dce26cf5ab41a4009c4baed06508aa2f747723f467a8a20c64",
       "slides/styles.css": "sha256-40fe39d5d729cd11020a99dbacf1f00796e8d98c8be27bf8a3f2e87163ba4656",
       "spreadsheets/copy.mjs": "sha256-122fe46f60e4815dbb9518fc63081c450a98ecd1965209b039f6b2ba5cce20cf",
       "spreadsheets/fragment.mjs": "sha256-baa1eccbbdf614b81adc508d7459d26c52a7025daf496902f17e2daed637a529",
       "spreadsheets/grid.mjs": "sha256-b99ed6b2e40fb43d45e666d45166dd92252c148c0c9d553112f94070cad0570a",
       "spreadsheets/list.mjs": "sha256-9917566c1469f5f79e4831988d0b5759ad02e51d5fab8241ca0c1a58b928e807",
+      "spreadsheets/page.d.mts": "sha256-c2e3d8122a7adba628aef543e22733fe817b3cb1da212c3333e0388491bf9d9e",
       "spreadsheets/page.mjs": "sha256-21e2c0e9324b882abdc4f3482ed56215ad2cbbf7ecc931bf4c6949ab3bc02dd5",
       "spreadsheets/preview.mjs": "sha256-960e23430579c54d3fa00b19b0ab4cd01e4107b5701f9bf5c988ad1a8109d7a0",
+      "stickies/page.d.mts": "sha256-89935ee60987797de80ffaf0859eaced0bfd3d7d396059fc7ffd934f08f7fd5a",
       "stickies/page.mjs": "sha256-877e977149889e139d66ca50c6406962f064407fb70a60db1aa0d80b95bdcf02",
       "tools/catalog.mjs": "sha256-e36f3d6b2824116c43e51802d60215ad1323aac1adf780f15f71c818e3b35cef",
       "tools/doc-create.mjs": "sha256-d047953d59ab6b2ba5dc78ce843665ef4a546e4b3352a5ebfd895da27ececd13",
@@ -2238,7 +2247,9 @@
       "lib/workspace.mjs": "sha256-fc3e1defaa51eccc146423449a0f8f631af63b71acca999137d20948b7b5f99a",
       "notify/README.md": "sha256-eab3353828c20e6fc1f3f6d61f769268c72eeec3122b21019c1c906558ee434e",
       "notify/background.mjs": "sha256-5f49d5ee5f1d6284cf54a1cb48ce6228f75e851965a90db6213263ac48440d09",
+      "notify/core.d.mts": "sha256-d160853a3cecb936f749f40823112d34caf92b491a82b82c7584f3d3ad9d5bf2",
       "notify/core.mjs": "sha256-cc1c792066b399f0c3fbb7b8841b36ed485efcb29a8ff8a1389416cc428bbe67",
+      "notify/macos.d.mts": "sha256-99cafc4ae250fc69133feb4893bdad6544a0417b61ff45a3e1543c313b05b18b",
       "notify/macos.mjs": "sha256-91410fd1b62362277361afab8319c67cd12874c4a633174a7e4c49f0843051fe",
       "notify/native/binding.gyp": "sha256-13c1f3e2ec552fa44249c0c3ab90b76b29db662aec01d1fe44f9412721864f23",
       "notify/native/notification.mm": "sha256-3d086cf350a2d5c95def680d01d39e6257fd35d69edbc23fb83480409714e4be",
@@ -2709,7 +2720,7 @@
       "runtime/THIRD-PARTY.txt": "sha256-d7ebfec42dbc7b040d8914ccd54f9ac65eca016b654a1a74c44a53eddb332bb9",
       "runtime/duckdb-worker.cjs": "sha256-c29949b22c8f3ef2cb495976134b1dde19f81d6ed2674c0e88f4f0adc2317330",
       "runtime/import-worker.cjs": "sha256-d7e55f7515edb1514cad0f64a48e8790e5fdf4a6677df2ede22fd04262c92e73",
-      "runtime/server.cjs": "sha256-2369c070213476c94b0ce0b8a12d8798ed747417d811326b361bc152940babe1",
+      "runtime/server.cjs": "sha256-46d0a2e5a81d2e6cb9861ce5c6c12a3ec2e18a4caffc60616bbbb9f25f7faa99",
       "runtime/sqlite-worker.cjs": "sha256-110fa1cbaa0c4244175982757e551e7692e36474d6852b25b78d518204b1676b",
       "skills/spreadsheets/SKILL.md": "sha256-db91ff1fa5f383f888abbba4c2a03556aa6a2ce4c1789fb040fb24fc37efae12",
       "skills/spreadsheets/references/recipes.md": "sha256-4872424ff83b798488d46c4893c76d5f7f12c1701d562ee60407f61682ba88a7",
@@ -2990,7 +3001,7 @@
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-a298eaed351dd91ae3a377db5bb9ff5737806b83ceca322520ba832a65bd16df",
       "licenses/zod/LICENSE": "sha256-3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
       "licenses/zod/package-license.json": "sha256-1f058089c31eda730028ccdafd8bb40f818b259dbd0c8f204f1eef44976c69fd",
-      "server/index.mjs": "sha256-bbb61083d9ecf9c19054cad73c5e49cac7db423975a60096883b34777422c536"
+      "server/index.mjs": "sha256-8cab4bdd4741d84f32483b9a6368d856f944e56d1823f65b961ab51e0eefb79c"
     }
   }
 ]

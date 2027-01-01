@@ -529,3 +529,29 @@ describe('PreviewModalShell — stage measurement', () => {
     expect(screen.getByRole('dialog', { name: '«{title} preview»' })).toBeInTheDocument();
   });
 });
+
+it('closes the action menu with Escape without closing the preview', async () => {
+  const onClose = vi.fn();
+  render(<PreviewModalShell title="T" views={singleView} onClose={onClose}
+    primaryAction={{ label: 'Use', onClick: vi.fn(), menu: [{ label: 'Alt', onClick: vi.fn() }] }} />);
+  const caret = screen.getByLabelText('More ways to Use');
+  caret.focus();
+  await userEvent.keyboard('{ArrowDown}');
+  expect(screen.getByRole('menuitem')).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(caret).toHaveFocus();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it('moves focus and the panel label together when changing preview tabs', async () => {
+  render(<PreviewModalShell title="Preview" views={twoViews} onClose={vi.fn()} />);
+  const [first, second] = screen.getAllByRole('tab');
+  first!.focus();
+  await userEvent.keyboard('{ArrowRight}');
+  expect.soft(second).toHaveFocus();
+  expect.soft(first).toHaveAttribute('tabindex', '-1');
+  const panel = screen.getByRole('tabpanel');
+  expect(panel).toHaveAttribute('aria-labelledby', second!.id);
+  expect(second).toHaveAttribute('aria-controls', panel.id);
+});

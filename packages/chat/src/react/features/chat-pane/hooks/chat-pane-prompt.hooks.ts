@@ -332,7 +332,7 @@ function useSendQueuedInput({ options, state, controllers, composerState }: Pane
           onAccepted: () => {
             accepted = true;
             settle({ accepted: true });
-            if (saved) removeStoredQueueIds(saved.storage, saved.id, new Set([savedQueueId(input)]));
+            if (saved) removeStoredQueueIds(saved.storage, saved.id, [input]);
           },
         } }),
         ...(input.restored ? { [preparedQueueText]: true } : {}),

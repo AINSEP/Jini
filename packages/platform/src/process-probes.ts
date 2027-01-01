@@ -1,3 +1,5 @@
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
+import { readFileSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import { captureLineTail } from "@jini-ai/core/text/line-tail";
 import type { ProcessSnapshot } from "@jini-ai/core/contracts/runtime/process";
@@ -156,4 +158,16 @@ const validSamplePid = (pid: number): boolean => Number.isSafeInteger(pid) && pi
 export function assertPrivateMemorySample({ pids, maxPids }: { pids: number[]; maxPids: number }): void {
   if (!pids.every(validSamplePid)) throw new RangeError("invalid process PID");
   if (!Number.isSafeInteger(maxPids) || maxPids < 1 || pids.length > maxPids) throw new RangeError("process sample exceeds PID limit");
+}
+
+/**
+ * Signal zero also succeeds between exit and the parent's wait. Only a confirmed
+ * Linux zombie overrides that probe, including on hosts with restricted procfs.
+ * @complexity O(n) in the length of one process status record.
+ */
+export function isProcessZombie({ pid }: { pid: number }, _optional = {}): boolean {
+  if (process.platform !== "linux" || !Number.isSafeInteger(pid) || pid <= 0) return false;
+  return readTrackerValue({ read: () =>
+    /^State:\s+Z\b/m.test(readFileSync(`/proc/${pid}/status`, "utf8"))
+  }) ?? false;
 }

@@ -34,11 +34,12 @@ importing only `/core` is not asked to install them.
 
 ## A panel
 
-```ts
+```tsx
 import type { AdminPanel } from '@jini-ai/admin/core';
 
 export const usersPanel: AdminPanel<() => ReactNode> = {
   id: 'users',
+  description: 'Browse users and open their profiles.',
   render: () => <Users />,
   nav: { label: 'Users', group: 'People', order: 1 },
   requires: ['identity'],          // dropped entirely if no identity port is wired
@@ -241,9 +242,9 @@ hook) and `translateNavLabel` (the host-bound nav-label translator). It has no d
 `@jini-ai/admin/security/react` exports one factory per admin scope. The host injects the module UI
 and every policy value; the module imports no renderer implementation and no host copy.
 
-```ts
+```tsx
 const secrets = security(
-  { ui: reactModuleUi },                       // the host's AdminModuleUi (bindReact + useController)
+  { ui: reactModuleUi, ChipField, clipboard },                       // the host's AdminModuleUi (bindReact + useController)
   {
     t: hostTranslator,                         // optional; default `englishSecurity`
     rootKeyScopeNotice: hostScopeCopy,          // optional; root-key tab `params.scopeNotice`
@@ -560,6 +561,23 @@ The runtime popover itself is still styled by ChatPane. Electron uses the same r
 
 AssistantDock uses the fork action from the shared assistant chat client by
 default. Hosts may override it with `onForkFromMessage`.
+
+### Loading one admin language
+
+Await `loadAdminLocale` from `@jini-ai/admin/screens/locale` when the active locale
+changes. It returns the common dictionary and loaders for individual screens.
+Await the screen loader before rendering. Missing translations use the English
+source text. Hosts that import the synchronous dictionaries still get every locale.
+
+```ts
+const language = await loadAdminLocale({ locale });
+const { t } = await language.posts({ editorFailureDictionary, productEntries });
+const shared = await language.shared();
+const dock = await language.dock({ hostDictionary, settingsDialogKeys, settingsDialogDictionaries });
+```
+
+Use `language.plugins({ productName })` and `language.security({ productName })`
+when opening those screens. Keep host overlays scoped to the chosen locale.
 
 ### Loading plugin translations
 

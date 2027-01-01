@@ -4,7 +4,8 @@
  * saved-key source (`savedKeys` in `@jini-ai/agent-runtime/provider-env`) reads it back on every run.
  */
 // A provider that needs more than one value gets one card field each; the model sees none of them.
-import { requireInputRecord, ToolInputError, type ToolExecutionContext, type ToolHandler } from '@jini-ai/core';
+import { readCardInput } from './card-input.js';
+import { ToolInputError, type ToolExecutionContext, type ToolHandler } from '@jini-ai/core';
 import type { RuntimeProviderKey, RuntimeProviderKeyField } from '@jini-ai/core/contracts/agents';
 import type { SurfaceCardApp, SurfaceCardSecretDeps, SurfaceCardSecretForm, SurfaceCardSecretRun, SurfaceCardsPort } from '@jini-ai/core/contracts/cards';
 import { isProviderKeySaved, providerKeyFields, searchProviderKeys } from '@jini-ai/core/provider-keys';
@@ -24,6 +25,11 @@ export interface CliProviderKeySaveDeps extends SurfaceCardSecretDeps {
   readonly clis: () => readonly CliProviderKeyCli[];
   /** The host's permission check; throws to refuse. */
   readonly authorize: (required: { ctx: ToolExecutionContext }) => Promise<void>;
+  /** Remove the owner's saved fields together in the host credential store. */
+  readonly removal?: {
+    readonly ownerPrincipalId: string;
+    remove(input: { agentId: string; providerId: string; envNames: readonly string[]; principalId: string }): Promise<void>;
+  };
   /** Seal and store the key, replacing any saved one for this CLI and name. */
   // Called once per filled field, with that field's value.
   readonly save: (required: { agentId: string; providerId: string; envName: string; value: string; principalId: string }) => Promise<void>;
@@ -62,14 +68,14 @@ function resolveTarget({ target, clis }: { target: unknown; clis: readonly CliPr
   const list = valid.length <= MAX_LISTED_TARGETS
     ? `Valid targets: ${valid.map(entry => entry.id).join(', ') || 'none'}.`
     : suggestions({ target, clis });
-  throw new ToolInputError({ message: `Unknown CLI or provider. Set target to "<cli id>/<provider id>". ${list}` });
+  throw new ToolInputError({ dispatch: 'not-dispatched', message: `Unknown CLI or provider. Set target to "<cli id>/<provider id>". ${list}` });
 }
 
 class InvalidKeyError extends Error {}
 class MissingValueError extends Error {}
 
 /** A pasted value often carries a trailing newline or space, which is not part of it. */
-function pastedValue({ value }: { value: unknown }): string {
+export function pastedValue({ value }: { value: unknown }): string {
   const text = typeof value === 'string' ? value.trim() : '';
   if (text.length > MAX_KEY_LENGTH || /[\0\r\n]/.test(text)) throw new InvalidKeyError();
   return text;
@@ -119,14 +125,13 @@ function result({ prep, run }: { prep: Target; run: SurfaceCardSecretRun<null> }
 function form({ prep: { cli, provider }, app }: { prep: Target; app: SurfaceCardApp }): SurfaceCardSecretForm {
   const single = isSingleKey(provider);
   return {
-    title: `Save a ${provider.label} key for ${cli.name}`,
-    description: `${cli.name}, and the commands it runs, can read ${single ? 'this key' : 'these values'}. `
-      + `${single ? 'It is' : 'They are'} sealed on the server when you submit; `
-      + `the assistant never sees ${single ? 'it' : 'them'}. Saving again replaces ${single ? 'the saved key' : 'what you fill in'}.`,
-    details: [
-      { label: 'CLI', value: cli.name }, { label: 'Provider', value: provider.label },
-      ...(provider.helpUrl ? [{ label: 'Get a key', value: provider.helpUrl }] : []),
-    ],
+    title: `Save your ${provider.label} key for ${cli.name}`,
+    description: `${cli.name} and the commands it runs can read ${single ? 'this key' : 'these values'}. `
+      + `The assistant never sees ${single ? 'it' : 'them'}. Saving replaces ${single ? 'any key already saved' : 'what you fill in'}.`,
+    // The title already names the CLI and the provider, so the only row is the link.
+    details: provider.helpUrl
+      ? [{ label: provider.helpKind === 'docs' ? 'Provider docs' : 'Get a key', value: provider.helpUrl, format: 'link' }]
+      : [],
     submitLabel: 'Save key',
     fields: formFields(provider),
     app,
@@ -140,10 +145,25 @@ function safeError(prep: Target | undefined) {
   };
 }
 
+async function removeKey(deps: CliProviderKeySaveDeps, ctx: ToolExecutionContext, target: unknown) {
+  const { removal } = deps;
+  if (!removal) throw new ToolInputError({ message: 'CLI provider key deletion is unavailable.' });
+  await deps.authorize({ ctx });
+  const principalId = ctx.principal.id;
+  if (principalId !== removal.ownerPrincipalId) throw new ToolInputError({ message: 'Only the owner can delete a saved CLI provider key.' });
+  const { cli, provider } = resolveTarget({ target, clis: deps.clis() });
+  const identity = { agentId: cli.id, providerId: provider.providerId };
+  const envNames = providerKeyFields({ provider }).map(field => field.envName);
+  ctx.signal.throwIfAborted();
+  await removal.remove({ ...identity, principalId, envNames });
+  return { deleted: true, ...identity };
+}
+
 /** The `cliProviderKey` adapter for `createCredentialSaveTools`. */
 export function createCliProviderKeySaveAdapter(deps: CliProviderKeySaveDeps): ToolHandler {
   return async (ctx, optional = {}) => {
-    const input = requireInputRecord({ input: ctx.input });
+    const input = readCardInput(ctx.input, fields => fields);
+    if (input.action === 'delete') return removeKey(deps, ctx, input.target);
     let prepared: Target | undefined;
     const card = deps.cards.defineSecretCardTool<Target, null, Result>({
       toolId: deps.toolId,

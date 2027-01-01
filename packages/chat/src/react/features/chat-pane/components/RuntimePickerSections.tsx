@@ -296,8 +296,11 @@ export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLab
         <RuntimeDropUp
           agentHandle={base ? `${base}-model` : false}
           label={t('Model')} valueLabel={modelName}
+          // Before sizing moved to CSS
           // The agent icon sits right beside it, so the bar drops the vendor word and caps the rest.
-          triggerLabel={shortModelLabel({ label: modelLabel, agentId: selectedAgent.id })}
+          // The agent icon sits right beside it, so the bar drops the vendor word and any routing prefix.
+          // "Choose model" is an instruction, not a name, so it is never cut.
+          triggerLabel={modelLabel === t('Choose model') ? modelName : shortModelLabel({ label: modelLabel, agentId: selectedAgent.id })}
           value={selectedModelId} options={models} note={pickerCatalogNote(selectedAgent, t)} width={260} footer={modelMenuFooter}
           onSelect={(model) => onChange(value.reasoning ? resolveChatPaneSelection({
             agents: [selectedAgent], requested: { ...value, model },

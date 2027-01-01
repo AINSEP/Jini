@@ -1,3 +1,4 @@
+import { handleImageItem } from './generated-image.js';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { StartupStage, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { fromThrown } from '@jini-ai/core/redaction';
@@ -7,6 +8,7 @@ import { boundToolInput, capToolEventText, dispatchFrame, extractErrorMessage, g
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, UsageFields } from '../../json-event-stream-shared.js';
 
 export type CodexStreamState = {
+  images?: Set<string>;
   toolUses: Set<string>;
   errorEmitted: boolean;
   threadId?: string;
@@ -206,21 +208,20 @@ function emitCodexBashToolUse(item: CodexItem, onEvent: StreamEventHandler, stat
   });
 }
 
-function childThreadStates(item: CodexItem): { threadId: string; status?: string }[] {
+type ChildThread = { threadId: string; status?: string; nativeEventType?: string; nativeEventText?: string };
+
+function childThreadStates(item: CodexItem): ChildThread[] {
   const receivers = Array.isArray(item.receiver_thread_ids) ? item.receiver_thread_ids.slice(0, 32) : [];
   const states = getRecord({ value: item.agents_states });
   return receivers.flatMap(threadId => {
     if (typeof threadId !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,95}$/i.test(threadId)) return [];
-    const status = getRecord({ value: states?.[threadId] })?.status;
-    return [{ threadId, ...(typeof status === 'string' && /^[a-z_]{1,24}$/.test(status) ? { status } : {}) }];
+    const state = getRecord({ value: states?.[threadId] });
+    const status = state?.status;
+    const child = { threadId, ...(typeof status === 'string' && /^[a-z_]{1,24}$/.test(status) ? { status } : {}) };
+    if (status !== 'errored') return [child];
+    const { nativeEventText } = fromThrown({ error: { nativeEventText: state?.message } }, { redactCards: true });
+    return [{ ...child, nativeEventType: 'item.completed', ...(nativeEventText && { nativeEventText }) }];
   });
-}
-
-function childFailure(item: CodexItem, children: readonly { threadId: string; status?: string }[]): string | undefined {
-  const failed = children.find(child => child.status === 'errored');
-  if (!failed) return undefined;
-  const state = getRecord({ value: getRecord({ value: item.agents_states })?.[failed.threadId] });
-  return fromThrown({ error: { nativeEventText: state?.message } }).nativeEventText;
 }
 
 function emitCodexCollabToolCall(item: CodexItem, completed: boolean, onEvent: StreamEventHandler, state: ParserState): boolean {
@@ -230,7 +231,7 @@ function emitCodexCollabToolCall(item: CodexItem, completed: boolean, onEvent: S
   }
   if (completed && claimCodexToolUse(state, `${item.id}:completed`)) {
     const childThreads = childThreadStates(item);
-    const errorMessage = childFailure(item, childThreads);
+    const errorMessage = childThreads.find(child => child.status === 'errored')?.nativeEventText;
     onEvent({ type: 'tool_result', toolUseId: item.id,
       content: 'Native agent action completed.', isError: item.status === 'failed' || childThreads.some(child => child.status === 'errored'),
       ...(childThreads.length > 0 ? { childThreads } : {}),
@@ -369,6 +370,7 @@ function codexItemFrame(
   return (obj, onEvent, state) => {
     const item = getRecord({ value: obj.item });
     if (!item) return false;
+    if (handleImageItem({ item, frame: obj.type, state: state.codex, onEvent })) return true;
     if (item.type === 'collab_tool_call' && hasStringId(item)) {
       return emitCodexCollabToolCall(item, obj.type === 'item.completed', onEvent, state);
     }

@@ -1,7 +1,9 @@
+import { spanStartStatement } from './observability-rows.js';
 import type {
   AiCapturedText, AiContentCapture, AiTraceEvent, AiTraceModelTurn, AiTracePayloadSizes,
   AiTraceRunFinished, AiTraceRunStarted, AiTraceToolCall, AiTokenUsage,
 } from '@jini-ai/core/contracts/ai-trace';
+import { keepTextStart } from '@jini-ai/core/redaction';
 import type { SqliteTraceTags } from './contract.js';
 import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { mask, maskErrorText } from './redaction.js';
@@ -143,9 +145,13 @@ function safeToolLink(value: string, settings: AiTraceRowSettings): string | nul
 
 function childThreadJson({ event, settings }: { event: AiTraceToolCall; settings: AiTraceRowSettings }): string | null {
   if (!event.childThreads) return null;
-  const safe = event.childThreads.slice(0, 32).flatMap(({ threadId, status }) => {
+  const safe = event.childThreads.slice(0, 32).flatMap(({ threadId, status, nativeEventType, nativeEventText }) => {
     if (!safeToolLink(threadId, settings)) return [];
-    return [{ threadId, status: errorCode({ code: status, settings }) }];
+    const masked = settings.errorText === 'redacted' && nativeEventText
+      ? maskErrorText({ text: nativeEventText, secrets: settings.secrets, homeDir: settings.homeDir }) : undefined;
+    return [{ threadId, status: errorCode({ code: status, settings }),
+      ...(nativeEventType && { nativeEventType: errorCode({ code: nativeEventType, settings }) }),
+      ...(masked && { nativeEventText: keepTextStart({ text: masked, max: 512 }) }) }];
   });
   return safe.length === 0 ? null : JSON.stringify(safe);
 }
@@ -218,4 +224,15 @@ export function aiTraceStatement({ event, settings }: { event: AiTraceEvent; set
     case 'tool_call': return toolCall({ event, settings });
     case 'run_finished': return runFinish({ event, settings });
   }
+}
+
+export function attemptStatements(event: AiTraceRunFinished, settings: AiTraceRowSettings): Statement[] {
+  return (event.attempts ?? []).map(({ at, attempt, recovered, code }) => spanStartStatement({
+    settings, input: {
+      spanId: event.traceId + ':attempt:' + attempt, traceId: event.traceId, parentSpanId: null,
+      kind: 'operation', name: 'provider.attempt', startedAt: whole(at),
+      completion: { endedAt: whole(at), failed: true, outcome: 'failed' },
+      attributes: { attempt, code, recovered: Number(recovered) },
+    },
+  }));
 }

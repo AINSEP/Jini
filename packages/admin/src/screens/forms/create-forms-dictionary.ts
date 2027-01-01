@@ -16,6 +16,7 @@
 import { createDictionaryTranslator } from "@jini-ai/core/text";
 import { mergeLocaleOverlays, type LocaleDictionary } from "@jini-ai/core/text";
 import { FORMS_EDITOR_CHROME_I18N } from "./forms-editor-chrome-i18n.js";
+import { FORMS_EMAIL_I18N } from "./forms-email-i18n.js";
 import { FORMS_LIST_I18N } from "./forms-list-i18n.js";
 import { FORMS_FIELD_EDITOR_I18N } from "./forms-field-editor-i18n.js";
 import { FORMS_SUBMISSIONS_I18N } from "./forms-submissions-i18n.js";
@@ -37,7 +38,7 @@ export function createFormsDictionary(
 ) {
   const dictionary = mergeLocaleOverlays(
     { base: FORMS_EDITOR_CHROME_I18N },
-    { overlays: [FORMS_LIST_I18N, FORMS_FIELD_EDITOR_I18N, FORMS_SUBMISSIONS_I18N, FORMS_EDITOR_I18N, FORMS_ATTRIBUTES_EXPLAINER_I18N, FORMS_FIELD_SETTINGS_I18N, FORMS_LEAVE_GUARD_I18N, FORMS_PROVIDER_SETTINGS_I18N, productEntries] },
+    { overlays: [FORMS_LIST_I18N, FORMS_FIELD_EDITOR_I18N, FORMS_SUBMISSIONS_I18N, FORMS_EDITOR_I18N, FORMS_ATTRIBUTES_EXPLAINER_I18N, FORMS_FIELD_SETTINGS_I18N, FORMS_LEAVE_GUARD_I18N, FORMS_PROVIDER_SETTINGS_I18N, FORMS_EMAIL_I18N, productEntries] },
   );
   const t = createDictionaryTranslator({ featureDictionary: dictionary }, { commonDictionary });
   return { dictionary, t };

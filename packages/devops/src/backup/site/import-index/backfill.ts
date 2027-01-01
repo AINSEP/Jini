@@ -9,7 +9,7 @@ export type BackfillResult = { state: 'blocked' } | { state: 'cutover'; dbId: st
 function identityChecks({ row, id }: { row: SiteImportRecord; id: string }, _optional: Record<string, never> = {}): boolean[] {
   return [
     IMPORT_ID.test(row.importId), row.importId === id, typeof row.principalId === 'string', /\S/.test(row.principalId),
-    ['verifying', 'needs-owner', 'creating', 'ready', 'failed'].includes(row.status),
+    ['verifying', 'needs-owner', 'creating', 'ready', 'updated', 'dropped', 'failed'].includes(row.status),
     typeof row.createdAt === 'string', Number.isFinite(Date.parse(row.createdAt)), Number.isSafeInteger(row.expiresAt),
   ];
 }

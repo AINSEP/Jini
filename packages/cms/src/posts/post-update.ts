@@ -1,3 +1,5 @@
+import { readPostVersion } from "./versions.js";
+export { listPostVersions, readPostVersion, comparePostVersions } from "./versions.js";
 import { observeMonitoringFailure, type MonitoringSymptomCounter } from "@jini-ai/core/contracts/observability-module";
 import { withoutUndefined } from "@jini-ai/core/records";
 import { type UUID, type JsonObject, type Clock as ClockPort, nowIso as clockNowIso } from "@jini-ai/core/primitives";
@@ -44,6 +46,8 @@ export interface UpdatePostInput {
    *  keeps the stored go-live time, `null` clears it (live as soon as published), a date string sets
    *  it. See {@link PostRecord.publishAt}. */
   publishAt?: string | null;
+  /** Editorial publication date in UTC. Future values schedule publication. */
+  publishedAt?: string | null;
   /** Same tri-state as {@link UpdatePostInput.publishAt}, for {@link PostRecord.featuredMediaId}. */
   featuredMediaId?: string | null;
   featured?: boolean;
@@ -177,14 +181,15 @@ function buildUpdatedPost(
   { existing, input, fields, ext, now }: { existing: PublicPostRecord; input: UpdatePostInput; fields: { title: string; slug: string }; ext: JsonObject | undefined; now: string },
   _optional: Record<string, never> = {}
 ): PublicPostRecord {
-  const { ext: _priorExt, publishAt: _priorPublishAt, featuredMediaId: _priorFeatured, ...carriedOver } = existing;
+  const { ext: _priorExt, publishAt: _priorPublishAt, publishedAt: priorPublishedAt, featuredMediaId: _priorFeatured, ...carriedOver } = existing;
   return {
     ...carriedOver,
     // `undefined` keeps the stored value, `null` clears it — the same tri-state as `templateChoice`.
     ...presentScheduleFields({
+      publishedAt: input.publishedAt === undefined ? priorPublishedAt : normalizePublishAt({ value: input.publishedAt }),
       publishAt: input.publishAt === undefined ? existing.publishAt : normalizePublishAt({ value: input.publishAt }),
       featuredMediaId: input.featuredMediaId === undefined ? existing.featuredMediaId : normalizeFeaturedMediaId({ value: input.featuredMediaId }),
-    }),
+    }, { now }),
     ...(input.author !== undefined ? { author: normalizePostAuthor({ author: input.author }) } : {}),
     ...withoutUndefined({ source: { featured: input.featured, showAuthor: normalizeShowPostAuthor({ showAuthor: input.showAuthor }) } }),
     title: fields.title,
@@ -256,7 +261,8 @@ export function updatePost(required: UpdatePostRequired, _optional: UpdatePostOp
 
 async function savePost(
   required: UpdatePostRequired,
-  restoredFrom?: string
+  restoredFrom?: string,
+  snapshot?: PostRecord
 ): Promise<{ post: PublicPostRecord; revisionId: string | null; previousRevisionId: string | null }> {
   const { deps, input } = required;
   // The channel vouches for the kind, the principal authorizes: an actor naming somebody else is refused before any write.
@@ -276,6 +282,7 @@ async function savePost(
   // Validated here, before any further repo access, so a bad date writes nothing; normalized again
   // (idempotently) where the record is built.
   normalizePublishAt({ value: input.publishAt });
+  normalizePublishAt({ value: input.publishedAt });
   normalizeFeaturedMediaId({ value: input.featuredMediaId });
   normalizePostAuthor({ author: input.author });
   normalizeShowPostAuthor({ showAuthor: input.showAuthor });
@@ -288,6 +295,7 @@ async function savePost(
   // CIC U-004: the hook resolves (or throws) BEFORE the record is built and BEFORE the single
   // repo.save() below. The draft the filters see carries the entry's already-written ext (every
   // other plugin's namespaces), per REQ-05.
+  const source = snapshot ? restoredContent(existing, snapshot) : existing;
   const extPatch = await runBeforeSaveHook({ hook: deps.beforeSaveHook, draft: {
     id: existing.id,
     workspaceId: input.workspaceId,
@@ -297,13 +305,15 @@ async function savePost(
     // The body the save will actually persist, not the one the caller sent — on an html Page those
     // differ, and a plugin filter reasoning about an entry it is about to see saved must be shown
     // the former.
-    bodyJson: existing.bodyFormat === "html" ? existing.bodyJson : input.bodyJson,
-    ext: (existing.ext ?? {}) as Readonly<Record<string, Readonly<Record<string, unknown>>>>,
+    bodyJson: existing.bodyFormat === "html" ? source.bodyJson : input.bodyJson,
+    ext: (source.ext ?? {}) as Readonly<Record<string, Readonly<Record<string, unknown>>>>,
   } });
-  const ext = withCoverPresentation({ ext: mergeExt({ existingExt: existing.ext, patch: extPatch }), hideCoverImageInBody: input.hideCoverImageInBody });
+  const ext = withCoverPresentation({ ext: mergeExt({ existingExt: source.ext, patch: extPatch }), hideCoverImageInBody: input.hideCoverImageInBody });
 
   const now = clockNowIso({ clock: deps.clock });
-  const post = buildUpdatedPost({ existing, input, fields: { title, slug }, ext, now });
+  const post = buildUpdatedPost({ existing: source, input, fields: { title, slug }, ext, now });
+
+  const isUnchanged = () => !snapshot && deps.isDeepStrictEqual(savedPostContent(existing), savedPostContent(post));
 
   // The record write and its revision-ledger append are one atomic unit (see
   // `PostRepoPort.transaction`'s own doc). A conflict rejection from `persistUpdatedPost` (nothing
@@ -311,7 +321,7 @@ async function savePost(
   // (a no-op when nothing landed) and rethrows unchanged, so `PostVersionConflictError`/
   // `PostNotFoundError` reach the caller exactly as they did before this change.
   const write = () => deps.repo.transaction({ fn: async () => {
-    if (deps.isDeepStrictEqual(savedPostContent(existing), savedPostContent(post))) {
+    if (isUnchanged()) {
       const current = await unchangedLiveRow({ repo: deps.repo, input, post, isDeepStrictEqual: deps.isDeepStrictEqual });
       if (current) return { post: current, revisionId: null, previousRevisionId: null };
     }
@@ -388,4 +398,35 @@ export async function listPostDocumentRevisions({ repo, workspaceId, id }: {
     .map(({ id, seq, recordedAt, stateJson }) => ({
       id, seq, recordedAt, document: { title: stateJson.title, bodyJson: stateJson.bodyJson },
     }));
+}
+
+/** Keep live identity, authorship, access and scheduling while replacing the stored document. */
+function restoredContent(current: PublicPostRecord, snapshot: PostRecord): PublicPostRecord {
+  const live = { ...current };
+  for (const key of ['ext', 'seoExtJson', 'featuredMediaId', 'featured', 'templateChoice',
+    'overridesThemePage', 'author', 'showAuthor'] as const) delete live[key];
+  return { ...live, bodyHtml: snapshot.bodyHtml, bodyJson: snapshot.bodyJson,
+    ...withoutUndefined({ source: { ext: snapshot.ext, seoExtJson: snapshot.seoExtJson, featuredMediaId: snapshot.featuredMediaId,
+      featured: snapshot.featured, templateChoice: snapshot.templateChoice, overridesThemePage: snapshot.overridesThemePage,
+      author: snapshot.author, showAuthor: snapshot.showAuthor } }) };
+}
+
+/** Bind to the admin restore command only for hosts whose HTML is stored in the post row. */
+export async function restorePostVersion({ deps, input }: {
+  deps: UpdatePostDeps;
+  input: Parameters<typeof restorePostDocumentRevision>[0]["input"] & Pick<UpdatePostInput, "delegatedById" | "delegatedByWorkspaceId">;
+}) {
+  const { workspaceId, id, revisionId, expectedVersion } = input;
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new PostValidationError("A saved version is required");
+  const { revision } = await readPostVersion({ repo: deps.repo, workspaceId, postId: id, revisionId });
+  const current = await deps.repo.findById({ workspaceId, id });
+  if (!isPublicPost(current) || isTrashed(current)) throw new PostNotFoundError("Content was not found");
+  assertExpectedVersion({ existing: current, expectedVersion });
+  const snapshot = revision.stateJson;
+  if (snapshot.bodyFormat !== current.bodyFormat) throw new PostValidationError("Revision format differs from current content");
+  return savePost({ deps, input: {
+    workspaceId, id, expectedVersion, ...withoutUndefined({ source: { actorId: input.actorId, actor: input.actor, analyticsSource: input.analyticsSource,
+      delegatedById: input.delegatedById, delegatedByWorkspaceId: input.delegatedByWorkspaceId } }),
+    title: snapshot.title, bodyJson: snapshot.bodyJson, slug: current.slug, status: current.status,
+  } }, revision.id, snapshot);
 }

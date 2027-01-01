@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  classifyBlock, compareDebt, debtAtBase, exactRenames, extractComments, findingBaseline, parseFindingBaseline, readFindingRows,
+  classifyBlock, reviewFileRewordings, compareDebt, debtAtBase, exactRenames, extractComments, findingBaseline, parseFindingBaseline, readFindingRows,
   resolveTrustedDebtBase, scanGitRationale, scanRationale, type FindingRow,
 } from './index.js'
-import { checkErrorRatchet, scanErrorSource, scanHookSource } from './ast.js'
+import { checkErrorRatchet, checkOxlintWorktree, scanErrorSource, scanHookSource } from './ast.js'
 
 const roots: string[] = []
 afterEach(() => {
@@ -210,4 +210,39 @@ describe('trusted debt and weighted findings', () => {
     })
     expect(() => readFindingRows([{ ...old, value: 0 }])).toThrow('Invalid finding')
   })
+})
+
+it('matches each removed rationale only in its own committed file and reports stale entries', () => {
+  const { root, put, commit } = repository()
+  const replacement = '// Keep the original spelling so people can recognize their own workspace.'
+  const before = classifyBlock(rationale)
+  const after = classifyBlock(replacement)
+  if ('skip' in before || 'skip' in after) throw new Error('Invalid fixture')
+  const entry = { file: 'one.ts', from: before.id, to: after.id }
+  const other = { ...entry, file: 'two.ts' }
+  const removed = [entry, other].map(({ file }) => ({ ...before, file, startLine: 1, endLine: 1 }))
+  put(entry.file, replacement)
+  put(other.file, body)
+  put('ledger.json', JSON.stringify([entry, other, entry]))
+  const targetRef = commit()
+  put(other.file, replacement)
+  put('ledger.json', '[]')
+  const options = { root, targetRef, rewordingsPath: 'ledger.json', removed }
+  expect(reviewFileRewordings(options)).toEqual({ missing: [removed[1]], stale: [other, entry] })
+  expect(reviewFileRewordings({ ...options, removed: [] }).stale).toEqual([entry, other, entry])
+})
+
+it('runs host Oxlint rules on a trusted detached base and counts duplicate findings across moves', () => {
+  const { root, put, commit, git } = repository()
+  put('host.ts', 'console.log(1)\n')
+  const baseRef = commit()
+  put('host.ts', '\nconsole.log(1)\nconsole.log(1)\n')
+  const options = { root, baseRef, include: (file: string) => file.endsWith('.ts'), rules: { 'no-console': 'error' } } as const
+  const before = git('worktree', 'list', '--porcelain')
+  const result = checkOxlintWorktree(options)
+  expect(result.trusted).toHaveLength(1)
+  expect(result.actual.map(row => row.key)).toEqual([result.trusted[0]!.key, result.trusted[0]!.key])
+  expect(result.regressions).toHaveLength(1)
+  expect(() => checkOxlintWorktree({ ...options, include: () => { throw new Error('fixture') } })).toThrow('fixture')
+  expect(git('worktree', 'list', '--porcelain')).toBe(before)
 })

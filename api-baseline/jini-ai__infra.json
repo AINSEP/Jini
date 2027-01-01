@@ -76,6 +76,8 @@
    "ScheduledTask": "interface:624f62fcce",
    "Scheduler": "interface:62b8a8c522",
    "SerialPump": "interface:87a1e2a659",
+   "SingleFencedOutboxReceipt": "type:a02546eaa0",
+   "SingleFencedOutboxWorkerArgs": "type:37b7c1ffbd",
    "UncertainRow": "type:4a9313f44a",
    "checkOutboxDue": "function:8c2919efab",
    "computeOutboxBackoffMs": "function:aae445bf61",
@@ -87,6 +89,7 @@
    "outboxRequestDigest": "function:6bb7858ae1",
    "processFencedOutbox": "function:ee0638996e",
    "processOutbox": "function:24f51c7a2f",
+   "processSingleFencedOutbox": "function:963e362efa",
    "reconcileFencedOutbox": "function:61dc2c801a",
    "reconcileFencedOutboxPage": "function:4b5ca2597d",
    "startOutboxDrainer": "function:a5860d26a1",
@@ -110,9 +113,11 @@
    "SqlFencedOutboxTransaction": "type:16124e3209",
    "SyncFencedEnqueueSqlite": "interface:094386431e",
    "createSqlFencedOutbox": "function:86ba92261d",
+   "createSqlFencedOutboxAttemptJournalMigration": "function:0346c293c1",
    "createSqlFencedOutboxMigration": "function:495a602051",
+   "createSqlFencedOutboxRetention": "function:2de9118414",
    "createSqlFencedOutboxUncertaintyMigration": "function:e904c7878f",
-   "createSyncSqliteFencedEnqueue": "function:94cc6cc70b",
+   "createSyncSqliteFencedEnqueue": "function:abef42b39f",
    "withSqlFencedOutboxTransaction": "function:0580d10617"
   }
  },
@@ -125,13 +130,13 @@
    "NotificationEvent": "interface:3c33b5d614",
    "NotificationPreferences": "interface:0d8ca194a6",
    "NotificationSeverity": "type:1f4f055a42",
-   "NotificationStore": "interface:f7d8b5dc22",
+   "NotificationStore": "interface:903c6f253e",
    "QuietHours": "interface:0e03c2634e",
    "createDesktopNotifications": "function:b6b7e6b31b",
    "createNotificationMigrations": "function:888189866b",
-   "createSqliteNotificationStore": "function:224707eaf2",
+   "createSqliteNotificationStore": "function:827c854905",
    "notificationOutboxTable": "variable:5c11a6c3fe",
-   "notificationSeverities": "variable:dd37aff692"
+   "notificationSeverities": "variable:95f44027ff"
   }
  },
  "./notifications/types": {
@@ -143,9 +148,9 @@
    "NotificationEvent": "interface:3c33b5d614",
    "NotificationPreferences": "interface:0d8ca194a6",
    "NotificationSeverity": "type:1f4f055a42",
-   "NotificationStore": "interface:f7d8b5dc22",
+   "NotificationStore": "interface:903c6f253e",
    "QuietHours": "interface:0e03c2634e",
-   "notificationSeverities": "variable:dd37aff692"
+   "notificationSeverities": "variable:95f44027ff"
   }
  },
  "./subject-erasure": {

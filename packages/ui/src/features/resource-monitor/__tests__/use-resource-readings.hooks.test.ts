@@ -189,3 +189,23 @@ test("late replies after unmount cannot rearm polling", async () => {
   assert.equal(f.timers.size, 0);
   assert.equal(f.listeners.size, 0);
 });
+
+test("a failed refresh retains the last reading and offers an immediate retry", async () => {
+  const f = fixture();
+  f.ports.logger = { error: vi.fn() };
+  const hook = renderHook(() => useResourceReadings({ panelOpen: false, ports: f.ports }, { withStatus: true }));
+  await settle();
+  const first = hook.current().snapshot;
+  assert.deepEqual(first, snapshot());
+  f.setRead(async () => { throw new Error("private detail"); });
+  f.tick(); await settle();
+  assert.equal(hook.current().snapshot, first);
+  assert.ok(hook.current().error);
+  assert.doesNotMatch(String(hook.current().error), /private detail/);
+  f.setRead(async () => snapshot(1000));
+  act(() => hook.current().retry()); await settle();
+  assert.equal(hook.current().error, null);
+  assert.deepEqual(hook.current().snapshot, snapshot(1000));
+  assert.equal(f.timers.size, 1);
+  hook.unmount();
+});

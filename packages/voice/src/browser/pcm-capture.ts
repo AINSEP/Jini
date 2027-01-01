@@ -157,8 +157,13 @@ export function createMicPushToTalkCapture(voicePort: SpeechBridge): PushToTalkC
   async function cancel(): Promise<void> {
     phase = "closed";
     cancelled = true;
-    live?.cancel();
-    await discardGraph();
+    const preview = live;
+    live = undefined;
+    try {
+      preview?.cancel();
+    } finally {
+      await discardGraph();
+    }
   }
 
   async function stopAndTranscribe(): Promise<TranscriptionResult> {

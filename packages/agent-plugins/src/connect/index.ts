@@ -24,3 +24,4 @@ export * from './grant-signed-in-defaults.js';
 export * from './apply-tool-renames.js';
 
 export { titleCaseFromPluginId } from '../core/plugin-display-name.js';
+export { createApiKeyTools, type ApiKeyToolDeps } from './api-keys.js';

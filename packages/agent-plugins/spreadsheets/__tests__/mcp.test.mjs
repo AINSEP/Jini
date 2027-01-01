@@ -338,3 +338,14 @@ test('selects the optional SQL engine in the installed connector', async t => {
   });
   assert.deepEqual(result.rows, [{ total: 5 }]);
 });
+
+test('one-column CSV exports retain separators inside region labels on reload', async t => {
+  const client = await connect(t);
+  const rows = ['North|West', 'East;South', 'North\tEast'].map(region => ({ region }));
+  await load(client, 'regions.json', JSON.stringify(rows), 'regions');
+  const file = await call(client, 'spreadsheet_export', { table: 'regions', format: 'csv' });
+  const csv = (await collectExport(client, file)).join('');
+  await load(client, 'copy.csv', csv, 'copy');
+  const result = await call(client, 'spreadsheet_query', { table: 'copy', steps: [] });
+  assert.deepEqual(result.rows, rows);
+});

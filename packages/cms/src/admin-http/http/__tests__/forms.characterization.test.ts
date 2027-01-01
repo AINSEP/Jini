@@ -122,3 +122,19 @@ test("legacy submission details omit evidence and validation that were never rec
     sourceIp: "", submittedAt: "2026-01-02T00:00:00.000Z",
   } });
 });
+
+test("admin responses return independent copies of nested routing conditions and recipients", () => {
+  const definition = fakeDefinition();
+  definition.notify.routes = [{
+    when: { match: "all", rules: [{ field: "name", op: "equals", value: "Ada" }] },
+    recipients: ["team@example.org"],
+  }];
+  const single = toAdminFormDefinitionResponse({ definition }).data;
+  const list = toAdminFormDefinitionListResponse({ definitions: [definition] }).data;
+  assert.deepEqual(single.notify, definition.notify);
+  assert.deepEqual(list[0]?.notify, definition.notify);
+  single.notify.routes![0]!.when.rules.length = 0;
+  list[0]!.notify.routes![0]!.recipients.length = 0;
+  assert.equal(definition.notify.routes[0]!.when.rules.length, 1);
+  assert.deepEqual(definition.notify.routes[0]!.recipients, ["team@example.org"]);
+});

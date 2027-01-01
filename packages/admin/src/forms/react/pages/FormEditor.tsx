@@ -1,3 +1,5 @@
+import type { FormTab } from "../../rules.js";
+import { FormEmail } from "../components/FormEmail.js";
 import { LoadFailure } from '../../../react/components/LoadFailure.js';
 import { ConfirmDialog } from '../../../react/components/ConfirmDialog/ConfirmDialog.js';
 import type { useWiredFormEditor } from "../hooks/use-form-editor.hooks.js";
@@ -6,14 +8,14 @@ import { FormEditorHeader } from "../components/FormEditorHeader.js";
 import { FormEditorTabStrip } from "../components/FormEditorTabStrip.js";
 import { FormEditorMainPanel } from "../components/FormEditorMainPanel.js";
 import { FormEditorReloadNotice } from "../components/FormEditorReloadNotice.js";
-export interface FormEditorProps {
+export interface FormEditorProps<Tab extends FormTab = FormTab> {
   formId: string;
   /** Which tab is active, derived from the route by `panels.tsx` (`/forms/:formId` -> `"fields"`,
    *  `/forms/:formId/submissions` -> `"submissions"`). Ignored while `isNew`/tabs aren't
    *  shown. */
-  tab: "fields" | "submissions";
+  tab: Tab;
   /** Required: the module mount binds `useWiredFormEditor`; direct-view fixtures pass it explicitly. */
-  useFormEditorHook: typeof useWiredFormEditor;
+  useFormEditorHook: (props: { formId: string; tab: Tab }) => ReturnType<typeof useWiredFormEditor>;
 }
 
 /** The name/slug fields, the field-definition table, and the status-toggle/save action row —
@@ -22,7 +24,7 @@ export interface FormEditorProps {
  * JSX value rather than two copies). Split into its own top-level component, not just a local
  * `const`, because a `const` assigned inside `FormEditor` still executes in that function's own
  * scope — every branch inside it would still count toward `FormEditor`'s own complexity score. */
-export function FormEditor({ formId, tab, useFormEditorHook }: FormEditorProps) {
+export function FormEditor<Tab extends FormTab>({ formId, tab, useFormEditorHook }: FormEditorProps<Tab>) {
   const editor = useFormEditorHook({ formId, tab });
   const { answerColumns, isNew, form, name, tab: activeTab, onTabChange, error, showTabs, tabRefs, onTabsKeyDown, leave, reload, retryLoad, t } = editor;
 
@@ -48,9 +50,9 @@ export function FormEditor({ formId, tab, useFormEditorHook }: FormEditorProps) 
       {error ? <div className="notice error">{error}</div> : null}
       {editor.inTrash ? <p role="status">{t("This form is in Trash. Your draft is still here.")}</p> : <FormEditorReloadNotice reload={reload} t={t} />}
 
-      <FormEditorTabStrip showTabs={showTabs} tab={activeTab} onTabChange={onTabChange} tabRefs={tabRefs} onTabsKeyDown={onTabsKeyDown} t={t} />
+      <FormEditorTabStrip emailTab={editor.emailTab} showTabs={showTabs} tab={activeTab} onTabChange={onTabChange} tabRefs={tabRefs} onTabsKeyDown={onTabsKeyDown} t={t} />
 
-      <FormEditorMainPanel isNew={isNew} tab={activeTab} formId={formId} fieldsBody={fieldsBody} t={t} answerColumns={answerColumns} />
+      <FormEditorMainPanel isNew={isNew} tab={activeTab} formId={formId} fieldsBody={fieldsBody} emailBody={<FormEmail editor={editor} />} t={t} answerColumns={answerColumns} />
       {/* Back with unsaved edits asks first (Chrome check, 2026-10-11) — the admin's confirm modal. */}
       <ConfirmDialog
         open={leave.confirmOpen}

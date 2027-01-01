@@ -215,3 +215,46 @@ it('submits only one binding while pending and encodes the editor segment once',
   expect(navigate).toHaveBeenCalledExactlyOnceWith('/widgets/regions/foo%2Fbar%20%231');
   expect(controller.getSnapshot().error).toBeNull();
 });
+
+describe('optional reusable blocks', () => {
+  it('leaves both adapters unchanged unless the host opts in', () => {
+    const { transport } = recordingTransport();
+    for (const api of [createHttpWidgetsApi({ transport, basePath: '/ws' }), createMemoryWidgetsApi()]) {
+      expect(api).not.toHaveProperty('createBlock');
+      expect(api).not.toHaveProperty('separateBlock');
+    }
+  });
+
+  it('posts the selected HTML and each distinct placement shape through the workspace transport', async () => {
+    const { transport, calls } = recordingTransport();
+    const api = createHttpWidgetsApi({ transport, basePath: '/workspaces/studio/' }, { reusableBlocks: true });
+    const body = { title: 'Hours', html: '<p>Open daily</p>' };
+    const richText = { hostEntryId: 'about', baseVersion: 7, placementId: 'hero' };
+    const html = { hostEntryId: 'home', baseVersion: 9, occurrence: 0 };
+    await api.createBlock!(body);
+    await api.separateBlock!({ id: 'a/b', ...richText });
+    await api.separateBlock!({ id: 'a/b', ...html });
+    expect(calls).toEqual([
+      { path: '/workspaces/studio/widgets/blocks', method: 'POST', body },
+      { path: '/workspaces/studio/widgets/a%2Fb/separate', method: 'POST', body: richText },
+      { path: '/workspaces/studio/widgets/a%2Fb/separate', method: 'POST', body: html },
+    ]);
+  });
+
+  it('creates a media instance and refuses trash until the last use is separated', async () => {
+    const source = { kind: 'embed', sourceEntryId: 'home', fieldPath: 'body', baseVersion: 6 };
+    const references = [{ ...source, placementId: 'top' }, { ...source, placementId: 'bottom' }];
+    const api = createMemoryWidgetsApi({ whereUsed: { 'fake-1': { count: 2, references } } }, { reusableBlocks: true });
+    const { instance } = await api.createBlock!({ title: 'Hours', html: '<p>Daily</p>' });
+    const { id } = instance;
+    expect(instance).toEqual({ id, widgetType: 'media', version: 1, config: { mode: 'html', html: '<p>Daily</p>' } });
+    expect((await api.getWidget({ id })).widget.slug).toMatch(/^reusable-block-/);
+    await expect(api.trashWidget({ id })).rejects.toMatchObject({ status: 409 });
+    const target = { id, hostEntryId: 'home', baseVersion: 6 };
+    await api.separateBlock!({ ...target, placementId: 'top' });
+    await expect(api.separateBlock!({ ...target, placementId: 'bottom' })).rejects.toMatchObject({ status: 409 });
+    expect((await api.getWidget({ id })).whereUsed).toEqual({ count: 1, references: [{ ...source, placementId: 'bottom', baseVersion: 7 }] });
+    await api.separateBlock!({ ...target, placementId: 'bottom', baseVersion: 7 });
+    await expect(api.trashWidget({ id })).resolves.toEqual({ ok: true, version: 2 });
+  });
+});

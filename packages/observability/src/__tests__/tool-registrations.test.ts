@@ -68,6 +68,9 @@ test("the timing tools pass parsed filters to the reader and need system.read", 
   assert.deepEqual(await tool.handler(context({ sinceIso: "2026-01-01T00:00:00Z", sort: "max" })), report);
   assert.deepEqual(queries, [{ since: Date.parse("2026-01-01T00:00:00Z"), sort: "max" }]);
   assert.deepEqual(permissions, ["system.read"]);
+  const machine = { arch: "arm64", computerFamily: "MacBookPro", appVersion: "2.0" };
+  await tool.handler(context(machine));
+  assert.deepEqual(queries[1], machine);
   await assert.rejects(() => tool.handler(context({ sinceIso: "yesterday" })), /observability_invalid_timing_filter/);
 });
 
@@ -174,4 +177,20 @@ test("authorized assistant tools read and write the same local failure preferenc
   await assert.rejects(() => change.handler(context({ enabled: "false" })), /boolean/);
   assert.deepEqual(await change.handler(context({ enabled: false })), { enabled: false });
   assert.deepEqual(await read.handler(context({})), { enabled: false });
+});
+
+test("product usage uses read permission, range filters and the reader result", async () => {
+  const result = { rows: [{ name: "open", count: 3, firstSeenAt: 1, lastSeenAt: 2, sampled: false }], truncated: false };
+  const queries: unknown[] = [];
+  const registrations = buildObservabilityRegistrations({ workspaceId: "site", testErrorMessage,
+    authorize: async input => { assert.equal(input.permission, "system.read"); return { allowed: true, reason: "matched" }; },
+    traceTimings: { readTimings: async () => ({ rows: [], truncated: false }), readSlowest: async () => [], readExamples: async () => [],
+      readProductUsage: async query => { queries.push(query); return result; } } });
+  const tool = registrations.find(entry => entry.descriptor.id === "observability_read_product_usage");
+  assert.ok(tool);
+  const sinceIso = "2026-01-01T00:00:00Z";
+  const untilIso = "2026-01-02T00:00:00Z";
+  assert.deepEqual(await tool.handler(context({ sinceIso, untilIso, limit: 10, appVersion: "1" })), result);
+  await assert.rejects(() => tool.handler(context({ roles: ["server"] })), /observability_invalid_read_input/);
+  assert.deepEqual(queries, [{ since: Date.parse(sinceIso), until: Date.parse(untilIso), limit: 10, appVersion: "1" }]);
 });

@@ -233,3 +233,10 @@ it('marks a changed on/off as the owner choice and keeps tracker choices the edi
   await h.service.saveDraft({ ...editor, config: { ...automatic, enabled: false }, expectedDraftId: 'revision-2' });
   expect((await h.store.read({})).draft?.config).not.toHaveProperty('enabledSource');
 });
+
+it('records the decision for a host identified by an optional declaration', async () => {
+  const h = site();
+  h.ports.declarationEvidence.mockResolvedValue({ scripts: [{ src: 'https://metrics.example/count', consent: ['analytics'] }], runtimeSlot: true });
+  await h.service.decideHost({ ...editor, host: 'metrics.example', choice: 'remove' });
+  expect((await h.store.read({})).published?.config.hostChoices?.['metrics.example']).toEqual({ choice: 'remove' });
+});

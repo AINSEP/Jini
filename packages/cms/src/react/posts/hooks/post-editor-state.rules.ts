@@ -8,6 +8,7 @@ export interface PostFormState {
   /** Tri-state (2026-08-15) — see {@link PostEditorController.overridesThemePage}'s own doc. */
   overridesThemePage: boolean | null;
   /** Scheduled publishing (2026-10-05) — ISO UTC, or `null` for "live as soon as published". */
+  publishedAt?: string | null;
   publishAt: string | null;
   /** Featured image (2026-10-05) — media asset id, or `null`. */
   featuredMediaId: string | null;
@@ -65,7 +66,7 @@ export function savedHideCoverImageInBody({ post }: { post: { ext?: Record<strin
  *
  * @complexity O(1).
  */
-export function loadedPostForm(required: { post: { title: string; slug: string; status: "draft" | "published"; templateChoice?: string | null; overridesThemePage?: boolean | null; publishAt?: string | null; featuredMediaId?: string | null; featured?: boolean; author?: string | null; showAuthor?: boolean; ext?: Record<string, Record<string, unknown>> }; activeThemeTemplates: string[];
+export function loadedPostForm(required: { post: { title: string; slug: string; status: "draft" | "published"; templateChoice?: string | null; overridesThemePage?: boolean | null; publishedAt?: string | null; publishAt?: string | null; featuredMediaId?: string | null; featured?: boolean; author?: string | null; showAuthor?: boolean; ext?: Record<string, Record<string, unknown>> }; activeThemeTemplates: string[];
   isoToLocalDateTimeInput(required: { iso: string | null | undefined }): string;
   localDateTimeInputToIso(required: { value: string }): string | null;
 }): Omit<PostFormState, "bodyJson"> {
@@ -88,6 +89,7 @@ export function loadedPostForm(required: { post: { title: string; slug: string; 
     overridesThemePage: post.overridesThemePage ?? null,
     // Through the same input round-trip the field itself uses, so the minute-precision
     // `datetime-local` value never reads as a change against a seconds-precision stored time.
+    ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
     publishAt: localDateTimeInputToIso({ value: isoToLocalDateTimeInput({ iso: post.publishAt }) }),
     featuredMediaId: post.featuredMediaId ?? null,
     // A host without a featured control can keep its original snapshot shape.
@@ -114,6 +116,7 @@ export function postFormSnapshot(required: { fields: Omit<PostFormState, "bodyJs
     bodyJson,
     templateChoice: fields.templateChoice,
     overridesThemePage: fields.overridesThemePage,
+    ...(fields.publishedAt === undefined ? {} : { publishedAt: fields.publishedAt }),
     publishAt: fields.publishAt,
     featuredMediaId: fields.featuredMediaId,
     // Match the loaded shape so legacy snapshots and their working copies serialize alike.

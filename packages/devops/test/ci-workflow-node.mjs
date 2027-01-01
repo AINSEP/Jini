@@ -285,3 +285,15 @@ for (const [name, steps, reason] of [
     assert.deepEqual(findings.map(({ file, job, reason }) => ({ file, job, reason })), [{ file, job: 'verify', reason }]);
   });
 }
+
+test('reports hidden failures even on marked setup steps', () => {
+  const marker = ' # ci-guard-setup: prepares dependencies';
+  const setup = step('bash scripts/bootstrap.sh' + marker);
+  for (const source of [
+    setup + '\n        continue-on-error: true',
+    step('bash scripts/bootstrap.sh || true' + marker),
+    step('bash scripts/bootstrap.sh || exit 0' + marker),
+  ]) assert.deepEqual(fixture([source]).map(item => item.rule), ['check-command'], source);
+  assert.deepEqual(fixture([setup + '\n        continue-on-error: false']), []);
+  assert.deepEqual(fixture([step('bash scripts/bootstrap.sh || exit 1' + marker)]), []);
+});

@@ -264,3 +264,21 @@ it("the pinned picker can create again after a placement refusal and its outer c
   fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   expect(onCancel).toHaveBeenCalledExactlyOnceWith();
 });
+
+it("labels reusable media in the picker and inserts its original instance", async () => {
+  const { props, port } = picker([widget("reusable-block-hours", "media", "Hours"), widget("photo", "media", "Photo")]);
+  Object.assign(port, { createBlock: vi.fn() });
+  const onUseExisting = vi.fn();
+  render(<WidgetPickerDialog {...props} widgetType="media" onUseExisting={onUseExisting} onCreateNew={vi.fn()} onCancel={vi.fn()} />, { wrapper });
+  expect(await screen.findByRole("option", { name: "Reusable block · Hours" })).toHaveValue("reusable-block-hours");
+  expect(screen.getByRole("option", { name: "Photo" })).toHaveValue("photo");
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "reusable-block-hours" } });
+  fireEvent.click(screen.getByRole("button", { name: "Use this widget" }));
+  expect(onUseExisting).toHaveBeenCalledWith("reusable-block-hours");
+});
+
+it("leaves media titles alone for a picker without block support", async () => {
+  const { props } = picker([widget("reusable-block-hours", "media", "Hours")]);
+  render(<WidgetPickerDialog {...props} widgetType="media" onUseExisting={vi.fn()} onCreateNew={vi.fn()} onCancel={vi.fn()} />, { wrapper });
+  expect(await screen.findByRole("option", { name: "Hours" })).toHaveValue("reusable-block-hours");
+});

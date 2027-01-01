@@ -96,7 +96,11 @@ export interface RunEndPayload {
   sessionRef?: string;
 }
 
+/** The image-event origin accepted by the current wire protocol. */
+export const GENERATED_IMAGE_ORIGIN = 'codex';
+
 export type RunAgentPayload =
+  | { type: 'generated_image'; id: string; origin: typeof GENERATED_IMAGE_ORIGIN; status: 'completed'; contentId: string }
   /** Host-assembled installed guidance, displayed only after successful delivery. */
   | { type: 'agent_plugins'; conversationId: string; state: { decision: { selected: readonly string[]; asked?: boolean } | null; excluded: readonly string[] }; plugins: readonly { id: string; name: string }[] }
   | {
@@ -163,7 +167,12 @@ export type RunAgentPayload =
       /** The call may or may not have run; `@jini-ai/chat` keeps a repeat blocked until verified. */
       outcome?: 'unknown';
       /** Child threads explicitly associated with this native tool result. */
-      childThreads?: readonly { readonly threadId: string; readonly status?: string }[];
+      childThreads?: readonly {
+        readonly threadId: string;
+        readonly status?: string;
+        readonly nativeEventType?: string;
+        readonly nativeEventText?: string;
+      }[];
       /** Optional v1 echo hint; only a daemon-verified match may replace content with a note. */
       delegatedToolUseId?: string;
     }
@@ -178,6 +187,8 @@ export type RunAgentPayload =
         total_tokens?: number;
       };
       stopReason?: string;
+      usageId?: string;
+      sessionCost?: { amount: number; currency: string };
       costUsd?: number; cumulativeCostUsd?: number; costSessionId?: string; durationMs?: number;
       /**
        * The token counts can also cover earlier replies of a resumed CLI session, by an unknown

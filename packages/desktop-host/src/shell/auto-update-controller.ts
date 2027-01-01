@@ -3,10 +3,10 @@
 import {
   createAutoUpdateController as createController,
 } from "../electron/updates/index.js";
-import type { AutoUpdateController, ElectronUpdater } from "../electron/updates/index.js";
+import type { AutoUpdateController, AutoUpdateControllerOptions, ElectronUpdater } from "../electron/updates/index.js";
 import { createInstancePresence } from "./instance-presence.js";
 
-interface AutoUpdateControllerDeps {
+interface AutoUpdateControllerDeps extends Pick<AutoUpdateControllerOptions, "beforeRestart" | "onWaiting"> {
   updater: ElectronUpdater;
   platform: NodeJS.Platform;
   pid: number;
@@ -17,7 +17,9 @@ interface AutoUpdateControllerDeps {
   explainOthersOpen: (required: { count: number }) => void;
   /** Normal app.quit(), including the site drain; updater restart must use the same shutdown path. */
   quit: () => void;
-  log: (required: { message: string }) => void;
+  log: (required: { message: string; errorMessage?: string }) => void;
+
+  installPolicy?: "on-quit" | "click-only";
   stageTimeoutMs?: number;
   /** Receives the original failure and returns safe, redacted log copy. */
   describeErrorForLog?: (required: { error: unknown }) => string;
@@ -42,8 +44,11 @@ function createAutoUpdateController(deps: AutoUpdateControllerDeps): AutoUpdateC
     promptUpdateReady: ({ version }) => deps.promptUpdateReady({ version }),
     explainOthersOpen: ({ count }) => deps.explainOthersOpen({ count }),
     quit: deps.quit,
-    log: ({ message }) => deps.log({ message }),
+    log: entry => deps.log(entry),
   }, {
+    ...(deps.beforeRestart && { beforeRestart: deps.beforeRestart }),
+    ...(deps.onWaiting && { onWaiting: deps.onWaiting }),
+    installPolicy: deps.installPolicy ?? "on-quit",
     ...(deps.stageTimeoutMs === undefined ? {} : { timing: { stageTimeoutMs: deps.stageTimeoutMs } }),
     ...(deps.describeErrorForLog === undefined ? {} : { describeErrorForLog: deps.describeErrorForLog }),
   });

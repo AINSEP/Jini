@@ -11,6 +11,12 @@ export interface LiveChatIdentity {
   readonly siteName?: string;
 }
 
+/** Trusted host identity for one chat run, plus the chat's resolved "Always on" value. */
+export interface LiveChatRunInput extends LiveChatIdentity {
+  /** The resolved setting (see `resolveAlwaysOn`). Absent means on. */
+  readonly alwaysOn?: boolean;
+}
+
 /** SHA-256 hex of a JSON value. @complexity O(n) in the serialized size. @overallScore 100 */
 export function digest(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');

@@ -23,12 +23,22 @@ function terminalUsageLabel(message: ChatMessage | undefined): string | undefine
   return undefined;
 }
 
+function completedTool(message: ChatMessage | undefined, usage: ChatUsageSummary): boolean {
+  if (message?.runStatus !== 'succeeded' || usage.stopReason !== 'tool_use') return false;
+  // A completed tool can leave its card visible. An open call still needs an answer.
+  const call = message.events?.findLast(event => event.kind === 'tool_use');
+  return !call || !!message.events?.some(event => event.kind === 'tool_result' && event.toolUseId === call.id);
+}
+
 /** A run's terminal state wins over its last model response; interrupted usage never claims success.
  * Missing lifecycle data keeps the legacy completed label. O(n) in terminal notice events. */
 export function usageEndLabel(
   { usage, message, awaitingAnswer = false }: { usage: ChatUsageSummary; message?: ChatMessage | undefined; awaitingAnswer?: boolean | undefined }, _options = {},
 ): string {
-  return terminalUsageLabel(message) ?? (awaitingAnswer ? 'Waiting for your answer' : usageStopReasonLabel(usage.stopReason));
+  const terminal = terminalUsageLabel(message);
+  if (terminal) return terminal;
+  if (completedTool(message, usage)) return 'Done';
+  return awaitingAnswer ? 'Waiting for your answer' : usageStopReasonLabel(usage.stopReason);
 }
 
 /** The words for the end line: a plain success that had failed tool calls says how many. Other

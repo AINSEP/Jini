@@ -14,7 +14,6 @@ import type { CreateSiteResult, SiteCreationAllocation } from "@jini-ai/core/con
 import type { CredentialWarning } from "./credential-warnings.js";
 import { importSourceDigest, withoutQuery, type SiteImportRegistry } from "./import-registry.js";
 import type { SiteImportProjection, VerifiedSiteImport } from "./import-verifier.js";
-import { SiteShareRefusal } from "./share-refusal.js";
 import {
   consumeUpload, deadlineSignal, downloadShareArchive, importSiteSlug, parseImportInput, reconcileInterruptedImports, refusal,
   projectExpiredOwnerSetup, requireFreeSpace, requireOwnerSetup, requireStagingBudget, siteImportView, startImportedSite,
@@ -39,6 +38,8 @@ export interface SiteCopyUpdatePorts {
 export interface SiteImportBackend {
   upload(required: { principalId: string; archive: Buffer }, optional?: Record<string, never>): Promise<{ uploadId: string }>;
   importBackup(required: { principalId: string; source: SiteImportSource; displayName?: string; requestId?: string }, optional?: { signal?: AbortSignal }): Promise<SiteImportView>;
+  /** After a successful copy update or a final discard, release the stage. Never call while applying a bundle. */
+  finishImport(required: { principalId: string; importId: string; outcome: "updated" | "dropped" }, optional?: Record<string, never>): Promise<SiteImportView>;
   stageCopyUpdate?(required: SiteCopyUpdateRequest, optional?: { signal?: AbortSignal }): Promise<{ bundleId: string; expiresAt: string }>;
   completeOwner(required: { principalId: string; importId: string; adminPassword: unknown; savedKeysPassword?: unknown }, optional?: { signal?: AbortSignal }): Promise<SiteImportView>;
   list(required: { principalId: string }, optional?: Record<string, never>): Promise<SiteImportView[]>;
@@ -116,7 +117,7 @@ export type SiteImportBackendOptional<W extends SiteImportWorkspace> = {
 type ImportBackendContext<W extends SiteImportWorkspace> = {
   required: SiteImportBackendRequired<W>; optional: SiteImportBackendOptional<W>; registry: SiteImportRegistry; workspace: W; host: SiteImportHost<W>;
   view: (row: SiteImportRecord) => SiteImportView; indexedView: (row: SiteImportRecord) => SiteImportView; put: (row: SiteImportRecord) => void;
-  exclusive: <T>(input: { run: () => Promise<T> }, optional?: Record<string, never>) => Promise<T>;
+  exclusive: <T>(input: { run: () => Promise<T>; reconcile?: boolean }, optional?: Record<string, never>) => Promise<T>;
 };
 
 function createImportContext<W extends SiteImportWorkspace>({ required, optional }: { required: SiteImportBackendRequired<W>; optional: SiteImportBackendOptional<W> }): ImportBackendContext<W> {
@@ -130,12 +131,22 @@ function createImportContext<W extends SiteImportWorkspace>({ required, optional
   const indexedView = (row: SiteImportRecord): SiteImportView => siteImportView({ row: projectExpiredOwnerSetup({ row, nowMs: registry.clock.nowMs() }), setupBase: required.setupBase });
   const put = (row: SiteImportRecord) => { registry.put({ row }); optional.report?.({ importId: row.importId, status: row.status }); };
   let active = false;
-  const exclusive = async <T>({ run }: { run: () => Promise<T> }, _optional: Record<string, never> = {}): Promise<T> => {
+  const exclusive = async <T>({ run, reconcile = true }: { run: () => Promise<T>; reconcile?: boolean }, _optional: Record<string, never> = {}): Promise<T> => {
     if (active) refusal({ code: "BUSY", message: "Another import is running. Retry after it finishes." });
     active = true;
-    try { return await registry.exclusive({ run: async () => { await reconcileInterruptedImports({ registry, workspace, put, host,
-      activeRows: (_required, _optional = {}) => registry.session.kind === "index" ? registry.session.store.activeRows({}) : registry.list({}).filter(row => row.status === "verifying" || row.status === "creating"),
-    }); return run(); } }); } finally { active = false; }
+    try {
+      return await registry.exclusive({ run: async () => {
+        if (reconcile) await reconcileInterruptedImports({
+          registry, workspace, put, host,
+          activeRows: (_required, _optional = {}) => registry.session.kind === "index"
+            ? registry.session.store.activeRows({})
+            : registry.list({}).filter(row => row.status === "verifying" || row.status === "creating"),
+        });
+        return run();
+      } });
+    } finally {
+      active = false;
+    }
   };
   return { required, optional, registry, workspace, host, view, indexedView, put, exclusive };
 }
@@ -304,6 +315,21 @@ async function completeImportOwner<W extends SiteImportWorkspace>({ ctx, input, 
 }
 
 /** A verified archive can feed the existing publish ceremony for an explicitly selected copy. */
+function finishImport<W extends SiteImportWorkspace>(ctx: ImportBackendContext<W>, input: Parameters<SiteImportBackend["finishImport"]>[0]): Promise<SiteImportView> {
+  // Recovery may reconcile a site allocation. Finishing a stage must never run that work.
+  return ctx.exclusive({ reconcile: false, run: async () => {
+    const row = ctx.registry.get(input);
+    if (input.outcome !== "updated" && input.outcome !== "dropped") refusal({ code: "INVALID_INPUT", message: "Choose updated or dropped." });
+    if (row.status !== "needs-owner" && row.status !== "updated" && row.status !== "dropped") {
+      refusal({ code: "INVALID_STATE", message: "Only a verified pending import can be finished." });
+    }
+    if (row.status === "needs-owner") ctx.put({ ...row, status: input.outcome });
+    // Save first. A retry after interrupted cleanup removes only this stage and keeps the first outcome.
+    fs.rmSync(ctx.registry.stagePath(input), { recursive: true, force: true });
+    return ctx.indexedView(ctx.registry.get(input));
+  } });
+}
+
 function bindCopyUpdate<W extends SiteImportWorkspace>({ ctx, available, ports }: {
   ctx: ImportBackendContext<W>; available: () => void; ports: SiteCopyUpdatePorts;
 }): NonNullable<SiteImportBackend["stageCopyUpdate"]> {
@@ -402,6 +428,7 @@ export function createSiteImportBackend<W extends SiteImportWorkspace>(required:
     importBackup: async (input, options = {}) => { available(); return startImportFromSource({ ctx, input, options }); },
     // The existing hosts continue to use the new-site flow until they bind portable content staging.
     ...(optional.copyUpdates ? { stageCopyUpdate: bindCopyUpdate({ ctx, available, ports: optional.copyUpdates }) } : {}),
+    finishImport: async input => { available(); return finishImport(ctx, input); },
     completeOwner: async (input, options = {}) => { available(); return completeImportOwner({ ctx, input, options }); },
     ...createImportHistoryReads({ ctx, available }),
     async tidy() {

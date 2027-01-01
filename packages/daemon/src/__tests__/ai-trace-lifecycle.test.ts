@@ -143,3 +143,21 @@ it('keeps native failure and child-thread facts in the committed trace and hides
   } } });
   expect(JSON.stringify(sink.events)).not.toMatch(/private-thread|sensitive-detail/);
 });
+
+it('keeps each native child failure in the trace after translation and exact masking', async () => {
+  const { translateToolResultEvent } = await import('../agent-executor/event-translation.js');
+  const result = translateToolResultEvent({ rawEvent: { toolUseId: 'call', isError: true, content: '',
+    childThreads: [{ threadId: 'one', status: 'errored', nativeEventType: 'item.completed', nativeEventText: 'failed sensitive-detail' }] } });
+  if (result.kind !== 'agent') throw new Error('Missing translated result');
+  const sink = createRecordingAiTraceSink();
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) }, { readExactSecrets: () => ['sensitive-detail'] });
+  const traced = withAiTracing({ lifecycle, sink }, { capture: 'full' });
+  const { run: { id: runId } } = await traced.start({ contextRef: 'chat' });
+  await traced.emit({ runId, input: { event: 'agent', data: { type: 'tool_use', id: 'call', name: 'wait', input: {} } } });
+  await traced.emit({ runId, input: { event: 'agent', data: result.payload } });
+  await traced.finish({ runId, status: 'failed', code: 1, signal: null, resumable: false });
+  expect(sink.events.find(event => event.kind === 'tool_call')).toMatchObject({ childThreads: [
+    { threadId: 'one', nativeEventType: 'item.completed', nativeEventText: expect.stringContaining('failed [REDACTED:') },
+  ] });
+  expect(JSON.stringify(sink.events)).not.toContain('sensitive-detail');
+});

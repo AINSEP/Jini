@@ -42,13 +42,19 @@ point additionally needs a real DOM (browser or jsdom) at runtime — see Entry 
 
 ## Usage
 
+For this browser example, install `@jini-ai/core` alongside `@jini-ai/agentic` for the handle attributes.
+
 ```ts
-import { PAGE_CAPABILITIES, executePageCapability, agentHandle, type PageDriver } from '@jini-ai/agentic';
+import { PAGE_CAPABILITIES, executePageCapability } from '@jini-ai/agentic';
+import { createDomPageDriver } from '@jini-ai/agentic/dom';
+import { agentHandle } from '@jini-ai/core/agent-handles';
 
-// A component publishes itself once, in whatever framework renders it:
-// <button {...agentHandle({ handle: 'save' }, { role: 'button', label: 'Save changes' })}>Save</button>
-
-declare const driver: PageDriver; // e.g. createDomPageDriver(...) from '@jini-ai/agentic/dom'
+const button = document.createElement('button');
+button.textContent = 'Save';
+const attributes = agentHandle({ handle: 'save' }, { role: 'button', label: 'Save changes' });
+for (const [name, value] of Object.entries(attributes)) button.setAttribute(name, value);
+document.body.append(button);
+const driver = createDomPageDriver({ root: document.body, pages: {} });
 
 const elements = await executePageCapability({ driver, capabilityId: 'page.find_elements', input: { role: 'button' } });
 console.log(PAGE_CAPABILITIES.map((c) => c.id)); // every verb an outside caller may invoke

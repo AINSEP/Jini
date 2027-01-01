@@ -68,7 +68,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Review all delete targets in one assistant message | `@jini-ai/agent-runtime` | `runProviderToolTurn`, `prepareDeleteMessage`, `DeleteApprovalPort`, `readDeleteRevision`, `createNativeDeleteHook`, `createMcpDeleteHook` Search for approve one delete that covers several files or bulk delete approval. |
 | Check shell and native file deletes before launch | `@jini-ai/agent-runtime/native-tool-policy` | `executeNativeWithPolicy`, `classifyDeleteShell` |
 | Gate direct and delegated MCP deletes before dispatch | `@jini-ai/mcp` | `createMcpToolServer`, `assembleRunToolHost` |
-| Start a restricted OpenCode run with a fresh config home and an admitted provider map | `@jini-ai/daemon` | the agent executor run option openCodeIsolatedProviders (built on isolatedOpenCodeEnv from @jini-ai/agent-runtime) |
+| Start a restricted or full-access OpenCode run with a fresh config home and an admitted provider map | `@jini-ai/daemon` | the agent executor run option openCodeIsolatedProviders (built on isolatedOpenCodeEnv from @jini-ai/agent-runtime) |
 | Disable all Claude Code built-ins for an MCP-only run | `@jini-ai/daemon`, `@jini-ai/agent-runtime` | `disableNativeBuiltins: true` |
 | Let an agent manage routines through the host scheduler and approval policy | `@jini-ai/daemon/http` | `createRoutineToolRegistrations` |
 | Mount a native agent’s run-scoped command surface | `@jini-ai/daemon/host` | `createAssistantHost` with its MCP mountCommandSurface option |
@@ -112,8 +112,13 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Start a live Claude stream-JSON fixture | `@jini-ai/agent-runtime/testing/claude` | Node CLI entry supporting the daemon's control frames and delete approvals |
 | Start a live Codex app-server fixture | `@jini-ai/agent-runtime/testing/codex` | Node CLI entry supporting the daemon's JSON-RPC turns and delete approvals |
 | Type a tool-using BYOK harness without installing an engine | `@jini-ai/agent-harness` | Shared types; `createAgentHarness` here only throws, naming the engine subpath to import |
+| Bundle OpenCode for own-key chat | `@jini-ai/opencode` | `createBundledOpenCode` supplies the engine and factory for the daemon’s own-key turn handler. |
+| Offer saved API token tools and private entry | `@jini-ai/integrations/credentialed-http/tools` | `createSavedTokenTools` |
+| Attach and detach a glue module | `@jini-ai/server` | `attachGlue` validates the manifest and feature policy, admits contributions and unwinds host cleanup |
 | Embed OpenCode in a Node host | `@jini-ai/agent-harness/opencode` | `createAgentHarness` with isolated configuration, a provider relay, and a managed server; optional OpenCode packages |
+| Supply the OpenCode SDK from a bundled host | `@jini-ai/agent-harness/opencode/host` | `createOpenCodeHarness` accepts the host SDK loader and keeps the same turn and approval ports. |
 | Embed Pi in a Node host | `@jini-ai/agent-harness/pi` | `createAgentHarness` with optional Pi peers and in-memory sessions |
+| Ask once for the tools of a host MCP server that shows its own approval cards | `@jini-ai/agent-harness` | Set hostGated on that entry of mcpServers; the person's own servers are carded as before |
 | Reuse live delete policy and Pi event mapping in an agent harness | `@jini-ai/agent-runtime/harness-hooks` | `NativeDeleteTurn`, `classifyDeleteShell`, `mapPiRpcEvent` |
 | Start the scripted MCP fixture as a Node subprocess. | `@jini-ai/agent-runtime/eval/fake-mcp-cli` | Resolve this entry and pass it to Node to start the stdio fixture. |
 | Run a scripted stdio MCP fixture and read its tool-call log. | `@jini-ai/agent-runtime/eval/fake-mcp` | `runFakeMcpServer`, `fakeMcpCalls` |
@@ -361,6 +366,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/redaction` | Apply streaming redaction across text deltas. | `createStreamingRedactor`, `redactVendorKeys`, `VENDOR_KEY_RULES` |
 | `@jini-ai/core/redaction` | Redact environment values, paths and opaque credentials before returning a bounded diagnostic line. | `redactDiagnosticDetail` |
 | `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID | `mintToolErrorId` |
+| `@jini-ai/core/primitives/incoming` | Record verified webhook events once and retry failed transactions in Node. | `receiveIncomingEvents`, `incomingRetry`, `runIncomingTransaction`, `applyIncomingEvent` |
+| `@jini-ai/core/errors/request-incidents` | Share accepted incident references in one HTTP request | `runWithRequestIncidents`, `requestIncidents` |
 | `@jini-ai/core/primitives/errors` | Read the code and a readable message from an unknown thrown value. | `errorCodeOf`, `errorMessageOf` |
 | `@jini-ai/core/primitives/logger` | Log through a host-independent contract; the console adapter prints safe metadata and hands full records to a host sink. | `Logger`, `LogDiagnosticRecord`, `LogDiagnosticsSink`, `describeLogMeta`, `createConsoleLogger` |
 | `@jini-ai/core/text/line-tail` | Capture the rest of a line in linear time, without a backtracking regex. | `captureLineTail` |
@@ -677,6 +684,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/platform/installer` | Download SHA-256-pinned HTTPS files and publish checked tar.gz or ZIP installations and clear interrupted ones. | `installPinnedRelease`, `downloadPinnedRelease`, `removeInstallLeftovers`, `ReleaseInstallError` |
+| `@jini-ai/platform/testing/chromium` | Share a muted Chromium instance across tests and close it during teardown. | `createChromiumFixture` |
 | `@jini-ai/platform/sandbox` | Confine locally launched programs and watch their process-tree memory and staged disk use. | `platformSandbox`, `createConfinement`, `runConfined`, `SandboxUnavailable` |
 | `@jini-ai/platform/sandbox/macos` | Build and run a macOS Seatbelt profile for explicitly allowed read and write paths. | `macSandbox`, `macProfile`, `literal` |
 | `@jini-ai/platform/sandbox/linux` | Run local programs in Bubblewrap after verifying namespace and seccomp isolation. | `linuxSandbox`, `lockdownSource` |
@@ -791,6 +799,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/chat/react/openui` | Lazy Open UI engine for reply screens. | `openUI` |
 | `@jini-ai/chat` | Chat contracts, transcript projection and streaming parsers. | `ChatTransport`, `buildTranscript`, `parsePartialJson`, `splitOnQuestionForms` |
 | `@jini-ai/chat/browser/frontend-session-bridge` | Framework-free, scoped page-control transport shared by React and vanilla hosts. | `createFrontendSessionBridge`, `openFetchFrontendStream` |
 | `@jini-ai/chat/browser/session-store` | Persist embed/session state through browser storage ports. | `createBrowserSessionStore` |
@@ -808,6 +817,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | `@jini-ai/chat/react/conversations` | Store, select and delete conversations | `createConversationController`, `useStoredConversations`, `useConversationDeleteConfirmation` |
 | `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. | `EmbedChatWidget`, `mountEmbedChat` |
 | `@jini-ai/chat/react/styles/reference.css` | Optional reference stylesheet. | stylesheet |
+| `@jini-ai/chat/react/styles/screens.css` | Styles for Open UI reply screens: the library stylesheet, video player sizing and wide-table scrolling. | stylesheet |
 | `@jini-ai/chat/react/styles/todo-card.css` | Optional styles for the to-do card: toggle, scrolling list, status marks and done button. | stylesheet |
 | `@jini-ai/chat/server/ag-ui/run-input` | Bound AG-UI history, IDs, forwarded agent and tab binding. | `resolveAgUiRunInput`, `resolveAgUiMessages` |
 | `@jini-ai/chat/server/durable-runs` | Recover interrupted runs and retain the failed attempt’s saved exit code and signal in its terminal notice. | `createDurableRecovery` |
@@ -876,7 +886,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`recovery/hooks`|`recovery-port.hooks` `restore-flow-port.hooks` `use-recovery-navigation.hooks` `use-recovery.hooks` `use-restore-flow.hooks`|
 |`redirects`|`adapters/http` `adapters/memory` `conformance` `react`|
 |`roles`|`PolicyRow` `Roles` `Roles.hooks` `RolesSection` `hooks/use-roles.hooks` `i18n/roles-sentence-parts` `roles-i18n` `rules`|
-|`screens`|`analytics` `comments` `comments/api/comments-api` `comments/api/comments-api.types` `forms` `redirects` `redirects/redirects-i18n` `seo` `seo/seo-i18n` `webmcp/BrowserAgentSettingsPanel`|
+|`screens`|`analytics` `comments` `comments/api/comments-api` `comments/api/comments-api.types` `forms` `locale` `redirects` `redirects/redirects-i18n` `seo` `seo/seo-i18n` `webmcp/BrowserAgentSettingsPanel`|
 |`screens`|`webmcp/browser-agent-settings.hooks` `webmcp/webmcp-i18n` `widgets` `widgets/api/widgets-api` `widgets/api/widgets-api.types`|
 |`screens/analytics`|`analytics-i18n` `api/analytics-api` `api/analytics-api.types` `hooks/analytics-dependencies.hooks` `hooks/analytics-port.hooks` `hooks/use-analytics.hooks`|
 |`screens/assistant-settings`|`AdminAssistantSwitch` `AdminPermanentDeletes` `AdminSubagents` `AssistantDaemonRestart` `AssistantToggleRow` `OwnerGrantStatus` `VisitorAssistantPanel` `VisitorAssistantTabs` `VisitorToolsPanel` `admin-subagents.types`|
@@ -898,7 +908,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`screens/email`|`api/mail-status-api.types` `email-api` `email-api.types` `email-i18n` `email.css`|
 |`screens/email/hooks`|`email-load.hooks` `use-email-activity.hooks` `use-email-overview.hooks` `use-email-provider.hooks` `use-email-sender.hooks` `use-email-template-editor.hooks` `use-email-template-view.hooks`|
 |`screens/email/hooks`|`use-email-templates.hooks` `use-email.hooks`|
-|`screens/forms`|`api/forms-api` `api/forms-api.types` `create-forms-dictionary` `forms-attributes-explainer-i18n` `forms-editor-chrome-i18n` `forms-editor-i18n` `forms-field-editor-i18n` `forms-field-settings-i18n`|
+|`screens/forms`|`api/forms-api` `api/forms-api.types` `create-forms-dictionary` `forms-attributes-explainer-i18n` `forms-editor-chrome-i18n` `forms-editor-i18n` `forms-email-i18n` `forms-field-editor-i18n` `forms-field-settings-i18n`|
 |`screens/forms`|`forms-leave-guard-i18n` `forms-list-i18n` `forms-submissions-i18n` `index-aligned-translations`|
 |`screens/fs-files`|`folder-drop-port` `folder-drop.rules` `use-folder-drop.hooks` `use-native-folder-picker.hooks`|
 |`screens/import-export`|`GitBackupCard` `ImportExport` `api/import-export-api` `git-backup-rules` `hooks/git-backup-port.hooks` `hooks/use-git-backup.hooks` `hooks/use-import-export.hooks` `import-export-i18n` `import-export-links`|
@@ -1154,7 +1164,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 |`admin-http/routes/newsletter`|`remove-subscription` `resend-confirmation` `resume-campaign` `schedule-campaign` `send-campaign` `send-test-campaign` `update-campaign`|
 |`admin-http/routes/pages`|`create` `delete` `get-by-id` `list` `update` `update-html`|
 |`admin-http/routes/plugins`|`chart-providers` `files` `install` `list` `preview` `project-key-use` `provider-settings` `set-enabled` `uninstall`|
-|`admin-http/routes/posts`|`autosave` `create` `delete` `get-by-id` `list` `revision-thinning` `template-preview` `template-preview-embeds` `template-preview-render` `update`|
+|`admin-http/routes/posts`|`autosave` `create` `delete` `get-by-id` `list` `revision-thinning` `template-preview` `template-preview-embeds` `template-preview-render` `update` `versions`|
 |`admin-http/routes/publish-content`|`backstop` `blob-get` `blob-put` `blobs-probe` `bundle-create` `capabilities` `destination` `export` `import` `import-errors` `peer-transport` `peers` `route-helpers` `transport-shared`|
 |`admin-http/routes/recovery`|`deep-link` `disclosure` `restore` `restore-points` `status`|
 |`admin-http/routes/redirects`|`create` `get-by-id` `hits` `import` `list` `shared` `tombstone` `update`|
@@ -1197,7 +1207,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 |`posts`|`agent-hold` `agent-tools` `capability-card` `content-stats-tool` `email-template-store` `expected-version` `featured-image` `go-live-sweep` `post` `post-before-save` `post-create` `post-import` `post-publish-ports` `post-read`|
 |`posts`|`post-retire` `post-slugs` `post-tool-delete` `post-tool-deps` `post-tool-duplicate` `post-tool-errors` `post-tool-input` `post-tool-list` `post-tool-policy` `post-tool-schemas` `post-tool-update` `post-tool-views`|
 |`posts`|`post-trash` `post-update` `post-write-effects` `post-write-fields` `preview-tool` `publish-content` `repo.memory` `reverters` `revision-thinning` `search` `search-index.memory` `slug` `sql` `sql/repo` `sql/repo.rows`|
-|`posts`|`sql/revision-refs` `sql/revision-thinning` `tiptap-block-schema` `tiptap-text-schema` `tool-registrations`|
+|`posts`|`sql/revision-refs` `sql/revision-thinning` `tiptap-block-schema` `tiptap-text-schema` `tool-registrations` `version-tools` `versions`|
 |`presentation`|`document-shell` `html` `page-head` `site/active-theme-id` `sql`|
 |`public-http/http`|`content/posts` `shared/post`|
 |`public-http/http/site`|`bare-page` `form-label-inspection` `form-presentation-assets` `form-validation-i18n` `member-auth-script` `render-context` `render-site`|
@@ -1747,6 +1757,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Page through a conversation timeline or memory evidence by incident, run, or trace ID, including resumed segments. | `readTraceTimeline`, `readTraceMemory` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Report p50/p90/p95/p99 timings per request, query, tool call, turn or run, and open the slowest ones into their child spans. | `readTraceTimings`, `readSlowestTraces`, `readTraceTimingExamples`, `createTraceTimingsReader` |
 | `@jini-ai/core/contracts/observability` | Store work that was timed somewhere else (a browser page, another process) with its own start and duration. | `recordFinishedOperation`, `ObservabilityPort.recordFinished` |
+| `@jini-ai/core/contracts/trace-message` | Carry the active trace context across worker and child messages. | `captureTraceContext`, `runTracedMessage` |
 | `@jini-ai/core/contracts/observability-module` | Types for one reusable observability module: signals, store, reader, exporter, routes and page slots. `@jini-ai/observability` and the SQLite trace provider implement them; a shape may still change. | `ObservabilitySignalSink`, `ObservabilityStore`, `ObservabilityReader`, `ObservabilityExporter`, `ObservabilityRouteHost`, `ObservabilityPageOptions` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Open AI tracing and operational telemetry together in a SQLite file from a packaged provider. | `openSqliteTrace` |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/default` | Open the optional SQLite driver and share a retained trace store across operational and AI traces. | `openDefaultLocalTrace` |
@@ -1817,7 +1828,7 @@ Deprecated: every entry forwards to [`@jini-ai/observability`](CAPABILITIES-INDE
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/plugins/glue` | Validate and route host attachments. Hosts supply the loader. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` |
+| `@jini-ai/plugins/glue` | Validate and route host attachments with the server’s `attachGlue` lifecycle. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` |
 | `@jini-ai/plugins/host/node/archive-reader` | Bind bounded in-memory ZIP policy and special-entry refusals to an injected streaming reader. | `createPluginArchiveReader`, `PluginArchiveReadPort`, `CreatePluginArchiveReaderRequired` |
 | `@jini-ai/plugins/host/node/archive-reader` | List ZIP metadata and stream selected entries from a path or open handle under caller limits. | `openLazyZip`, `ZipLimitError` |
 

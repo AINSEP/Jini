@@ -129,12 +129,15 @@ function commandRows(tools: readonly ToolDeclaration[], packageOf: (file: string
   });
 }
 
-function packageRows(repoRoot: string): Draft[] {
+function packageRows(repoRoot: string, hosted: CommandScan['hosted']): Draft[] {
   const entries = readJson<{ entryPoint: string; capability: string; keywords: string[]; importLine: string }[]>(
     join(repoRoot, 'packages/devops/capabilities.json'));
+  for (const name of hosted?.keys() ?? []) {
+    if (!entries.some(entry => entry.entryPoint === name)) throw new Error(`Missing package entry for hosted tools: ${name}`);
+  }
   return entries.map(entry => ({
     type: 'package', name: entry.entryPoint, summary: firstSentence(entry.capability),
-    description: [oneLine(entry.capability), `Keywords: ${entry.keywords.map(oneLine).join(', ')}`, entry.importLine].join('\n'),
+    description: [oneLine(entry.capability), `Keywords: ${entry.keywords.map(oneLine).join(', ')}`, entry.importLine, ...hosted?.get(entry.entryPoint) ?? []].join('\n'),
     toolCall: '', package: entry.entryPoint.split('/').slice(0, 2).join('/'),
   }));
 }
@@ -226,7 +229,7 @@ export function draftRows(repoRoot: string): { drafts: Draft[]; source: CommandS
   const enriched = tableDescriptions(repoRoot).filter(tool => ids.has(tool.id));
   const drafts = [
     ...commandRows([...declared, ...enriched], packageOf),
-    ...packageRows(repoRoot),
+    ...packageRows(repoRoot, source.hosted),
     ...screenRows(repoRoot, reader, packageOf),
     ...pluginRows(repoRoot),
   ];

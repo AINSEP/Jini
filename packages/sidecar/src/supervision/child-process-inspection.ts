@@ -1,3 +1,4 @@
+import { isProcessZombie } from "@jini-ai/platform/process";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
 export interface ChildProcessInspectionRequired {
@@ -12,7 +13,7 @@ export interface ChildProcessInspection {
 
 /** Signal zero asks only whether the kernel knows a signalable process, without reading secrets. */
 function isProcessAlive({ pid }: { pid: number }, _optional = {}): boolean {
-  return orFallbackSync({ work: () => { process.kill(pid, 0); return true; }, fallback: false, step: "child-liveness" });
+  return orFallbackSync({ work: () => { process.kill(pid, 0); return !isProcessZombie({ pid }); }, fallback: false, step: "child-liveness" });
 }
 
 /** Argv-only probes never request environment columns, which may contain live credentials.

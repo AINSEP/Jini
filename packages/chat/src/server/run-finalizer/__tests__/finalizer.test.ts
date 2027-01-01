@@ -372,3 +372,32 @@ it("retains a shared daemon pin while a replacement watch is active", async () =
   expect(onAttemptEnded.mock.calls).toHaveLength(2);
   expect(onBecameIdle).toHaveBeenCalledOnce();
 });
+
+it("ends a stalled restart launch once and ignores late success", async () => {
+  const { store } = recordedDurableRun();
+  let finish!: () => void;
+  const late = new Promise<void>(resolve => { finish = resolve; });
+  const launch = vi.fn(() => late);
+  const openEvents = vi.fn(async () => new Response(text("late") + end("succeeded")));
+  const { options, ledger } = harness({ launch, openEvents, runStatus: async () => 404 });
+  const pending = new Map<() => void, number>();
+  const finalizer = createAssistantRunFinalizer({
+    ...options, ledger: { ...ledger, durable: store }, mintRunId: () => "run-2", now: () => 20_000,
+    resolutionTimeoutMs: 75,
+    scheduler: { schedule({ delayMs, run }) { pending.set(run, delayMs); return () => pending.delete(run); } },
+  });
+  const recovery = finalizer.recover({ messageId: "reply", trigger: "boot" }, {});
+  await new Promise(resolve => setImmediate(resolve));
+  expect(launch).toHaveBeenCalledOnce();
+  expect([...pending.values()]).toEqual([75]);
+  for (const run of pending.keys()) run();
+  await expect(recovery).resolves.toBe("finalized");
+  expect(ledger.settle).toHaveBeenCalledWith(expect.objectContaining({
+    runId: "run-2", status: "failed", events: expect.arrayContaining([expect.objectContaining({ code: "run_terminal_launch_interrupted" })]),
+  }));
+  finish();
+  await finalizer.idle();
+  expect(ledger.settle).toHaveBeenCalledOnce();
+  expect(openEvents).not.toHaveBeenCalled();
+  expect(pending.size).toBe(0);
+});

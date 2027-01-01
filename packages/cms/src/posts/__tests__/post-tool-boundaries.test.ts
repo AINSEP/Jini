@@ -180,12 +180,17 @@ it("blocks a real body change to bespoke HTML but permits a structurally equal r
 
 it("records pre-edit presentation and only captures a template when a change was requested", () => {
   const existing = { ...post, publishAt: NOW, featuredMediaId: "cover", templateChoice: "" };
-  const baseline = { title: "Concert Notes", slug: "music-reviews", bodyJson: { type: "doc", content: [] }, status: "draft", author: "Jo", showAuthor: true };
+  expect(updateInverse({ existing: { ...existing, publishedAt: NOW }, templateChoice: undefined }).publishedAt).toBe(NOW);
+  expect(updateInverse({ existing: { ...existing, publishedAt: NOW }, templateChoice: undefined, publishedAt: "2026-01-02" }).publishedAt).toBe(NOW);
+  expect(updateInverse({ existing, templateChoice: undefined, publishedAt: NOW })).toMatchObject({ publishedAt: null });
+  expect(updateInverse({ existing: { ...existing, publishedAt: NOW }, templateChoice: undefined, publishedAt: null })).toMatchObject({ publishedAt: NOW });
+  expect(updateInverse({ existing, templateChoice: undefined, publishedAt: undefined })).not.toHaveProperty("publishedAt");
+  const baseline = { title: "Concert Notes", slug: "music-reviews", bodyJson: { type: "doc", content: [] }, status: "draft", author: "Jo", showAuthor: true, publishedAt: null };
   expect(updateInverse({ existing, templateChoice: null })).toEqual({ ...baseline, publishAt: NOW, featuredMediaId: "cover", templateChoice: "" });
   expect(updateInverse({ existing, templateChoice: undefined })).toEqual({ ...baseline, publishAt: NOW, featuredMediaId: "cover" });
   expect(updateInverse({ existing: postRow(), templateChoice: "article.html" })).toEqual({
     title: "Default article", slug: "default-article", bodyJson: { type: "doc", content: [] }, status: "draft",
-    author: null, showAuthor: false, publishAt: null, featuredMediaId: null, templateChoice: null,
+    author: null, showAuthor: false, publishedAt: null, publishAt: null, featuredMediaId: null, templateChoice: null,
   });
 });
 

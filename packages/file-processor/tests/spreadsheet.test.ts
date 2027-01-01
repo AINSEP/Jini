@@ -338,3 +338,13 @@ it('preserves workbook cells for trusted imports through the file reader', async
     ok: true, content: { kind: 'workbook', sheets: [{ name: 'Data', header: ['Contact'], rows: [['[REDACTED:email]']] }] },
   });
 });
+
+it.each([';', '|', '\t'])('reopens a one-column CSV containing %j as one column', async separator => {
+  const label = 'North' + separator + 'West';
+  const { bytes } = await csvExporter.write({ document: [['Region'], [label]], limits: {} });
+  const reader = createFileReader({ roots: {} });
+  const result = await reader.read({ attachmentId: 'regions' }, {
+    attachments: { resolveAttachment: () => ({ name: 'areas.csv', mime: 'text/csv', bytes }) },
+  });
+  expect(result).toMatchObject({ ok: true, content: { header: ['Region'], rows: [[label]] } });
+});

@@ -53,9 +53,9 @@ export async function listPostToolPosts({ routeDeps, ctx }: { routeDeps: PostToo
   };
 }
 
-function executePostToolCreate({ routeDeps, ctx, kind, title, slug, bodyJson, status, publishAt, featuredMediaId, author, showAuthor, featured, postId }: {
+function executePostToolCreate({ routeDeps, ctx, kind, title, slug, bodyJson, status, publishedAt, publishAt, featuredMediaId, author, showAuthor, featured, postId }: {
   routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0]; kind: ReturnType<typeof requirePostKind>; title: string; slug: string | undefined; bodyJson: JsonObject | undefined;
-  status: ReturnType<typeof optionalPostStatus>; publishAt: ReturnType<typeof optionalPublishAt>; featuredMediaId: Awaited<ReturnType<typeof resolveFeaturedImageInput>>;
+  status: ReturnType<typeof optionalPostStatus>; publishedAt: ReturnType<typeof optionalPublishAt>; publishAt: ReturnType<typeof optionalPublishAt>; featuredMediaId: Awaited<ReturnType<typeof resolveFeaturedImageInput>>;
   author: ReturnType<typeof normalizePostAuthor> | undefined; showAuthor: ReturnType<typeof normalizeShowPostAuthor>; featured: boolean | undefined; postId: string;
 }) {
   return createPost({
@@ -74,7 +74,7 @@ function executePostToolCreate({ routeDeps, ctx, kind, title, slug, bodyJson, st
       id: postId,
       title,
       kind,
-      ...withoutUndefined({ source: { slug, bodyJson, status, publishAt, featuredMediaId, author, showAuthor, featured } }),
+      ...withoutUndefined({ source: { slug, bodyJson, status, publishedAt, publishAt, featuredMediaId, author, showAuthor, featured } }),
       ...assistantPostAttribution({ principalId: ctx.principal.id }),
       analyticsSource: "assistant",
       // Recorded at write time so the agent-pause hold can tell this post from an owner-made one.
@@ -102,6 +102,7 @@ export async function createPostToolPost({ routeDeps, ctx }: { routeDeps: PostTo
     const author = input.author === undefined ? undefined : normalizePostAuthor({ author: input.author });
     const showAuthor = normalizeShowPostAuthor({ showAuthor: input.showAuthor });
     const featured = optionalBoolean({ input, key: "featured" });
+    const publishedAt = optionalPublishAt({ publishAt: input.publishedAt });
     const publishAt = optionalPublishAt(input);
     const featuredMediaId = await resolveFeaturedImageInput(routeDeps, input);
     const postId = routeDeps.idGen.newId();
@@ -121,7 +122,7 @@ export async function createPostToolPost({ routeDeps, ctx }: { routeDeps: PostTo
         operation: "create",
         captureInverse: async () => null,
         execute: () =>
-          executePostToolCreate({ routeDeps, ctx, kind, title, slug, bodyJson, status, publishAt, featuredMediaId, author, showAuthor, featured, postId }),
+          executePostToolCreate({ routeDeps, ctx, kind, title, slug, bodyJson, status, publishedAt, publishAt, featuredMediaId, author, showAuthor, featured, postId }),
         captureEntityVersion: ({ result }) => result.post.version,
         // A failed record must undo the create, including its revision and reserved slug.
         rollback: () => routeDeps.postRepo.hardDelete({ workspaceId: routeDeps.workspaceId, id: postId }),
@@ -224,7 +225,7 @@ export async function deletePostToolPost({ routeDeps, ctx }: { routeDeps: PostTo
  * fallback for a missing store the way there is for a missing `ctx.emitSurface` per call (see the
  * handler below), because a domain with no store at all could never wire this tool's gate.
  */
-export function buildPostRegistrations(routeDeps: PostToolDeps, surfaces: AssistantSurfaceDeps): ToolRegistration[] {
+export function buildPostRegistrations(routeDeps: PostToolDeps, _surfaces: AssistantSurfaceDeps): ToolRegistration[] {
   const handlers = buildPostHandlers({ routeDeps, listPostToolPosts, createPostToolPost, deletePostToolPost });
 
   // No `unwiredToolIds`: Posts/Pages wires its ENTIRE catalog, same tripwire discipline as
@@ -267,3 +268,4 @@ export function bindPostTools<D extends PostToolRuntimeDeps = PostToolRuntimeDep
       ({ domain: "post", build, risk: postDerivedRisk }),
   };
 }
+export { buildPostVersionTools } from "./version-tools.js";

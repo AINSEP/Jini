@@ -1,3 +1,6 @@
+import type { McpClientCapabilities } from "./ports.js";
+import { withPrivateCause } from '@jini-ai/core/redaction';
+import { messageHeaders } from './message-context.js';
 import type { McpBearerTokenSupplier } from "@jini-ai/core/contracts/hosted-mcp";
 import type { HttpFetchPort } from "@jini-ai/core/contracts/runtime";
 import { redactSecrets } from '@jini-ai/core';
@@ -162,11 +165,13 @@ export type McpAuthenticationChallengeHook = (request: {
   readonly wwwAuthenticate: string | undefined;
 }, options?: { readonly signal?: AbortSignal | undefined }) => void | Promise<void>;
 export interface McpHttpSessionDependencies {
+  readonly activeTraceparent?: (() => string | undefined) | undefined;
   readonly messages: FederationMessages;
   readonly exchange: McpHttpExchange;
   readonly spec: McpHttpLaunchSpec;
   readonly requestTimeoutMs: number;
   readonly clientInfo: McpClientInfo;
+  readonly clientCapabilities?: McpClientCapabilities | undefined;
   readonly bearerToken: McpBearerTokenSupplier;
   readonly onAuthenticationChallenge?: McpAuthenticationChallengeHook | undefined;
   /** Observer failures use the host's logger; diagnostics never replace an authentication error. */
@@ -239,7 +244,7 @@ class McpHttpSession implements McpSessionPort {
   /** Sends the handshake. Separate from the constructor because it is the one part that can fail,
    *  and a session object that exists must be one that completed it. */
   async initialize(): Promise<void> {
-    const identity = parseInitializeResult({ result: await this.request("initialize", buildInitializeParams({ clientInfo: this.deps.clientInfo })) });
+    const identity = parseInitializeResult({ result: await this.request("initialize", buildInitializeParams(this.deps)) });
     this.serverProtocolVersion = identity.protocolVersion;
     this.serverInfo = identity.info;
     // MCP requires this notification after a successful initialize, and requires that a
@@ -252,7 +257,7 @@ class McpHttpSession implements McpSessionPort {
    *  picked up by the next request without mutating the operator's configured header bag. */
   private baseHeaders(): Record<string, string> {
     return {
-      ...this.deps.spec.headers,
+      ...messageHeaders(this.deps.spec.headers, this.deps.activeTraceparent),
       "content-type": "application/json",
       accept: ACCEPT_BOTH,
       // Required from the negotiated version onward, and harmless before it. Sent on every request
@@ -314,7 +319,8 @@ class McpHttpSession implements McpSessionPort {
         requestTimeoutMs: this.deps.requestTimeoutMs,
       });
       const code = callerSignal?.aborted ? REQUEST_ABORTED_CODE : exchangeFailureCode({ error });
-      throw new McpProtocolError({ message: redactSecrets({ input: failure }, { exactSecrets: secrets, policy: "exact-only" }), code });
+      const message = redactSecrets({ input: failure }, { exactSecrets: secrets, policy: "exact-only" });
+      throw withPrivateCause({ error: new McpProtocolError({ message, code }), cause: error });
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener("abort", onCallerAbort);
@@ -442,8 +448,9 @@ function extractJsonRpcFrame({ method, response, id }: { method: string; respons
     frame = response.contentType.startsWith("text/event-stream")
       ? matchingSseResponse({ body: response.text, id })
       : parseJsonRpcBody(response.text);
-  } catch {
-    throw new McpProtocolError({ message: `mcp-federation: the server's response to '${method}' was not valid JSON` });
+  } catch (cause) {
+    const error = new McpProtocolError({ message: `mcp-federation: the server's response to '${method}' was not valid JSON` });
+    throw withPrivateCause({ error, cause });
   }
   if (frame === null) {
     throw new McpProtocolError({ message: `mcp-federation: the server's response to '${method}' carried no JSON-RPC message` });

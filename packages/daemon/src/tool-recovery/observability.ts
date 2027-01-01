@@ -1,6 +1,9 @@
+import { toolFailureStacks } from '../core/tool-incident.js';
 import { ToolRpcError } from '../remote-tool-executor.js';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { recordedToolIncident, ReportedToolError, stampToolIncident, isToolIncidentId } from '../core/tool-incident.js';
+import { errorChain, exportSafeName, redactThrownText } from '@jini-ai/core/redaction';
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
+import { toolFailureSources, recordedToolIncident, ReportedToolError, stampToolIncident, isToolIncidentId } from '../core/tool-incident.js';
 /**
  * @file Every tool call as one observed operation. The executor is the one chokepoint every
  * delegated, BYOK and visitor tool call already passes through, so instrumenting it here covers
@@ -53,6 +56,45 @@ export class ToolExecutionFailure extends Error {
     // A settled result carries text. A stack captured here would point to the recorder.
     delete this.stack;
   }
+}
+
+function diagnosticStack(result: ToolExecutionResult, stack: string): string {
+  // Host diagnostics prefer the stack. Keep the incident label alongside the original masked frames.
+  if (!readToolErrorId({ result }) || !result.error) return stack;
+  return (redactSecrets({ input: result.error }) + '\n' + stack).slice(0, 32_768);
+}
+
+function copyRecordedError(error: unknown, cause: Error | undefined, incident: string | undefined, mask: (text: string) => string) {
+  const { message, stack } = redactThrownText({ error }, { causes: false });
+  const summary = mask(message ?? 'Error');
+  const label = incident ? `Error ${incident}: ${summary}` : summary;
+  const copy = new Error(label, cause ? { cause } : {});
+  if (error instanceof Error) copy.name = exportSafeName(error.name) ?? 'Error';
+  if (stack) copy.stack = (incident ? `${label}\n${mask(stack)}` : mask(stack)).slice(0, 32_768);
+  else delete copy.stack;
+  return copy;
+}
+
+function recordedFailure(result: ToolExecutionResult): Error {
+  const source = toolFailureSources.get(result);
+  const failure = source && readTrackerValue({ read: () => {
+    const mask = (text: string) => source.redact ? source.redact({ text }).text : text;
+    // The shared traversal bounds depth and handles cycles. Never substitute recorder frames.
+    const copies = new Map<unknown, Error>();
+    for (const { error } of errorChain({ error: source.error }).reverse()) {
+      const cause = error instanceof Error ? copies.get(error.cause) : undefined;
+      const incident = error === source.error ? readToolErrorId({ result }) : undefined;
+      const copy = copyRecordedError(error, cause, incident, mask);
+      copies.set(error, copy);
+    }
+    return copies.get(source.error);
+  } });
+  if (!failure) return reportedFailure(result);
+  // Preserve the caller's incident text together with the original masked handler frames.
+  if (!failure.stack && result.error && readToolErrorId({ result })) {
+    failure.message = redactSecrets({ input: result.error }).slice(0, 32_768);
+  }
+  return failure;
 }
 
 /** The `tool.id` label for an id nobody registered. Observation starts before the registry has looked
@@ -161,13 +203,20 @@ function settleThrownToolCall({ error, settlement }: { error: unknown; settlemen
  * written UNDER that id (trusted: it was stamped in-process by the layer below, never read from a
  * client). A timeout has no id yet, so the record mints one and the result is stamped with it for
  * the audit row and the delegated route to reuse. */
+function reportedFailure(result: ToolExecutionResult) {
+  const error = new ToolExecutionFailure(result.error ?? result.status);
+  const stack = toolFailureStacks.get(result);
+  if (stack) error.stack = diagnosticStack(result, stack);
+  return error;
+}
+
 function reportResultFailure({ result, errorKind, settlement }: { result: ToolExecutionResult; errorKind: string | undefined; settlement: ToolCallSettlement }): ToolExecutionResult {
   if (errorKind !== "internal" && result.status !== "timed-out") return result;
   if (recordedToolIncident({ result }) !== undefined) return result;
   const { reporter, tracker, attributes } = settlement;
   const stamped = readToolErrorId({ result });
   // The text is what the layer below left: already redacted, so only redacted words are wrapped.
-  const error = new ToolExecutionFailure(result.error ?? result.status);
+  const error = recordedFailure(result);
   const recordAttributes = { ...attributes, "tool.execution_id": result.executionId, ...(errorKind ? { "tool.error_kind": errorKind } : {}) };
   const errorId = recordSafely({ reporter, required: { error, step: TOOL_STEP, operation: TOOL_CALL_OPERATION, tracker }, options: { ...(stamped ? { errorId: stamped } : {}), attributes: recordAttributes } });
   return typeof errorId === 'string' && isToolIncidentId({ value: errorId }) ? stampToolIncident({ result, errorId }) : result;
@@ -202,7 +251,7 @@ export function reportNestedFailure(required: NestedFailure, _optional = {}): vo
 export function settleReportedNestedFailure({ reporter, result, attributes }: NestedFailure, _optional = {}): ToolExecutionResult {
   if (errorKindOf(result) !== "internal" || recordedToolIncident({ result }) !== undefined) return result;
   const errorId = readToolErrorId({ result });
-  const recorded = recordSafely({ reporter, required: { error: new ToolExecutionFailure(result.error ?? result.status), step: NESTED_TOOL_STEP, operation: TOOL_CALL_OPERATION },
+  const recorded = recordSafely({ reporter, required: { error: recordedFailure(result), step: NESTED_TOOL_STEP, operation: TOOL_CALL_OPERATION },
     options: { ...(errorId ? { errorId } : {}), attributes: { ...attributes, "tool.execution_id": result.executionId, "tool.error_kind": "internal" } } });
   return typeof recorded === 'string' && isToolIncidentId({ value: recorded }) ? stampToolIncident({ result, errorId: recorded }) : result;
 }

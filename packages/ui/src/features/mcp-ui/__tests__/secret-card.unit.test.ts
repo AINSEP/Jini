@@ -465,13 +465,13 @@ describe('secret-card exact emitted output', () => {
     f.setAnswer({ status: 'received', params: { token: CANARY, label: 'Changed' } });
     expect(await f.run()).toEqual({ saved: true, id: 'saved-1' });
     expect(f.save.mock.calls).toEqual([[{ values: { token: CANARY, label: 'Changed' }, prep: { target: 'entry-1' }, signal: f.ctx.signal }]]);
-    expect(digest(f.emissions)).toBe('7d09bb1d51e7e539b0465dd0cf6a40ed0a44313b5e07828b2b9790421de55cf8');
+    expect(digest(f.emissions)).toBe('689cc3a0aaad33eda5ea414d7e2f74a9c4346eee6117b584d87005d8407d4a00');
   });
 
   it('pins the default-option form, options cancel label fallback and success outcome', async () => {
     const f = fixture({ text: { cancelLabel: 'Options cancel' } });
     expect(await f.run()).toEqual({ saved: true, id: 'saved-1' });
-    expect(digest(f.emissions)).toBe('20c3ab95001b842d09941d050bb51ec719251e25e8330585127dfc433c3f259e');
+    expect(digest(f.emissions)).toBe('b1b78ac0bdd8e879a8ad6492f99cb6d17f717c1e9374ed58aba4539ae1644f5a');
   });
 
   it('pins the redacted failure outcome, result and fixed log metadata', async () => {
@@ -481,7 +481,7 @@ describe('secret-card exact emitted output', () => {
     const output = await f.run();
     expect(output).toEqual({ saved: false, reason: 'failed', message: 'Rejected [REDACTED:exact_secret]' });
     expect(logFailure.mock.calls).toEqual([[{ toolId: 'save_credential', exchangeId: 'exchange-1', saved: false }]]);
-    expect(digest(f.emissions)).toBe('e90a0a3dff59a429ddf9327e44d6380252d6a0b193f9734e9ccb0a6d531d74d0');
+    expect(digest(f.emissions)).toBe('17a70f661972b35a8f4f22076c33ffd4fa1a929f7336c42665a7498f00580f90');
   });
 
   it.each([
@@ -493,7 +493,7 @@ describe('secret-card exact emitted output', () => {
     f.setAnswer(answer);
     expect(await f.run()).toEqual({ saved: false, reason });
     expect(f.save).not.toHaveBeenCalled();
-    expect(digest(f.emissions)).toBe('a87e435c25f367954f0c4ea729be4cc92ea0b8ee012716860d776ade59513e09');
+    expect(digest(f.emissions)).toBe('78535b71cf62648d67b971537b14a6db5ae333d4d6856c7cf30e56f3a603c31b');
   });
 
   it('an abort raised while the submitted values are read wins over the save', async () => {

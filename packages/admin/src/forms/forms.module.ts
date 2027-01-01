@@ -14,3 +14,17 @@ export const formsModule = defineAdminModule({
     } },
   },
 } as const);
+
+const { editor } = formsModule.pages;
+/** Keep hosts without the route free of Email in both the tab strip and agent discovery. */
+export const formsEmailModule = defineAdminModule({
+  ...formsModule,
+  pages: {
+    ...formsModule.pages,
+    editor: { ...editor, tabs: {
+      fields: editor.tabs.fields,
+      email: { label: 'Email', agentReachable: true },
+      submissions: editor.tabs.submissions,
+    } },
+  },
+} as const);

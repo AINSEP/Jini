@@ -36,7 +36,7 @@
  "./adapters/jwt-auth": {
   "types": "./dist/adapters/jwt-auth/index.d.ts",
   "symbols": {
-   "JwtAuthProvider": "class:b03fe43cda",
+   "JwtAuthProvider": "class:4cae6355c6",
    "JwtAuthProviderOptionalArgs": "interface:31bbd1b154",
    "JwtAuthProviderOptions": "interface:3b7df075f8"
   }
@@ -53,7 +53,7 @@
    "CreateWebSocketRealtimeProviderOptions": "interface:3aa0d55d3b",
    "RealtimeWebSocketLike": "interface:746c7935d9",
    "RealtimeWebSocketServerLike": "interface:e3de4beae0",
-   "WebSocketRealtimeProvider": "class:9d86d8e3c6",
+   "WebSocketRealtimeProvider": "class:e8e0d33f8f",
    "WebSocketRealtimeProviderOptions": "interface:b42a3c6d67",
    "createWebSocketRealtimeProvider": "function:4d08875cde"
   }

@@ -49,6 +49,10 @@
       "types": "./dist/pi.d.ts",
       "node": "./dist/pi.js"
     },
+    "./opencode/host": {
+      "types": "./dist/opencode-host.d.ts",
+      "node": "./dist/opencode-host.js"
+    },
     "./opencode": {
       "types": "./dist/opencode.d.ts",
       "node": "./dist/opencode.js"
@@ -57,7 +61,7 @@
   "scripts": {
     "build": "tsrs -p tsconfig.json",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test 'test/*.test.ts'"
+    "test": "node ../../scripts/run-checks.mjs \"node --import tsx --test 'test/*.test.ts' ::: vitest run test/vitest\""
   },
   "dependencies": {
     "@jini-ai/agent-runtime": "workspace:^",

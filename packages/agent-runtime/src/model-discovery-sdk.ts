@@ -19,7 +19,7 @@ asyncio.run(main())
 export async function probeDroidSdk({ context, deps, signal }: { context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; signal: AbortSignal }, _optional: Record<string, never> = {}): Promise<ModelProbeResult> {
   const { stdout } = await deps.process.run({ context: { ...context, executable: 'python3' }, args: ['-c', DROID_METADATA_SCRIPT, context.executable], stdin: '', signal, timeoutMs: 15_000, terminateProcessTree: true });
   let data: { models?: { id: string; name?: string; provider?: string }[] };
-  try { data = JSON.parse(stdout); } catch { throw new ModelProbeError('malformed-response'); }
+  try { data = JSON.parse(stdout); } catch (cause) { throw new ModelProbeError('malformed-response', { cause }); }
   if (!Array.isArray(data.models)) throw new ModelProbeError('malformed-response');
   return { models: data.models.filter((row) => typeof row.id === 'string').map((row) => ({ id: row.id, label: row.name || row.id, provider: row.provider, identityKind: modelIdentityKind({ id: row.id }) })), source: 'rpc', coverage: 'account' };
 }

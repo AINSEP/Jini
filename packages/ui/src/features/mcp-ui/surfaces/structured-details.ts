@@ -197,7 +197,17 @@ export function renderStructuredDetail({ detail }: { detail: SurfaceDetail & { a
   if (detail.approvalKind && typeof detail.value === 'string' && !Object.hasOwn(detail, 'previous')) {
     return renderApprovalText(detail.value, detail.approvalKind);
   }
+  if (detail.format === 'link' && typeof detail.value === 'string' && !Object.hasOwn(detail, 'previous')) {
+    return renderLink(detail.value) ?? renderDefaultDetail(detail);
+  }
   return renderDefaultDetail(detail);
+}
+
+/** The address itself is the link text, so the person sees where it goes before opening it. */
+function renderLink(address: string): string | undefined {
+  if (!/^https?:\/\/\S+$/i.test(address) || !URL.canParse(address)) return undefined;
+  const shown = address.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
+  return `<a class="mcpui-link" href="${escapeHtml({ text: address })}" target="_blank" rel="noopener noreferrer">${escapeHtml({ text: shown })}</a>`;
 }
 
 function renderDefaultDetail(detail: SurfaceDetail): string {

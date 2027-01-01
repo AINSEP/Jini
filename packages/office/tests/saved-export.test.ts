@@ -74,3 +74,19 @@ it('allows only one concurrent create at the same destination', async () => {
   ]);
   expect(await office.artifacts.get(ref)).toMatchObject({ revision: 1 });
 });
+
+it.each(['user', 'agent'] as const)('keeps CSV cell warnings in the %s export reply', async actor => {
+  const office = createMemoryOffice();
+  await office.sources.transact(tx => tx.create(source, 'report'));
+  const warnings = ['Missing formula result in Totals!B1'];
+  const exporter = createSavedExporter({
+    resolve: async () => ({ piece: 'spreadsheets', target: { ref: id as import('../src/spreadsheets/repository.js').WorkbookRef },
+      ref: source, expectedRevision: 1, trashed: false }),
+    spreadsheets: { export: async () => ({ ...file, name: 'Totals.csv', mimeType: 'text/csv', warnings }) },
+    artifacts: office.artifacts,
+  });
+  const action = officeExportAction(exporter, async () => ({ ref, expectedRevision: null }),
+    artifact => ({ libraryId: artifact.ref, name: artifact.name, path: 'export', reference: 'export' }));
+  await expect(action.apply({ ...request, format: 'csv' }, { actor, chatScope: { libraryChatId: 'chat' } }))
+    .resolves.toMatchObject({ warnings });
+});

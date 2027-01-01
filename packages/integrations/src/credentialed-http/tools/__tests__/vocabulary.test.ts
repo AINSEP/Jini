@@ -7,7 +7,7 @@ import { assertNoConsumerNames } from '../../../../../../scripts/lib/assert-no-c
 it('every moved production string is neutral and imports use core or defining relative modules', () => {
   const directory = new URL('..', import.meta.url);
   const files = readdirSync(directory).filter(name => name.endsWith('.ts'));
-  expect(files.sort()).toEqual(['credential-copy-tool.ts', 'credential-tool-host.ts', 'credential-tool-operations.ts', 'index.ts', 'tool-registrations.ts']);
+  expect(files.sort()).toEqual(['credential-copy-tool.ts', 'credential-save-handlers.ts', 'credential-tool-host.ts', 'credential-tool-operations.ts', 'index.ts', 'saved-token-tools.ts', 'tool-registrations.ts']);
   for (const name of files) {
     const file = new URL(name, directory);
     const source = ts.createSourceFile(name, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);

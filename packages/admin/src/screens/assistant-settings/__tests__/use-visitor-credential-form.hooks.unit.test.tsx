@@ -218,3 +218,28 @@ it("supports connection testing without an optional model-discovery port", async
   expect(result.current.discovery).toEqual({ status: "ok", models: [] });
   expect(testConnection.mock.calls).toEqual([[custom]]);
 });
+
+it("hides the typed key when a provider's error repeats it, in both probe statuses", async () => {
+  const typedKey = ["typed", "key", "0".repeat(40)].join("-");
+  const echo = `Key ${typedKey} was rejected.`;
+  const masked = "Key [key hidden] was rejected.";
+  const testConnection = vi.fn<ExecutionPort["testConnection"]>(async () => ({ ok: false, message: echo }));
+  const listModels = vi.fn<NonNullable<ExecutionPort["listModels"]>>(() => Promise.reject(new Error(echo)));
+  const { port } = fakePort();
+  const { result } = await mount(deps(port, { createExecutionPort: () => ({ testConnection, listModels }) }));
+  act(() => result.current.editConfig({ ...result.current.config, apiKey: typedKey, baseUrl: "https://custom.test/v1", model: "m" }));
+
+  await act(async () => { await result.current.runTestConnection(); });
+  expect(result.current.connectionTest).toEqual({ status: "error", message: masked });
+  await act(async () => { await result.current.runKeyTest(); });
+  expect(result.current.discovery).toEqual({ status: "error", message: masked });
+
+  testConnection.mockRejectedValueOnce(new Error(echo));
+  await act(async () => { await result.current.runTestConnection(); });
+  expect(result.current.connectionTest).toEqual({ status: "error", message: masked });
+
+  testConnection.mockResolvedValueOnce({ ok: true, message: echo });
+  await act(async () => { await result.current.runTestConnection(); });
+  expect(result.current.connectionTest).toEqual({ status: "ok", message: masked });
+  expect(result.current.discovery).toEqual({ status: "error", message: masked });
+});

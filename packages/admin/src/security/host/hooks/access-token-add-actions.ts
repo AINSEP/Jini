@@ -1,6 +1,6 @@
 import { withoutUndefined } from "@jini-ai/core/records";
 import { buildAdditionalHostsInput, buildCustomProviderConnectionInput, customCredentialNameTaken, customCredentialReadyToSave, type CustomCredentialFormFields } from "../../custom-credential-forms.js";
-import { accessTokenDuplicateNameMessage } from "../../security-i18n.js";
+import { accessTokenDuplicateNameMessage } from "../../security-copy.js";
 import { accessTokenNameTaken, type AccessTokenProviderRef } from "../../access-token-rows.js";
 import { type AccessTokenFormFields as CredentialAccessTokenFormFields, accessTokenProviderInfo } from "../../access-token-providers.js";
 import type { DraftFields, CustomDraftFields } from "./use-access-tokens.hooks.js";

@@ -98,6 +98,8 @@ function appendJsonStringSpans(spans: Span[], value: string, offset: number): vo
   }
 }
 
+// Some runtimes serialize records before emitting a receipt. Protect explicitly named numeric
+// identifiers there too, even if the digits happen to pass Luhn.
 function jsonValueSpans(spans: Span[], token: RegExpMatchArray, key: string): void {
   const [value, quoted] = token;
   if (quoted !== undefined) {

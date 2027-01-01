@@ -658,6 +658,7 @@
       "./media/site/provider-credential-contracts": "universal",
       "./admin-http/routes/posts/list": "universal",
       "./admin-http/routes/posts/get-by-id": "universal",
+      "./admin-http/routes/posts/versions": "universal",
       "./admin-http/routes/posts/template-preview-embeds": "node",
       "./admin-http/http/widgets": "universal",
       "./admin-http/routes/widgets/list": "universal",
@@ -847,6 +848,8 @@
       "./posts/preview-tool": "universal",
       "./posts/publish-content": "universal",
       "./posts/tool-registrations": "universal",
+      "./posts/version-tools": "universal",
+      "./posts/versions": "universal",
       "./media/site-generation/generation-credentials": "universal",
       "./site/keep-off-content-store": "node",
       "./public-http/routes/site/pages/render-context/media-metadata": "universal",
@@ -923,7 +926,8 @@
           "src/presentation"
         ],
         "settings": [
-          "src/settings"
+          "src/settings",
+          "src/admin-http/routes/assistant/execution-credential-view.ts"
         ],
         "taxonomy": [
           "src/taxonomy"
@@ -1561,6 +1565,7 @@
     "./admin-http/routes/agent-plugins/install-incident": null,
     "./admin-http/routes/agent-plugins/shared": null,
     "./admin-http/routes/assistant/__tests__/*": null,
+    "./admin-http/routes/assistant/execution-credential-view": null,
     "./admin-http/routes/ceremony-shared": null,
     "./admin-http/routes/change-sets/__tests__/*": null,
     "./admin-http/routes/change-sets/shared": null,
@@ -1996,6 +2001,7 @@
     },
     "./publish/content/__tests__/*": null,
     "./publish/content/peer-http": null,
+    "./publish/content/peer-vault": null,
     "./publish/content/sql/__tests__/raw-row-sqlite.test": null,
     "./publish/content/ui": {
       "types": "./dist/publish/content/ui/index.d.ts",
@@ -2383,6 +2389,7 @@
   },
   "files": [
     "dist",
+    "migrations",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
@@ -2439,8 +2446,14 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
+    "@quirekit/math-omml": "0.3.3",
+    "jszip": "3.10.2",
+    "mathml-to-latex": "1.8.0",
+    "saxes": "5.0.1",
+    "htmlparser2": "12.0.0",
     "@noble/hashes": "^2.4.0",
     "@sindresorhus/slugify": "^3.0.1",
+    "image-size": "2.3.0",
     "parse5": "8.1.1",
     "dompurify": "^3.5.0",
     "@cfworker/json-schema": "^4.1.1"

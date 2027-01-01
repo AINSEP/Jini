@@ -33,13 +33,13 @@ export function createObservabilityApi({ request, workspaceId }: ObservabilityAp
     getToolGaps: () => request<{ entries: ToolGapEntry[] }>({ path: `/workspaces/${workspaceId}/system/tool-gaps` }),
     /** With the four calls below, the timing tabs' `TracePort` (`system.read`-gated; clearing needs
      *  `system.write`). The route fixes the row limit, so no limit is sent. */
-    readTimings: ({ since, kinds, sort, appVersion, arch }: TraceTimingsQuery = {}) => {
-      const query = searchText({ since, kind: kinds?.join(","), sort, appVersion, arch });
+    readTimings: ({ since, kinds, sort, appVersion, arch, computerFamily }: TraceTimingsQuery = {}) => {
+      const query = searchText({ since, kind: kinds?.join(","), sort, appVersion, arch, computerFamily });
       return request<AdminTimings>({ path: `/workspaces/${workspaceId}/system/timings${querySuffix({ query })}` });
     },
     /** The slowest examples of one report row. */
-    readExamples: async ({ kind, name, since, appVersion, arch }: TraceTimingExampleQuery) => {
-      const query = searchText({ kind, name, since, appVersion, arch });
+    readExamples: async ({ kind, name, since, appVersion, arch, computerFamily }: TraceTimingExampleQuery) => {
+      const query = searchText({ kind, name, since, appVersion, arch, computerFamily });
       const result = await request<AdminTimingExamples>({ path: `/workspaces/${workspaceId}/system/timings/examples${querySuffix({ query })}` });
       return result.examples;
     },
@@ -47,8 +47,8 @@ export function createObservabilityApi({ request, workspaceId }: ObservabilityAp
     readTraceSpans: ({ traceId }: TraceSpansQuery) =>
       request<TraceSpans>({ path: `/workspaces/${workspaceId}/system/timings/spans${querySuffix({ query: searchText({ traceId }) })}` }),
     /** The recorded app launches, newest first. */
-    readLaunches: ({ since, appVersion, arch }: TraceLaunchesQuery = {}) =>
-      request<TraceLaunches>({ path: `/workspaces/${workspaceId}/system/timings/launches${querySuffix({ query: searchText({ since, appVersion, arch }) })}` }),
+    readLaunches: ({ since, appVersion, arch, computerFamily }: TraceLaunchesQuery = {}) =>
+      request<TraceLaunches>({ path: `/workspaces/${workspaceId}/system/timings/launches${querySuffix({ query: searchText({ since, appVersion, arch, computerFamily }) })}` }),
     /** Removes everything the trace store recorded. Takes no filter on purpose: a filter the route
      *  did not read would remove more than the caller asked. */
     clearTrace: () => request<TraceClearResult>({ path: `/workspaces/${workspaceId}/system/timings/clear` }, { init: { method: "POST" } }),

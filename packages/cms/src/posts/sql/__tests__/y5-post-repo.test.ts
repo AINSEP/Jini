@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import { createHash, randomUUID } from "node:crypto";
 import { sql } from "kysely";
@@ -24,6 +25,7 @@ async function fixture() {
     kind TEXT DEFAULT 'post', body_format TEXT DEFAULT 'doc', body_html TEXT, updated_at TEXT, version INTEGER, seo_ext_json TEXT,
     ext TEXT DEFAULT '{}', deleted_at TEXT, template_choice TEXT, overrides_theme_page BOOLEAN, member_access_json TEXT, autosave_json TEXT,
     created_by_principal_id TEXT, created_at TEXT, publish_at TEXT, created_by_kind TEXT DEFAULT 'unknown', featured_media_id TEXT, author TEXT, show_author BOOLEAN DEFAULT 0)`);
+  await kernel.execute(sql.raw(readFileSync(new URL("../../../../migrations/posts-published-at.sql", import.meta.url), "utf8")));
   await kernel.execute(sql`CREATE TABLE post_revisions (id TEXT PRIMARY KEY, post_id TEXT, workspace_id TEXT, seq INTEGER, op TEXT,
     state_json TEXT, content_hash TEXT, actor_id TEXT, delegated_by_workspace_id TEXT, delegated_by_id TEXT, restored_from TEXT, recorded_at TEXT, actor_kind TEXT)`);
   await kernel.execute(sql`CREATE TABLE agent_pause_holds (workspace_id TEXT, held_since TEXT)`);
@@ -310,4 +312,70 @@ test("a featured post round-trips on the migrated schema and can be cleared with
   } finally {
     await kernel.close();
   }
+});
+
+test("paging excludes snapshot bytes and reads a single scoped version", async () => {
+  const f = await fixture();
+  try {
+    const scope = { workspaceId: "site", postId: "post" };
+    const first = await f.repo.appendRevision({ ...scope, seq: 1, op: "create", stateJson: row, actorId: "editor", recordedAt: row.updatedAt });
+    await f.repo.appendRevision({ ...scope, seq: 2, op: "update", stateJson: row, actorId: "editor", recordedAt: row.updatedAt });
+    await f.kernel.execute(sql`UPDATE post_revisions SET state_json = 'unreadable' WHERE seq = 2`);
+    const page = await f.repo.versionPage({ ...scope, limit: 1 });
+    expect(page.map(item => item.seq)).toEqual([2]);
+    expect(page[0]).not.toHaveProperty("stateJson");
+    expect(await f.repo.versionPage({ ...scope, before: 2, limit: 1 })).toMatchObject([{ id: first.id }]);
+    expect(await f.repo.versionById({ ...scope, revisionId: first.id })).toMatchObject({ stateJson: row });
+    expect(await f.repo.versionById({ ...scope, workspaceId: "other", revisionId: first.id })).toBeUndefined();
+  } finally { await f.kernel.close(); }
+});
+
+test("both repositories order by editorial date before limiting previews", async () => {
+  const f = await fixture();
+  try {
+    for (const repo of [f.repo, f.memory]) {
+      await repo.save({ ...row, status: "published" });
+      await repo.save({ ...row, id: "older", slug: "older", status: "published", updatedAt: nowIso(), publishedAt: "2000-01-01T00:00:00.000Z" });
+      const rows = await repo.listPublishedPreviews({ workspaceId: row.workspaceId, limit: 2 });
+      expect(rows.map(item => item.id)).toEqual(["post", "older"]);
+      expect(rows[1]?.publishedAt).toBe("2000-01-01T00:00:00.000Z");
+    }
+  } finally { await f.kernel.close(); }
+});
+
+test("older post schemas support ordinary writes and previews before editorial dates are enabled", async () => {
+  const { repo, kernel } = await fixture();
+  const post = { ...row, status: "published" as const };
+  const key = { workspaceId: row.workspaceId, id: row.id };
+  try {
+    await kernel.execute(sql`ALTER TABLE posts DROP COLUMN published_at`);
+    await repo.save(post);
+    const updated = { ...post, title: "Updated", version: 2 };
+    expect(await repo.saveIfVersion({ record: updated, ifVersion: 1 })).toEqual({ applied: true });
+    expect(await repo.listPublishedPreviews({ workspaceId: row.workspaceId, limit: 1 })).toMatchObject([updated]);
+    const dated = { ...updated, publishedAt: nowIso() };
+    await expect(repo.save(dated)).rejects.toThrow("posts-published-at.sql");
+    await kernel.execute(sql.raw(readFileSync(new URL("../../../../migrations/posts-published-at.sql", import.meta.url), "utf8")));
+    await repo.save(dated);
+    expect(await repo.findById(key)).toMatchObject(dated);
+    expect(await repo.saveIfVersion({ record: { ...updated, version: 3 }, ifVersion: 2 })).toEqual({ applied: true });
+    expect(await repo.findById(key)).not.toHaveProperty("publishedAt");
+  } finally { await kernel.close(); }
+});
+
+test("featured-first paging sorts before slicing and preserves ordinary ties", async () => {
+  const f = await fixture();
+  try {
+    await f.kernel.execute(sql`ALTER TABLE posts ADD COLUMN featured BOOLEAN NOT NULL DEFAULT FALSE`);
+    for (const repo of [f.repo, f.memory]) {
+      for (const id of ["c", "b", "a", "d"]) {
+        await repo.save({ ...row, id, slug: id, status: "published", featured: id === "d" });
+      }
+      const page = async (offset: number, featuredFirst: boolean) =>
+        (await repo.listPublishedPreviews({ workspaceId: "site", limit: 2, offset, featuredFirst })).map(post => post.id);
+      expect.soft(await page(0, true)).toEqual(["d", "a"]);
+      expect.soft(await page(2, true)).toEqual(["b", "c"]);
+      expect.soft(await page(0, false)).toEqual(["a", "b"]);
+    }
+  } finally { await f.kernel.close(); }
 });

@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -268,4 +268,28 @@ describe("plain lines and host fields", () => {
     expect(incidents).toEqual([{ ...entry(1), ...metadata, traceId: "trace-4", environment: "test", fields: { code: "disk_full" } }]);
     expect(skipped).toBe(1);
   });
+});
+
+it("expires only stale log generations and resets an idle writer", () => {
+  for (const suffix of ["", ".1", ".2", ".other"]) writeFileSync(filePath + suffix, "old\n");
+  for (const suffix of ["", ".2", ".other"]) utimesSync(filePath + suffix, 1, 1);
+  const sink = createRotatingLogFileSink({ filePath }, { maxAgeMs: 60_000 });
+  expect(sink.write({ entry: entry(1) })).toBe(true);
+  expect(readFileSync(filePath, "utf8")).toEqual(jsonl(entry(1)));
+  expect(readdirSync(dir).sort()).toEqual(["worker.log", "worker.log.1", "worker.log.other"]);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 120_000);
+  try {
+    expect(sink.write({ entry: entry(2) })).toBe(true);
+    expect(readFileSync(filePath, "utf8")).toEqual(jsonl(entry(2)));
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("applies file expiry to durable incident writes", async () => {
+  writeFileSync(filePath, "old\n");
+  utimesSync(filePath, 1, 1);
+  const sink = createDurableIncidentFileSink({ filePath }, { maxAgeMs: 60_000 });
+  await sink.write({ entry: entry(1) });
+  expect(readFileSync(filePath, "utf8")).not.toContain("old\n");
 });

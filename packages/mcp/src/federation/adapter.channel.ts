@@ -1,3 +1,5 @@
+import type { McpClientCapabilities } from "./ports.js";
+import { messageContext } from './message-context.js';
 import { bestEffort } from "@jini-ai/core/errors/idioms";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { buildInitializeParams, drainToolsList, type JsonRpcResponse, McpProtocolError, parseCallToolResult, remoteError } from "./mcp-protocol.js";
@@ -27,15 +29,19 @@ class McpStdioSession implements McpSessionPort {
   private readonly requestTimeoutMs: number;
   private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>; detachAbort: () => void }>();
   private readonly clientInfo: McpClientInfo;
+  private readonly clientCapabilities?: McpClientCapabilities | undefined;
   private readonly messages: FederationMessages;
   private readonly secretValues: readonly string[];
   private readonly scrubDiscovery: boolean;
+  private readonly parent: (() => string | undefined) | undefined;
   private nextId = 1;
   private closedReason: string | null = null;
 
-  constructor(deps: { channel: McpStdioChannel; requestTimeoutMs: number; clientInfo: McpClientInfo; messages: FederationMessages; secretValues?: readonly string[]; scrubDiscovery?: true }) {
+  constructor(deps: { channel: McpStdioChannel; requestTimeoutMs: number; clientInfo: McpClientInfo; clientCapabilities?: McpClientCapabilities | undefined; messages: FederationMessages; secretValues?: readonly string[]; scrubDiscovery?: true; activeTraceparent?: (() => string | undefined) | undefined }) {
+    this.parent = deps.activeTraceparent;
     this.channel = deps.channel;
     this.clientInfo = deps.clientInfo;
+    this.clientCapabilities = deps.clientCapabilities;
     this.messages = deps.messages;
     this.requestTimeoutMs = deps.requestTimeoutMs;
     this.secretValues = [...(deps.secretValues ?? [])];
@@ -72,7 +78,7 @@ class McpStdioSession implements McpSessionPort {
   /** Sends the handshake. Separate from the constructor because it is the one part that can fail,
    * and a session object that exists must be one that completed it. */
   async initialize(): Promise<void> {
-    await this.request("initialize", buildInitializeParams({ clientInfo: this.clientInfo }));
+    await this.request("initialize", buildInitializeParams({ clientInfo: this.clientInfo, clientCapabilities: this.clientCapabilities }));
     // MCP requires this notification after a successful initialize, and requires that a
     // notification carry no `id` — a server is entitled to reject the session otherwise.
     this.channel.send({ message: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
@@ -90,7 +96,9 @@ class McpStdioSession implements McpSessionPort {
     this.nextId += 1;
 
     return new Promise<unknown>((resolve, reject) => {
-      const message = JSON.stringify({ jsonrpc: "2.0", id, method, params });
+      const { traceparent } = messageContext(this.parent);
+      const payload = traceparent ? { ...params, _meta: { ...(params._meta as object), traceparent } } : params;
+      const message = JSON.stringify({ jsonrpc: "2.0", id, method, params: payload });
       // User-owned serialization can synchronously cancel before dispatch.
       if (signal?.aborted) {
         reject(new McpProtocolError({ message: `mcp-federation: '${method}' was aborted before it was sent` }));
@@ -206,7 +214,7 @@ class McpStdioSession implements McpSessionPort {
  * @throws {Error} If `initialize` fails, times out, or the channel dies during it.
  * @complexity O(1) beyond the remote's round-trip.
  */
-export async function connectMcpStdioSession(deps: { channel: McpStdioChannel; requestTimeoutMs: number; clientInfo: McpClientInfo; messages: FederationMessages; secretValues?: readonly string[]; scrubDiscovery?: true }, _options: Record<string, never> = {}): Promise<McpSessionPort> {
+export async function connectMcpStdioSession(deps: { channel: McpStdioChannel; requestTimeoutMs: number; clientInfo: McpClientInfo; clientCapabilities?: McpClientCapabilities | undefined; messages: FederationMessages; secretValues?: readonly string[]; scrubDiscovery?: true; activeTraceparent?: (() => string | undefined) | undefined }, _options: Record<string, never> = {}): Promise<McpSessionPort> {
   const session = new McpStdioSession(deps);
   try {
     await session.initialize();

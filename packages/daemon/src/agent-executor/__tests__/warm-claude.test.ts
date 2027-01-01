@@ -15,7 +15,8 @@ import type { CreateAgentExecutorOptions } from '../contracts.js';
 import type { PeerInboxPort } from '../live-chat/ports.js';
 import type { WarmClaudeOptions } from '../warm-claude.js';
 import { shimArgv } from './shim-argv.js';
-import { fixtureLaunchModel } from './model-discovery-fixture.js';
+import { resolveModelForLaunch } from "@jini-ai/agent-runtime";
+import { fixtureModelDiscovery, fixtureLaunchModel } from './model-discovery-fixture.js';
 import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
 import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
@@ -71,7 +72,9 @@ function chatOptions({ live, persist, inbox, ...common }: Omit<WarmClaudeOptions
   return live ? { liveChats: { ...common, ...(inbox ? { inbox } : {}), peerTurns: { record: vi.fn(async () => {}) } } } : { warmClaude: { ...common, persist } };
 }
 
-function fixture({ launcher = 'claude', approvals, allowUnheldDeletes, noScratch = false, supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false, probe, unknownFlag, deferToolSetup }: {
+function fixture({ unresolved = false, effortCapable = unresolved, launcher = 'claude', approvals, allowUnheldDeletes, noScratch = false, supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false, probe, unknownFlag, deferToolSetup }: {
+  unresolved?: boolean;
+  effortCapable?: boolean;
   approvals?: Pick<CreateAgentExecutorOptions, 'nativeDeleteApproval' | 'personalToolApproval'>;
   /** The user's `allowDeleteWithoutApproval` switch. Absent: the host reads no behavior settings. */
   allowUnheldDeletes?: boolean | undefined; noScratch?: boolean;
@@ -113,6 +116,7 @@ function fixture({ launcher = 'claude', approvals, allowUnheldDeletes, noScratch
   } });
   const stop = vi.spyOn(runtime.processes, 'stopProcesses');
   const runtimeState = createAgentRuntimeState({});
+  if (effortCapable) runtimeState.capabilities.set("claude", { effort: true, sessionName: true, replayUserMessages: true });
   if (approvals && !probe) runtimeState.capabilities.set('claude', { chrome: true });
   const probed = probe && {
     ensureAgentCapabilities: (required: Parameters<typeof ensureAgentCapabilities>[0]) =>
@@ -123,11 +127,14 @@ function fixture({ launcher = 'claude', approvals, allowUnheldDeletes, noScratch
       return failure && { ...failure, timeoutMs: 15_000 };
     },
   };
-  const agentRuntime = agentRuntimeFixture({ ...(approvals ? { runtimeState } : {}), getAgentDef: () => getAgentDef({ id: 'claude' }), resolveModelForLaunch: fixtureLaunchModel,
+  const agentRuntime = agentRuntimeFixture({ ...(approvals || effortCapable ? { runtimeState } : {}), getAgentDef: () => getAgentDef({ id: 'claude' }), resolveModelForLaunch: unresolved
+        ? (request, options) => resolveModelForLaunch({ ...request, def: { ...request.def, ...fixtureModelDiscovery,
+          resolveDefaultModel: async () => ({ status: 'unresolved', reason: 'Default unavailable' }) } }, options)
+        : fixtureLaunchModel,
       resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
         launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
       applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {},
-      capabilities: () => ({ chrome: !!approvals, sessionName: supported, replayUserMessages: supported }), assertClaudeFilesystemSupport: async () => true,
+      capabilities: () => ({ effort: effortCapable, chrome: !!approvals, sessionName: supported, replayUserMessages: supported }), assertClaudeFilesystemSupport: async () => true,
       ...probed });
   const withoutScratch = { ...agentRuntime, strategies: { ...agentRuntime.strategies,
     for: (required: Parameters<typeof agentRuntime.strategies.for>[0]) => {
@@ -704,6 +711,36 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     const third = await f.start({ resume: true });
     await f.finish({ runId: third, process: p });
     expect(f.children).toHaveLength(1);
+  });
+
+  it('does not turn a discovered Claude default into an explicit effort', async () => {
+    const f = fixture({ live: true, effortCapable: true });
+    const { run } = await f.lifecycle.start({ contextRef: 'implicit' });
+    await f.executor.run({ runId: run.id, agentId: 'claude', cwd: f.site, prompt: 'hello' }, {
+      liveChat: { workspaceId: 'site', principalId: 'owner', chatId: 'implicit' },
+      filesystemRoot: f.site, newSessionId: 'native-implicit',
+    });
+    const child = f.children[0]!;
+    expect(child.args).toContain('--model');
+    expect(child.args).not.toContain('--effort');
+    await f.finish({ runId: run.id, process: child });
+    await f.executor.closeLiveChats!({ shutdown: true });
+  });
+
+  it('starts a live session with explicit effort and an unresolved CLI default', async () => {
+    const f = fixture({ live: true, unresolved: true });
+    const { run } = await f.lifecycle.start({ contextRef: 'live' });
+    await f.executor.run({ runId: run.id, agentId: 'claude', cwd: f.site, prompt: 'hello' }, {
+      liveChat: { workspaceId: 'site', principalId: 'owner', chatId: 'live' },
+      filesystemRoot: f.site, reasoning: 'high', newSessionId: 'native-live',
+    });
+    const child = f.children[0]!;
+    expect(child.args).toContain('--replay-user-messages');
+    expect(child.args).not.toContain('--model');
+    expect(child.args).toContain('--effort');
+    expect(child.args[child.args.indexOf('--effort') + 1]).toBe('high');
+    await f.finish({ runId: run.id, process: child });
+    await f.executor.closeLiveChats!({ shutdown: true });
   });
 
   it('reuses and closes a local CLI when the host supplies an explicit chat identity', async () => {

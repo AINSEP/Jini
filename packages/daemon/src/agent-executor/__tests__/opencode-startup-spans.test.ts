@@ -70,7 +70,7 @@ it.each([['text', text], ['tool call', tool]] as const)('records ordered, once-o
   ]);
 });
 
-it('records skipped discovery for CLI parity and no provider output for a session-only stream', async () => {
+it('records required Default discovery for OpenCode CLI parity and no provider output for a session-only stream', async () => {
   const { lifecycle, executor, eventLog, child, advance } = setup();
   const { run } = await lifecycle.start({ contextRef: 'startup' });
   await executor.run({ runId: run.id, agentId: 'opencode', cwd: '/fixture', prompt: 'hello' }, {
@@ -86,16 +86,17 @@ it('records skipped discovery for CLI parity and no provider output for a sessio
     .toMatchObject([{ message: 'OpenCode returned no assistant text or tool activity. Please retry.' }]);
   expect(replay.entries.filter(entry => entry.event === 'startup-timing').map(entry => entry.data)).toEqual([
     { name: 'run.start', phase: 'point', elapsedMs: 0 },
-    { name: 'model.discovery-skipped', phase: 'point', elapsedMs: 0 },
-    { name: 'process.spawn', phase: 'start', elapsedMs: 0 },
-    { name: 'process.spawn', phase: 'end', elapsedMs: 5 },
-    { name: 'stream.provider-wait', phase: 'start', elapsedMs: 5 },
-    { name: 'stream.cli-startup', phase: 'start', elapsedMs: 5 },
-    { name: 'stream.first-stdout', phase: 'point', elapsedMs: 20 },
-    { name: 'stream.cli-startup', phase: 'end', elapsedMs: 20 },
-    { name: 'stream.model-wait', phase: 'start', elapsedMs: 20 },
-    { name: 'stream.model-wait', phase: 'end', elapsedMs: 20 },
-    { name: 'stream.provider-wait', phase: 'end', elapsedMs: 20 },
-    { name: 'stream.terminal-missing', phase: 'point', elapsedMs: 20 },
+    { name: 'model.discovery', phase: 'start', elapsedMs: 0 },
+    { name: 'model.discovery', phase: 'end', elapsedMs: 20 },
+    { name: 'process.spawn', phase: 'start', elapsedMs: 20 },
+    { name: 'process.spawn', phase: 'end', elapsedMs: 25 },
+    { name: 'stream.provider-wait', phase: 'start', elapsedMs: 25 },
+    { name: 'stream.cli-startup', phase: 'start', elapsedMs: 25 },
+    { name: 'stream.first-stdout', phase: 'point', elapsedMs: 40 },
+    { name: 'stream.cli-startup', phase: 'end', elapsedMs: 40 },
+    { name: 'stream.model-wait', phase: 'start', elapsedMs: 40 },
+    { name: 'stream.model-wait', phase: 'end', elapsedMs: 40 },
+    { name: 'stream.provider-wait', phase: 'end', elapsedMs: 40 },
+    { name: 'stream.terminal-missing', phase: 'point', elapsedMs: 40 },
   ]);
 });

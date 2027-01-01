@@ -1,4 +1,5 @@
 import type { Clock } from '@jini-ai/core/primitives';
+import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { describeErrorForLog } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { InstancePresencePort } from './instance-presence.js';
@@ -67,7 +68,7 @@ export interface AutoUpdateControllerEffects {
   promptUpdateReady: (args: { version: string }) => Promise<boolean>;
   explainOthersOpen: (args: { count: number }) => void;
   quit: () => void;
-  log: (args: { message: string }) => void;
+  log: (args: { message: string; errorMessage?: string }) => void;
 }
 /** New hosts share a core Clock. The old callback is accepted until compatibility glue is removed. */
 export type AutoUpdateControllerDeps = AutoUpdateControllerEffects & (
@@ -75,6 +76,10 @@ export type AutoUpdateControllerDeps = AutoUpdateControllerEffects & (
   | { now: () => number; clock?: never }
 );
 export interface AutoUpdateControllerOptions {
+  /** Return a user-facing reason to defer this restart, or null to continue. */
+  beforeRestart?: (args: { version: string }) => string | null;
+  onWaiting?: (args: { version: string; reason: string }) => void;
+  installPolicy?: 'on-quit' | 'click-only';
   timers?: UpdateTimersPort;
   timing?: Partial<UpdateTiming>;
   messages?: UpdateMessages;
@@ -169,6 +174,7 @@ interface UpdateState {
 
 /** Shared collaborators and mutable lifecycle state for the controller helpers below. */
 interface UpdateCtx {
+  readonly options: AutoUpdateControllerOptions;
   readonly deps: AutoUpdateControllerDeps;
   readonly now: () => number;
   readonly timers: UpdateTimersPort;
@@ -201,7 +207,14 @@ function logError({ ctx, build, error }: {
   error: unknown;
 }): void {
   const { describeErrorForLog } = ctx;
-  ctx.deps.log({ message: build({ message: describeErrorForLog({ error }) }) });
+  const detail = orFallbackSync({
+    work: () => error instanceof Error ? sanitizeUntrustedText({ text: error.message }) : undefined,
+    fallback: undefined, step: 'Format update detail',
+  }, { observe: ({ step, error: cause }) => ctx.deps.log({ message: step + ' failed: ' + describeErrorForLog({ error: cause }) }) });
+  ctx.deps.log({
+    message: build({ message: describeErrorForLog({ error }) }),
+    ...(detail ? { errorMessage: detail } : {}),
+  });
 }
 
 /** Request a restart only before staging; a second quit could interrupt Squirrel's handoff.
@@ -213,7 +226,13 @@ function requestRestart(ctx: UpdateCtx): void {
   const count = otherInstances(ctx);
   const action = decideRestartClick({ updateReady: state.readyVersion !== null, otherInstances: count });
   if (action === 'others-open') deps.explainOthersOpen({ count });
-  if (action !== 'restart') return;
+  if (action !== 'restart' || state.readyVersion === null) return;
+  const version = state.readyVersion;
+  const reason = ctx.options.beforeRestart?.({ version });
+  if (reason != null) {
+    ctx.options.onWaiting?.({ version, reason });
+    return;
+  }
   state.restartRequested = true; deps.quit();
 }
 
@@ -222,11 +241,12 @@ function onDownloaded({ ctx, info }: { ctx: UpdateCtx; info: { version: string }
   if (state.stopped) return;
   state.readyVersion = info.version;
   deps.log({ message: messages.downloaded({ version: info.version }) });
+  if (ctx.options.installPolicy === 'click-only') return;
   if (state.promptedVersion === info.version) return;
   state.promptedVersion = info.version;
   // Promise wrapping catches a prompt that throws synchronously as well as a rejection.
   Promise.resolve().then(() => deps.promptUpdateReady({ version: info.version })).then(
-    restart => { if (restart && !state.stopped) requestRestart(ctx); },
+    restart => { if (restart && !state.stopped && state.readyVersion === info.version) requestRestart(ctx); },
     error => logError({ ctx, build: messages.promptFailed, error }),
   );
 }
@@ -319,7 +339,7 @@ function beforeFinalQuit(ctx: UpdateCtx): boolean {
   if (state.stopped) return false;
   const action = decideFinalQuit({ platform: deps.platform, updateReady: state.readyVersion !== null,
     otherInstances: state.readyVersion !== null && !state.installStarted ? otherInstances(ctx) : 0,
-    restartRequested: state.restartRequested, installStarted: state.installStarted });
+    installPolicy: ctx.options.installPolicy ?? "on-quit", restartRequested: state.restartRequested, installStarted: state.installStarted });
   if (deps.platform === 'win32' && !state.installStarted) deps.updater.autoInstallOnAppQuit = action === 'install-on-quit';
   if (action === 'stage-then-quit') return startInstall({ ctx, silent: false, relaunch: false });
   if (action === 'install-and-relaunch') return startInstall({ ctx, silent: true, relaunch: true });
@@ -340,7 +360,7 @@ export function createAutoUpdateController(deps: AutoUpdateControllerDeps, optio
   const clock: Clock = deps.clock !== undefined ? deps.clock : { nowMs: deps.now };
   const now = () => clock.nowMs();
   const ctx: UpdateCtx = {
-    deps, now,
+    deps, now, options,
     timers: options.timers ?? deps.timers ?? createNodeUpdateTimers(),
     timing: { ...defaultUpdateTiming, ...deps.timing, ...options.timing },
     messages: options.messages ?? deps.messages ?? defaultUpdateMessages,
@@ -352,7 +372,7 @@ export function createAutoUpdateController(deps: AutoUpdateControllerDeps, optio
   deps.updater.autoDownload = true;
   // Windows registers its quit handler only if this is true at download time; final-quit policy
   // later decides whether to allow installation. macOS must withhold Squirrel until the final quit.
-  deps.updater.autoInstallOnAppQuit = deps.platform === 'win32';
+  deps.updater.autoInstallOnAppQuit = options.installPolicy !== 'click-only' && deps.platform === 'win32';
   registerUpdaterListeners(ctx);
   return {
     start: () => startController(ctx),

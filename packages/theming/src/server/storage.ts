@@ -1,5 +1,6 @@
+import { accentFields, parseAccent } from '../accent.js';
 import { createHash } from 'node:crypto';
-import { isAccent, isMode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard, type TokenOverrides } from '../appearance.js';
+import { isMode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard, type TokenOverrides } from '../appearance.js';
 import { decodeUtf8, validateThemeCss, type ThemeCssOptions } from '../css.js';
 import { readBackdrop, readLayout, type ThemeLayout } from '../images.js';
 import { asRecord, isThemeFont, readPreview, type ThemeFont } from '../manifest.js';
@@ -9,6 +10,8 @@ export { refuse, themeExists } from './storage-rules.js';
 import { previewFromCss } from '../package.js';
 
 export type AppearanceStore = {
+  hasThemeFiles?(id: string): Promise<boolean>;
+  publishTheme?(id: string, write: (stage: Pick<AppearanceStore, 'write'>) => Promise<void>): Promise<() => Promise<void>>;
   read(key: string): Promise<Uint8Array | undefined>;
   /** Atomically replace the value, so a reader sees the old bytes or the new bytes, never a partial write. */
   write(key: string, bytes: Uint8Array): Promise<void>;
@@ -34,7 +37,7 @@ export type StoreContext = {
 };
 
 /** `modeUnset` marks that no color mode has been stored yet; it is never persisted or returned. */
-type ThemeOverrides = Pick<AppearanceSettings, 'font' | 'accent'>;
+type ThemeOverrides = Pick<AppearanceSettings, 'font' | 'accent' | 'schemeAccents'>;
 export type Stored = AppearanceSettings & {
   imported: ImportedTheme[];
   modeUnset?: true;
@@ -85,7 +88,7 @@ function storedTheme(input: unknown, context: StoreContext): ImportedTheme | und
   const { id, name, base, css } = raw;
   if (typeof id !== 'string' || !customId.test(id) || typeof name !== 'string') return undefined;
   if (!themeExists(base, [], context) || typeof css !== 'string' || !validateThemeCss(css, context.options).ok) return undefined;
-  return { id, name, base, css, ...themeMetadata(raw), ...themeFrame(raw) };
+  return { id, name, base, css, ...(raw.layer === true ? { layer: true } : {}), ...themeMetadata(raw), ...themeFrame(raw) };
 }
 
 function themeFrame(raw: Record<string, unknown>): Pick<ImportedTheme, 'backdrop' | 'layout'> {
@@ -117,7 +120,7 @@ function storedMode(mode: unknown, defaults: AppearanceSettings): Pick<Stored, '
 function readOverrides(raw: Record<string, unknown>, context: StoreContext): ThemeOverrides {
   return {
     font: fontAllowed(raw.font, context.options) ? raw.font : context.defaults.font,
-    accent: isAccent(raw.accent) ? raw.accent.toLowerCase() : null,
+    ...accentFields(parseAccent(raw.schemeAccents ?? raw.accent)),
   };
 }
 
@@ -125,7 +128,7 @@ function themeOverrides(raw: unknown, stored: Stored, context: StoreContext): Ma
   const entries = asRecord(raw);
   if (!entries) {
     // Before overrides were stored separately, the saved font and accent described the active theme.
-    return new Map([[stored.theme, { font: stored.font, accent: stored.accent }]]);
+    return new Map([[stored.theme, { font: stored.font, accent: stored.accent, schemeAccents: stored.schemeAccents ?? null }]]);
   }
   const result = new Map<string, ThemeOverrides>();
   for (const [id, value] of Object.entries(entries)) {
@@ -136,8 +139,8 @@ function themeOverrides(raw: unknown, stored: Stored, context: StoreContext): Ma
 }
 
 export function effectiveOverrides(stored: Stored, defaults: AppearanceSettings): ThemeOverrides {
-  if (!stored.rememberThemeOverrides) return { font: stored.font, accent: stored.accent };
-  return stored.overrides.get(stored.theme) ?? { font: defaults.font, accent: defaults.accent };
+  if (!stored.rememberThemeOverrides) return { font: stored.font, accent: stored.accent, schemeAccents: stored.schemeAccents ?? null };
+  return stored.overrides.get(stored.theme) ?? { font: defaults.font, accent: defaults.accent, schemeAccents: defaults.schemeAccents ?? null };
 }
 
 export async function readSettings(context: StoreContext): Promise<Stored> {

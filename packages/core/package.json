@@ -47,6 +47,7 @@
       "./keyset-cursor": "universal",
       "./primitives": "universal",
       "./primitives/trim-chars": "universal",
+      "./primitives/incoming": "node",
       "./primitives/errors": "universal",
       "./primitives/logger": "universal",
       "./fetch": "universal",
@@ -90,6 +91,7 @@
       "./contracts/blob": "universal",
       "./contracts/blob-gc": "universal",
       "./contracts/tool-result-block": "universal",
+      "./contracts/trace-message": "universal",
       "./contracts/run-attempt": "universal",
       "./contracts/runtime": "universal",
       "./contracts/runtime/command": "universal",
@@ -180,6 +182,7 @@
       "./errors/idioms": "universal",
       "./errors/group": "universal",
       "./errors/error-id": "universal",
+      "./errors/request-incidents": "node",
       "./errors/testing": "universal",
       "./errors/route-refusal": "universal",
       "./config/env-schema": "universal",
@@ -346,6 +349,7 @@
       "entries": {
         "./primitives": "core",
         "./primitives/trim-chars": "core",
+        "./primitives/incoming": "core",
         "./primitives/errors": "core",
         "./primitives/logger": "core",
         "./fetch": "fetch",
@@ -685,6 +689,11 @@
       "types": "./dist/primitives/errors.d.ts",
       "import": "./dist/primitives/errors.js",
       "default": "./dist/primitives/errors.js"
+    },
+    "./primitives/incoming": {
+      "types": "./dist/primitives/incoming.d.ts",
+      "import": "./dist/primitives/incoming.js",
+      "default": "./dist/primitives/incoming.js"
     },
     "./primitives/logger": {
       "types": "./dist/primitives/logger.d.ts",

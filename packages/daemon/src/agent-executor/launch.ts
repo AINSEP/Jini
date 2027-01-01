@@ -1,4 +1,4 @@
-import { tryRecordFailureReference } from '@jini-ai/core/errors/reporter';
+import { createLaunchFailure, validateStdoutJournalOptions } from './launch-failure.js';
 import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
 import { createAcpServerNotices } from './acp-server-notices.js';
 import { applyCliIsolationEnv, applyCliIsolationPolicy, createCliIsolationRoot, prepareCliWorkspace, reportCliIsolationCapabilities } from './cli-isolation.js';
@@ -11,7 +11,7 @@ import type { MessageAttachmentImage } from '../attachment-content.js';
 import { createCommandPlanner, createProcessTreeDeps } from './runtime-bindings.js';
 import type { AgentRuntimePort, PreparedRunHome } from '../ports/agent-runtime.js';
 import {
-  type ModelCatalogSnapshot,
+  type LaunchModelDefaults, type ModelCatalogSnapshot,
   type PreparedAgentLogFile, type PreparedPromptFile,
   type RuntimeAgentDef,
 } from '@jini-ai/core/contracts/agents';
@@ -22,11 +22,11 @@ import { markUnattendedRun } from '../run-approval-timing.js';
 import { overlayWithRuntimeGuidance } from './run-guidance.js';
 import { traceAgentLaunch } from './startup-timing.js';
 import { assertMcpServerName, requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
-import { selectRunModel } from './launch-model.js';
+import { modelRecovery, type ModelRecovery } from './model-recovery.js';
+import { prepareLaunchModel, selectRunModel } from './launch-model.js';
 import { applyImagePromptDelivery, type ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
   type SupportedStreamFormat,
-  AgentExecutorError,
   type AgentExecutorRunInput,
   type AgentExecutor,
   type McpBridgeDelivery,
@@ -46,6 +46,7 @@ import {
   type ConfirmedAgentLaunchResolution,
   type ResolvedDefAndFormat,
 } from './launch-admission.js';
+import { privateHomeDeleteRefusal } from './native-delete-process.js';
 import { defaultPermissionMode, grantsCliParity, resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
 import { defaultLiveChats, resolveLiveChatsOptions } from './live-chat/options.js';
 import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/registry.js';
@@ -55,9 +56,9 @@ import { liveChatControls, sweepEndedAttachmentFolders, useChatAttachmentFolder 
 import { computeRuntimeContext, enforceFilesystemRuntime, loadAgentBehavior, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
 import type { AcpPersonalServer } from './acp-personal-tools.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
-import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
+import { createFilesystemCleanup } from './event-cleanup.js';
 import { createArgvPromptComposer } from './argv-prompt-variants.js';
-import { DEFAULT_BUFFERED_STDOUT_MAX_BYTES } from './child-stdout.js';
+import { resolveMiscExecutorDeps } from './launch-defaults.js';
 import { defaultRemoveMcpJsonFile, JINI_MCP_SERVER_KEY } from './mcp-json-file.js';
 import type { StagedConfigDir } from './staged-config-dir.js';
 
@@ -145,6 +146,7 @@ export interface StagedLaunch {
 }
 
 export interface ExecutorScope {
+  readonly modelRecovery?: ModelRecovery | undefined;
   readonly warm?: LiveChatRegistry;
   readonly startupTrace?: StartupTrace;
   readonly options: CreateAgentExecutorOptions;
@@ -170,17 +172,6 @@ export interface ExecutorScope {
   readonly configDirIsolation: CreateAgentExecutorOptions['claudeConfigDirIsolation'];
 }
 
-
-/**
- * Resolves the two remaining defaultable options. Split out of `createAgentExecutor`: a flat `options.x ?? default` sequence was
- * that function's cyclomatic-complexity excess (one branch point per default). Pure.
- */
-function resolveMiscExecutorDeps(options: CreateAgentExecutorOptions) {
-  return {
-    onCleanupFailure: options.onCleanupFailure ?? defaultCleanupFailureSink,
-    bufferedStdoutMaxBytes: options.bufferedStdoutMaxBytes ?? DEFAULT_BUFFERED_STDOUT_MAX_BYTES,
-  };
-}
 
 // ---------------------------------------------------------------------------
 // run() phases
@@ -225,7 +216,7 @@ export async function stageLogFile({ input, deps }: { readonly input: { readonly
   }
 }
 
-export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { agentBehavior?: AgentBehaviorSettings; keepCliDefaults?: boolean; cliIsolation?: 'app' | 'inherit-user'; filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
+export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { selectionSource?: 'discovery'; agentBehavior?: AgentBehaviorSettings; keepCliDefaults?: boolean; cliIsolation?: 'app' | 'inherit-user'; filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
 
 /** Validates launch input and selects the definition synchronously before yielding. */
 async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope;
@@ -237,6 +228,7 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   }
   // Lookup runs before the first await so a subsequent registry replacement cannot change this run's definition.
   const resolved = await resolveDefAndStreamFormat({ input, deps: { getAgentDef: (required) => scope.agentRuntime.defs.get(required), failBeforeSpawn: scope.failBeforeSpawn } });
+  prepareLaunchModel(input, scope.options);
   await loadAgentBehavior({ scope, input });
   // Resolved after the person's preferences load, so their "no built-in tools" keeps the run restricted.
   input.permissionMode = defaultPermissionMode(input);
@@ -266,6 +258,8 @@ async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorS
     return scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED', message: isolatedConfigHome });
   }
   await enforcePlan({ scope, input, def, isolatedConfigHome });
+  const unheld = isolatedConfigHome ? privateHomeDeleteRefusal({ scope, def, input }) : undefined;
+  if (unheld) return scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED', message: unheld });
   return isolatedConfigHome;
 }
 
@@ -302,7 +296,7 @@ async function enforceFilesystemPaths({ scope, input, def }: { scope: ExecutorSc
       ...(imageDelivery.extraAllowedDirs ? { extraAllowedDirs: imageDelivery.extraAllowedDirs } : {}),
       ...(input.imagePaths ? { imagePaths: input.imagePaths } : {}),
     });
-    if (input.readOnlyExtraDirs) input.readOnlyExtraDirs = scope.agentRuntime.filesystem.validateReadOnlyExtraDirs({ filesystemRoot: input.filesystemRoot, dirs: input.readOnlyExtraDirs });
+    await applyReadFolders(scope, input, input.filesystemRoot);
     input.cwd = input.filesystemRoot;
   } catch (cause) {
     await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID', cause, message: 'Folder-limited launch refused: invalid filesystem root, working directory or attachment path.' });
@@ -344,17 +338,17 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
   // The def's own declared env (e.g. claude's `ENABLE_TOOL_SEARCH=false`) is a default the run's
   // env can override. Detection already spawns with it (`detection.ts`); without this the run
   // spawn silently dropped it. Declared by the def itself, so it never widens SEC-001's allowlist.
-  const defaults = { ...(def.env ?? {}) };
+  const defaults = { ...def.env };
   // Eager loading was cheap only for the isolated bridge. Let the user's CLI decide in parity.
   if (input.keepCliDefaults) delete defaults.ENABLE_TOOL_SEARCH;
-  const resolvedEnv = { ...defaults, ...resolveRunEnv({ input: input, hostEnv: scope.hostEnv }) };
+  const resolvedEnv = { ...defaults, ...await resolveLaunchEnvironment(scope, input) };
   const launch = await resolveLaunch({ input: { runId: input.runId, def, resolvedEnv }, deps: { resolveAgentLaunch: (required, optional) => scope.agentRuntime.launch.resolve(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
 
   const configHome = isolatedConfigHome ? await stageRunConfigHome({ scope, input, def }) : undefined;
   try {
     const spawnEnv = scope.agentRuntime.launch.applyEnv({
-      env: { ...resolvedEnv }, launch, agentId: def.id, ...(configHome ? { configHome } : {}),
+      env: { ...resolvedEnv }, launch, agentId: def.id, model: input.model, ...(configHome ? { configHome } : {}),
     });
     // A stricter host-managed configuration already provides the private launch environment.
     return { launch, spawnEnv: configHome ? spawnEnv : await applyCliIsolationEnv(scope, input, def, spawnEnv) };
@@ -362,6 +356,13 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
     // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
     return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause, message: 'CLI_ISOLATION_ENV_FAILED: Could not prepare the agent launch environment.' });
   }
+}
+
+async function resolveLaunchEnvironment(scope: ExecutorScope, input: MutableRunInput) {
+  const { agentId, model } = input;
+  const credentials = !input.env && !input.credentialEnv && model
+    ? await scope.agentRuntime.launch.modelCredentials?.({ agentId, model }) : undefined;
+  return resolveRunEnv({ input: credentials ? { credentialEnv: credentials } : input, hostEnv: scope.hostEnv });
 }
 
 async function stageRunConfigHome({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }) {
@@ -546,6 +547,7 @@ async function prepareLaunchInputs({ scope, admitted }: { scope: ExecutorScope; 
   // Personal MCP can now be staged here even when there is no host bridge.
   const mcpBridge = await prepareLaunchMcp({ input, def, resources, deps: {
     agentRuntime: scope.agentRuntime, lifecycle: scope.lifecycle, hostEnv: scope.hostEnv, logger: scope.logger,
+    observability: scope.options.processRecorder,
     mcpJsonInjection: scope.options.mcpJsonInjection, cleanupStagedFiles, failBeforeSpawn: scope.failBeforeSpawn,
     mcpServerName: scope.options.mcpServerName,
     fileLock: scope.runtime.fileLock, writer: scope.runtime.writer,
@@ -562,45 +564,6 @@ async function prepareLaunchInputs({ scope, admitted }: { scope: ExecutorScope; 
   const hold = await acquireRuntimeLockIfConfigured({ def, model: selectedModel });
   const lock = createLaunchLock({ hold, selectedModel, cleanupStagedFiles });
   return { admitted, resources, cleanupStagedFiles, mcpBridge, runtimeContext, lock };
-}
-
-function validateStdoutJournalOptions(options: Pick<CreateAgentExecutorOptions, 'delegatedResultCorrelation' | 'journal' | 'stdoutJournalBlobs'>, _options = {}): void {
-  if (options.delegatedResultCorrelation && options.journal && !options.stdoutJournalBlobs) {
-    throw new Error('delegated result correlation with a byte journal requires stdoutJournalBlobs');
-  }
-}
-
-function createLaunchFailure({ lifecycle, cleanupFilesystemTemp, options }: Pick<ExecutorScope, 'lifecycle' | 'cleanupFilesystemTemp' | 'options'>, _optional = {}): FailBeforeSpawn {
-  /**
-   * Transitions `runId` to `'failed'` (idempotent, never resumable — no
-   * classifier exists, see index.ts module doc) then rejects with a typed
-   * {@link AgentExecutorError}. Every pre-spawn guard in `run()` returns
-   * this call directly.
-   * @param runId - The run to transition.
-   * @param code - The machine-readable failure reason.
-   * @param message - The human-readable rejection message.
-   * @throws Always — this function never returns normally.
-   * @complexity O(1) plus `lifecycle.finish()`'s own cost.
-   * @overallScore 100/100
-   */
-  return async function failBeforeSpawn({ runId, code, message, details, cause }: Parameters<FailBeforeSpawn>[0]): Promise<never> {
-    const rejection = new AgentExecutorError({ code, message }, { details, cause });
-    // The reporter sees the original cause. The event carries caller-safe copy and the reference.
-    rejection.requestId = tryRecordFailureReference(
-      { error: cause ?? rejection, step: 'Start agent process', operation: 'agent-executor.start' },
-      { reporter: options.reporter },
-    );
-    // The reason goes on the run's own stream before `end`, not only into the thrown error: the
-    // thrown error reaches the server log, while a chat client sees only this stream. Without it
-    // the user got a bare "Run failed". Best-effort: a stream that will not take the event must not
-    // stop the run from finishing.
-    await lifecycle
-      .emit({ runId: runId, input: { event: 'error', data: { error: { code, message, ...(details ? { details } : {}), ...(rejection.requestId ? { requestId: rejection.requestId } : {}) }, message: `The assistant could not start: ${message.replace(/^AgentExecutor:\s*/, '')}` } } })
-      .catch(() => undefined);
-    await cleanupFilesystemTemp({ runId }, {});
-    await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
-    throw rejection;
-  };
 }
 
 /** Apply host defaults once at binding, preserving legacy-only bindings and their idle policy. */
@@ -656,7 +619,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
     },
     processTree, createCommandInvocation,
     onCleanupFailure, bufferedStdoutMaxBytes,
-    cliIsolationRoot: createCliIsolationRoot(),
+    cliIsolationRoot: createCliIsolationRoot(logger),
     configDirIsolationEnabled,
     configDirIsolation: options.claudeConfigDirIsolation,
   };
@@ -691,7 +654,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "personalToolApproval" | "readAgentBehavior" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, keyof LaunchModelDefaults | "readFolderGrants" | "personalToolApproval" | "readAgentBehavior" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "processRecorder" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });
@@ -720,7 +683,8 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
         const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
         const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
         const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });
-        await handoffLaunch({ scope: runScope, staged });
+        const recovery = modelRecovery(runScope, admitted, model => run(requiredArgs, { ...optionalArgs, model }));
+        await handoffLaunch({ scope: { ...runScope, modelRecovery: recovery }, staged });
       } finally {
         // Peer messages taken into this prompt go back to the chat's queue unless the prompt was dispatched.
         scope.warm?.settlePrompt({ runId: requiredArgs.runId, delivered: false });
@@ -729,4 +693,10 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
   });
 
   return { run, ...messaging, ...liveChatControls({ scope }) };
+}
+
+async function applyReadFolders(scope: ExecutorScope, input: MutableRunInput, filesystemRoot: string): Promise<void> {
+  const folders = await scope.options.readFolderGrants?.({ runId: input.runId, filesystemRoot });
+  if (folders?.length) input.readOnlyExtraDirs = [...new Set([...(input.readOnlyExtraDirs ?? []), ...folders])];
+  if (input.readOnlyExtraDirs) input.readOnlyExtraDirs = scope.agentRuntime.filesystem.validateReadOnlyExtraDirs({ filesystemRoot, dirs: input.readOnlyExtraDirs });
 }

@@ -4,11 +4,12 @@ import { observeStartupPayload } from './startup-timing.js';
 import { processExitCause } from '../run-failure.js';
 import { fromThrown } from '@jini-ai/core/redaction';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
-import type {
-   RunAgentPayload,
-   RunErrorPayload,
+import {
+   GENERATED_IMAGE_ORIGIN,
+   type RunAgentPayload,
+   type RunErrorPayload,
 } from '@jini-ai/protocol';
-import { normalizeAiUsage } from '@jini-ai/core/contracts/ai-trace';
+import { normalizeAiUsage, reportedUsageMetadata } from '@jini-ai/core/contracts/ai-trace';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import type { createRunEventQueue } from './event-io.js';
 import type { createModelReceiptTracker } from './model-receipts.js';
@@ -93,7 +94,7 @@ function translateUsagePayload({ rawEvent }: { rawEvent: Record<string, unknown>
     ...(costSessionId !== undefined ? { costSessionId } : {}),
     ...(durationMs !== undefined ? { durationMs } : {}),
     ...(stopReason !== undefined ? { stopReason } : {}),
-    ...usageTokenScope(rawEvent),
+    ...usageTokenScope(rawEvent), ...reportedUsageMetadata({ event: rawEvent }),
   };
 }
 
@@ -177,15 +178,17 @@ export function translateToolResultEvent({ rawEvent }: { readonly rawEvent: Reco
 }
 
 function nativeChildThreads(value: unknown): {
-  childThreads?: readonly { threadId: string; status?: string }[];
+  childThreads?: NonNullable<Extract<RunAgentPayload, { type: 'tool_result' }>['childThreads']>;
 } {
   if (!Array.isArray(value)) return {};
   const childThreads = value.slice(0, 32).flatMap((entry: unknown) => {
     const record = { value: entry };
     if (!isRecord(record)) return [];
     const { threadId, status } = record.value;
+    const { nativeEventType, nativeEventText } = fromThrown({ error: record.value }, { redactCards: true });
     if (typeof threadId !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,95}$/i.test(threadId)) return [];
-    return [{ threadId, ...(typeof status === 'string' && /^[a-z_]{1,24}$/.test(status) ? { status } : {}) }];
+    return [{ threadId, ...(nativeEventType && { nativeEventType }), ...(nativeEventText && { nativeEventText }),
+      ...(typeof status === 'string' && /^[a-z_]{1,24}$/.test(status) ? { status } : {}) }];
   });
   return childThreads.length === 0 ? {} : { childThreads };
 }
@@ -253,6 +256,12 @@ export function translateTurnEndEvent({ rawEvent }: { readonly rawEvent: Record<
  * `translateAgentRuntimeEvent` itself is just a lookup plus the two upfront guards.
  */
 const EVENT_TYPE_TRANSLATORS: Readonly<Record<string, (rawEvent: Record<string, unknown>) => AgentRuntimeEventTranslation>> = {
+  generated_image: ({ id, contentId, status, origin }) => {
+    if (typeof id !== 'string' || !/^[\w.-]{1,256}$/.test(id)) return { kind: 'ignored' };
+    if (typeof contentId !== 'string' || !/^(?:sha256:[a-f0-9]{64}|file:[\w.-]{1,256})$/.test(contentId)) return { kind: 'ignored' };
+    if (origin !== GENERATED_IMAGE_ORIGIN || status !== 'completed') return { kind: 'ignored' };
+    return { kind: 'agent', payload: { type: 'generated_image', id, contentId, status, origin } };
+  },
   status: rawEvent => translateStatusEvent({ rawEvent }),
   text_delta: translateTextDeltaEvent,
   thinking_start: translateThinkingStartEvent,
@@ -387,6 +396,8 @@ export function createRpcAgentEventSender({ runId, lifecycle, state, modelReceip
     // Remember the parser's terminal reason; the close handler carries it onto `finish()`.
     if (translation.kind === 'run-end' && translation.reason !== undefined) state.terminalReason = translation.reason;
     if (translation.kind === 'agent') {
+      const data = translation.payload;
+      if (data.type === 'usage' && data.sessionCost && state.capturedSessionId) data.costSessionId ??= state.capturedSessionId;
       observeStartupPayload({ trace: startupTrace, payload: translation.payload });
       const receipt = modelReceipt(translation.payload);
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));

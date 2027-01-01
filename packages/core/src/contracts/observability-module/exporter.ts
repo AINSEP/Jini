@@ -1,3 +1,4 @@
+import type { RecordedOutcome } from './outcome.js';
 /** @file The port for sending recorded data to an outside monitoring service: names and numbers
  * and, for errors, masked error text, and nothing until a person sets it up. Draft, see `./index.ts`.
  *
@@ -37,7 +38,7 @@ export interface ExportedRecordBase {
 }
 
 /** One finished piece of work. */
-export interface ExportedSpan extends ExportedRecordBase {
+export interface ExportedSpan extends ExportedRecordBase, Partial<RecordedOutcome> {
   readonly kind: 'span';
   readonly traceId: string;
   readonly spanId: string;

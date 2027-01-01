@@ -1,3 +1,6 @@
+import { readTrackerValue, settleTracker } from '@jini-ai/core/errors/idioms';
+import { readProcessEnvironment, startProcessTrace } from '@jini-ai/platform/process';
+import { probeStops } from './probe-tree.js';
 import type { DetectedAgent } from './types.js';
 import type { ChildProcess } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -31,6 +34,39 @@ export interface DiscoveryScope {
 }
 
 const discoveryScope = new AsyncLocalStorage<DiscoveryScope | undefined>();
+
+type ProbeRecorder = Parameters<typeof startProcessTrace>[0]['port'];
+export const probeRecorder: AsyncLocalStorage<ProbeRecorder> = new AsyncLocalStorage();
+
+/** Single-use probes share the scheduler, never the submitting host's environment. */
+export function launchProbe<T extends ChildProcess | { child: ChildProcess }>(
+  env: NodeJS.ProcessEnv | undefined, launch: (environment: NodeJS.ProcessEnv | undefined) => T,
+): T {
+  const trace = startProcessTrace({ port: probeRecorder.getStore(), label: 'helper' });
+  if (!trace) return launch(env);
+  let result: T;
+  try {
+    result = launch(trace.traceparent ? { ...(env ?? readProcessEnvironment()), TRACEPARENT: trace.traceparent } : env);
+  } catch (error) {
+    trace.finish({ started: false, code: null, signal: null, stoppedBy: 'self' });
+    throw error;
+  }
+  watchProbe(result, trace, env);
+  return result;
+}
+
+function watchProbe(result: ChildProcess | { child: ChildProcess }, trace: NonNullable<ReturnType<typeof startProcessTrace>>,
+  env: NodeJS.ProcessEnv | undefined) {
+  const child = 'child' in result ? result.child : result;
+  if (!child?.once) return;
+  let stderr = '';
+  child.stderr?.on('data', chunk => { stderr = (stderr + String(chunk).slice(-8192)).slice(-8192); });
+  child.once('close', (code, signal) => {
+    const stoppedBy = probeStops.get(child) ?? (child.killed ? 'host' : 'self');
+    const diagnostics = readTrackerValue({ read: () => ({ stderr, secrets: Object.values(env ?? readProcessEnvironment()) }) });
+    trace.finish({ started: child.pid !== undefined, code, signal, stoppedBy, ...diagnostics });
+  });
+}
 
 export function inDiscoveryStage<T>(scope: DiscoveryScope | undefined, work: () => T): T {
   return discoveryScope.run(scope, work);
@@ -73,8 +109,8 @@ export function observeDiscoveryProcess(child: ChildProcess | undefined, scope =
   const base = () => ({ def: scope.def, stage: scope.stage, pid: child.pid });
   const emit = (event: DiscoveryProcessEvent) => {
     // Host diagnostics must not interfere with child cleanup or the result.
-    try { void Promise.resolve(observe(event)).catch(() => {}); }
-    catch { /* Keep observing the child. */ }
+    /* Keep observing the child. */
+    settleTracker({ end: () => observe(event) });
   };
   child.once('spawn', () => emit({ ...base(), kind: 'spawn' }));
   return new Promise(resolve => child.once('close', (code, signal) => {

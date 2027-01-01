@@ -1,3 +1,4 @@
+import { checkedTableLimits } from './table-retention.js';
 import { queryThreshold } from './query-threshold.js';
 import { PluginProviderStartupError } from '@jini-ai/core/contracts/plugin-sdk';
 import type { TraceSqliteSynchronous } from '@jini-ai/core/contracts/observability';
@@ -11,11 +12,11 @@ export interface SqliteTraceSettings extends SqliteTraceTags {
   readonly path: string;
   readonly synchronous?: TraceSqliteSynchronous;
   readonly capture: AiContentCapture;
-  /** Absent follows `capture`. */
+  /** Absent keeps masked error text. */
   readonly errorText?: TraceErrorText;
   readonly retention?: TraceRetention;
   /** Read by the observability entry only. Absent records every query. */
-  readonly recordDbQueries?: 'failed' | number;
+  readonly recordDbQueries?: 'failed' | 'every' | number;
   readonly repeatedQueryThreshold?: number;
 }
 
@@ -36,7 +37,7 @@ function textOf({ value, name }: { value: unknown; name: string }, { fallback }:
 }
 
 function captureOf({ value }: { value: unknown }): AiContentCapture {
-  const capture = value === undefined ? 'full' : value;
+  const capture = value === undefined ? 'metadata' : value;
   if (capture === 'off' || capture === 'metadata' || capture === 'full') return capture;
   throw new TypeError("capture must be 'off', 'metadata' or 'full'");
 }
@@ -54,12 +55,16 @@ class SqliteTraceDbFilterConfigError extends RangeError {
   readonly code = 'sqlite_trace_invalid_db_filter' as const;
 }
 
-function recordDbQueriesOf({ value }: { value: unknown }): 'failed' | number | undefined {
+function recordDbQueriesOf({ value }: { value: unknown }): 'failed' | 'every' | number | undefined {
   if (value === undefined || value === '' || value === 'all') return undefined;
-  if (value === 'failed') return value;
+  if (value === 'failed' || value === 'every') return value;
+  return queryDuration(value);
+}
+
+function queryDuration(value: unknown): number {
   const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
   if (typeof number === 'number' && Number.isSafeInteger(number) && number >= 1) return number;
-  throw new SqliteTraceDbFilterConfigError("recordDbQueries must be 'all', 'failed' or a positive number of milliseconds.");
+  throw new SqliteTraceDbFilterConfigError("recordDbQueries must be 'all', 'every', 'failed' or a positive number of milliseconds.");
 }
 
 class SqliteTraceRetentionConfigError extends RangeError {
@@ -83,8 +88,13 @@ export const defaultTraceRetention = {
 
 function readRetention(settings: Readonly<Record<string, unknown>>): TraceRetention | undefined {
   const { maxAgeMs, maxBytes } = settings;
-  if ([maxAgeMs, maxBytes].every(value => value === undefined || value === '')) return;
+  const tableLimits = checkedTableLimits(settings.tableLimits);
+  const strict = settings.strictOldestFirst;
+  const strictOldestFirst = strict === true || strict === 'true';
+  if (!strictOldestFirst && !tableLimits && [maxAgeMs, maxBytes].every(value => value === undefined || value === '')) return;
   return {
+    ...(strictOldestFirst ? { strictOldestFirst } : {}),
+    ...(tableLimits && { tableLimits }),
     maxAgeMs: positiveSetting(maxAgeMs, 'maxAgeMs', defaultTraceRetention.maxAgeMs),
     maxBytes: positiveSetting(maxBytes, 'maxBytes', defaultTraceRetention.maxBytes),
   };

@@ -1,3 +1,4 @@
+import { recordedOutcome } from '@jini-ai/core/contracts/observability-module';
 import { protectEvidenceReader } from './withheld-evidence-reads.js';
 import { serializeTraceAccess } from './contract.js';
 import type { SqliteTraceRow, SqliteTraceTags, SqlValue } from './contract.js';
@@ -145,7 +146,11 @@ const LINKED = `r.trace_id IN (SELECT trace_id FROM linked)
   AND (r.app, r.scenario, r."commit") IN (SELECT * FROM partition)`;
 
 function asEvent({ diagnostic_message: _diagnostic, run_failure: _runLink, ...row }: SqliteTraceRow, kind: EventKind): TraceTimelineEvent {
-  return kind === 'span' ? { ...row, span_kind: row.kind, kind } : { ...row, kind };
+  const reported = row.failed === 1 || row.is_error === 1;
+  const failed = kind === 'error' || reported || !!row.error_message || !!row.error_code;
+  const result = recordedOutcome({ failed, outcome: row.outcome, code: row.error_code ?? row.code,
+    missing: kind !== 'error' && row.ended_at == null });
+  return { ...row, ...result, ...(kind === 'span' && { span_kind: row.kind }), kind };
 }
 
 interface RunEvidence { model?: string; toolError?: boolean }
@@ -156,7 +161,7 @@ function summarizeRun(row: SqliteTraceRow, evidence: RunEvidence = {}): SqliteTr
   const toolError = Number(row.tool_errors) > 0 || evidence.toolError;
   const model = typeof row.model === 'string' && row.model.trim() ? row.model : evidence.model ?? null;
   const summary = row.outcome === 'succeeded' && toolError ? 'succeeded_with_tool_errors' : row.outcome;
-  return { ...row, model, summary };
+  return { ...row, model, summary, ...recordedOutcome({ outcome: row.outcome, code: row.error_code, missing: row.ended_at == null }) };
 }
 
 type ReaderInput = { readonly db: TraceQuery; readonly by: TraceTimelineSelector };

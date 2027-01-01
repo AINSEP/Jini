@@ -23,6 +23,7 @@ import { sendWebResponse } from './node-response.js';
 import { bindNodeResponseLifetime } from './node-response-lifetime.js';
 
 export { sendWebResponse, type SendWebResponseOptions } from './node-response.js';
+export { sendHtmlResponse } from './node-html-response.js';
 export { sendFileResponse } from './node-file-response.js';
 export { readBoundedBody, readBoundedBytes, type BodySource, type ByteBodyResult, type BoundedBytesOptions, type BoundedBodyOptions, type BoundedBodyResult, type BoundedBodyFailure } from './node-body.js';
 export { sendBoundedBodyRefusal } from './node-body-refusal.js';

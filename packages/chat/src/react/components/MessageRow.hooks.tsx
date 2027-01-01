@@ -1,3 +1,5 @@
+import { ReplyScreen } from './ReplyScreen.js';
+import { splitScreenFences } from '../../core/screen-fences.js';
 import type { Logger } from '@jini-ai/core/primitives';
 import React, { type ReactNode } from 'react';
 import { SLOW_RUN_EVENT_NAME, splitOnQuestionForms } from '../../core/index.js';
@@ -63,7 +65,11 @@ export function useAssistantMessageRenderers(input: AssistantRendererInputs, log
   const reporter = useChatExtensionReporter();
   const renderTools = createToolRenderer(input, logging);
   const renderExtGroup = createExtGroupRenderer({ input, reporter }, logging);
-  const renderTextSegments = createTextRenderer(input);
+  const renderText = createTextRenderer(input);
+  const renderTextSegments: RenderTextSegments = (text, key) =>
+    splitScreenFences({ text, streaming: input.runStreaming }).map((part, index) =>
+      part.kind === 'text' ? renderText(part.text, key + '-' + index)
+        : <ReplyScreen key={key + '-screen-' + part.slot} block={part} streaming={input.runStreaming} />);
   const { message, usage, showUsageLine, showUsageTotal, lastFinishedReply, extGroups, UsageSummary, ThinkingBlock } = input;
 
   // A mid-run bubble is its own transcript row, so it skips the ext-events wrapper and its spacing.

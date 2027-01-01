@@ -1,3 +1,5 @@
+import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
+import { traceIdsFromTraceparent } from '@jini-ai/core/contracts/observability';
 import type { RunProcessExitCause } from '@jini-ai/protocol';
 import { fromChildExit, fromThrown } from '@jini-ai/core/redaction';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -296,22 +298,23 @@ function emitVisibleTextDelta(run: AcpRun, { delta }: { delta: string }): void {
 const debugReadiness = debuglog('jini-acp');
 
 export function sendPrompt(run: AcpRun): void {
-  try { run.options.onPromptReady?.(); }
-  catch (error) {
-    // A readiness observer is advisory and cannot stop the turn.
-    debugReadiness('Could not report native hook readiness: %s', describeErrorForLog({ err: error }));
+  if (isOpenCodeAgent(run.options.agentId) && (!run.options.model || run.state.activeModel !== run.options.model)) {
+    return failRun({ run, message: 'OpenCode could not apply the selected model. Pick a model to continue.' });
   }
+  notifyPromptReady(run);
   if (run.options.nativeDeleteReady?.() === false) {
     const message = 'The agent could not load its native delete approval hook. Check that the agent CLI supports native delete approval and that the hook is enabled, then try again.';
     return failWithPayload({ run, payload: { message, error: { code: 'DELETE_APPROVAL_UNAVAILABLE', message, retryable: false } } });
   }
   const { state } = run;
+  const traceparent = run.options.live?.traceparent;
   state.promptRequestId = state.nextId;
   state.expectedId = state.promptRequestId;
   writeRpc({ run,
     id: state.promptRequestId,
     method: 'session/prompt',
     params: {
+      ...(traceIdsFromTraceparent({ traceparent }) ? { _meta: { traceparent } } : {}),
       sessionId: state.sessionId,
       // Text and resource links are baseline ACP content. No optional image blocks are sent.
       prompt: buildPromptBlocks({ prompt: state.fallbackPrompt ?? run.options.prompt, imagePaths: run.resolved.imagePaths }),
@@ -403,6 +406,7 @@ export function buildAcpEffects({ run }: { run: AcpRun }, _optional: Record<stri
     runStartedAt: run.runStartedAt,
     modelUnavailableErrorCode: options.modelUnavailableErrorCode,
     accountFailureClassifier: resolved.accountFailureClassifier,
+    agentId: options.agentId,
     model: options.model,
     effort: options.effort,
     onSessionInit: options.onSessionInit,
@@ -568,4 +572,12 @@ export function buildAcpController({ run }: { run: AcpRun }, _optional: Record<s
       abortRun(run);
     },
   };
+}
+
+function notifyPromptReady(run: AcpRun) {
+  try { run.options.onPromptReady?.(); }
+  catch (error) {
+    // A readiness observer is advisory and cannot stop the turn.
+    debugReadiness('Could not report native hook readiness: %s', describeErrorForLog({ err: error }));
+  }
 }

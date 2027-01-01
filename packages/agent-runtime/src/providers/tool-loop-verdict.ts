@@ -41,3 +41,12 @@ export function providerToolLoopExitReason({ requestsTools, toolCallCount, toolT
 export function emitPendingToolUseEvents({ toolCalls, onEvent }: { toolCalls: readonly ProviderToolCall[]; onEvent: (event: { type: 'tool_use'; id: string; name: string; input: unknown }) => void }, _options = {}): void {
   for (const call of toolCalls) onEvent({ type: 'tool_use', id: call.id, name: call.name, input: call.input });
 }
+
+export function publishToolLoopExit(
+  { verdict, emitEnd, ...pending }: Parameters<typeof emitPendingToolUseEvents>[0] & {
+    verdict: ToolLoopVerdict<TurnEndReason>; emitEnd: (reason: TurnEndReason) => void;
+  }, _options = {},
+): void {
+  if (verdict.emit === 'stop' || verdict.emit === 'max_tool_turns') emitPendingToolUseEvents(pending);
+  if (verdict.emit) emitEnd(verdict.emit);
+}

@@ -81,6 +81,33 @@ async function approvedWrite(sql: string, mount = commands()): Promise<SqliteWri
 }
 
 describe("approved SQLite edits", () => {
+  it("checks the current scheduled approval against the exact SQL and database on each run", async () => {
+    const sql = "UPDATE items SET name = 'scheduled' WHERE id = 1";
+    let approved: string | null = sql;
+    const mount = commands({
+      readScheduledApproval: async key => {
+        expect(key.filePath).toBe(filePath);
+        return key.scheduleId === "daily" && approved !== null ? { sql: approved } : null;
+      },
+    });
+    const daily = { scheduleId: "daily" };
+    await expect(commands().write(sql, daily)).resolves.toMatchObject({ cancelled: true });
+    await expect(mount.write(sql, { scheduleId: "other" })).resolves.toMatchObject({ cancelled: true });
+    await expect(mount.write(sql + " ", daily)).resolves.toMatchObject({ cancelled: true });
+    expect(field()).toBe("first");
+    await expect(mount.write(sql, daily)).resolves.toHaveProperty("snapshotId");
+    expect(field()).toBe("scheduled");
+    const changed = sql.replace("scheduled", "changed");
+    await expect(mount.write(changed, daily)).resolves.toMatchObject({ cancelled: true });
+    expect(field()).toBe("scheduled");
+    approved = changed;
+    await expect(mount.write(changed, daily)).resolves.toHaveProperty("snapshotId");
+    expect(field()).toBe("changed");
+    approved = null;
+    await expect(mount.write(changed, daily)).resolves.toMatchObject({ cancelled: true });
+    expect(approval.getSnapshot().pending).toBeNull();
+  });
+
   it.each([
     ["SELECT", "SELECT id FROM items", /only INSERT, UPDATE or DELETE/],
     ["schema change", "CREATE TABLE another (id)", /only INSERT, UPDATE or DELETE/],

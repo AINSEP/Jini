@@ -1,3 +1,4 @@
+import { reportedUsageMetadata } from '@jini-ai/core/contracts/ai-trace';
 import { readRunTiming, RUN_TIMING_EVENT } from '../run-timing.js';
 import { processExitNotice } from './process-exit.js';
 import { failureReason, fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
@@ -113,7 +114,7 @@ export function parseUsageEvent({ payload }: { payload: RunAgentPayload }, _opti
     ...(typeof payload.costSessionId === "string" ? { costSessionId: payload.costSessionId } : {}),
     ...(typeof payload.durationMs === "number" ? { durationMs: payload.durationMs } : {}),
     ...(typeof payload.stopReason === "string" ? { stopReason: payload.stopReason } : {}),
-    ...tokenCountScope({ payload }), ...reportedTokenTotal(usage.total_tokens),
+    ...reportedUsageMetadata({ event: payload }), ...tokenCountScope({ payload }), ...reportedTokenTotal(usage.total_tokens),
   };
 }
 /**
@@ -204,6 +205,7 @@ function translateEnvelopePayload(payload: RunAgentPayload): AgentEvent | null {
     // worst possible failure for a confirmation dialog. Unwrapping here is what makes the two ends
     // meet. `name` must stay `"mcp-ui"` to match `MCP_UI_EXT_EVENT_NAME`.
     case "mcp-ui":
+      if (isNoteSurface(payload.resource)) return { kind: "ext", name: "note-card", data: payload.resource };
       return { kind: "ext", name: "mcp-ui", data: recoverableSurfaceResource({ resource: payload.resource,
         exchange: 'surfaceExchange' in payload ? payload.surfaceExchange : undefined }) };
     // A2UI's own agent->renderer envelope (`@jini-ai/core`'s `SurfaceEmission` with
@@ -744,4 +746,10 @@ function errorFrameOutcome(raw: string | undefined): RunFrameOutcome {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNoteSurface(value: unknown): boolean {
+  const resource = isRecord(value) ? value.resource : undefined;
+  const meta = isRecord(resource) ? resource._meta : undefined;
+  return isRecord(meta) && isRecord(meta.note) && meta.note.kind === 'note';
 }

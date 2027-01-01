@@ -622,3 +622,19 @@ describe('model-specific reasoning selection', () => {
     expect(defaultChatPaneSelection({ agent: { ...agent, reasoningInModelId: { levels: [high] } } })).toEqual({ agentId: agent.id, model: 'gpt-a' });
   });
 });
+
+it.each(['opencode', 'opencode-acp'])('keeps %s on Default when only paid hints exist', id => {
+  const agent = { id, name: id, available: true, models: [{ id: 'provider/paid', label: 'Paid' }] };
+  expect(resolveChatPaneSelection({ agents: [agent], requested: { agentId: id } }).model).toBeUndefined();
+});
+
+it('keeps an automatic OpenCode offer sendable and distinguishes a missing explicit choice', () => {
+  const id = 'opencode';
+  const agent: ChatPaneAgent = { id, name: id, available: true, models: [{ id: 'opencode/x-free', label: 'X' }],
+    defaultModelResolution: { status: 'resolved', id: 'opencode/x-free', source: 'cli', resolvedAt: '', launchFingerprint: 'test' } };
+  const selection = defaultChatPaneSelection({ agent });
+  expect(selection.model).toBeUndefined();
+  expect(resolveChatPaneReadiness({ agent, selection }).status).toBe('ready');
+  const picked = { agentId: id, model: 'opencode/beam-free' };
+  expect(resolveChatPaneSelection({ agents: [agent], requested: picked })).toEqual(picked);
+});

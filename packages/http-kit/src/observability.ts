@@ -1,3 +1,4 @@
+import { withIncidentScope } from './request-incidents.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Express, Request, RequestHandler } from 'express';
 // Structural port satisfied by diagnostics/observability, with host-owned logging and tracing.
@@ -101,7 +102,7 @@ export function createRequestTrackingMiddleware(
   options: { testRunCorrelation?: boolean | undefined } = {},
 ): RequestHandler {
   return (req, res, next) => {
-    trackNodeRequest({ incoming: req, out: res, observability }, { ...options, fallbackRoute: () => expressRoute(req) }).run(next);
+    trackNodeRequest({ incoming: req, out: res, observability }, { ...options, fallbackRoute: () => expressRoute(req) }).run(() => withIncidentScope(next));
   };
 }
 

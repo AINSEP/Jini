@@ -1,3 +1,4 @@
+import { schemaFailure } from './tool-output-schema.js';
 import { readTrackerValue } from '@jini-ai/core/errors/idioms';
 import { isAbortError } from '@jini-ai/core/text';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -8,7 +9,7 @@ import { handlerErrorKind, permissionRefusalMessage, settledPermissionRefusal } 
 import type { DenialExplanation } from './denial-explanations.js';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
-import { isToolIncidentId, recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
+import { toolFailureSources, isToolIncidentId, recordToolIncident, ReportedToolError, stampToolIncident, toolIncidentMessage } from './core/tool-incident.js';
 import { APPROVAL_TIMEOUT_MESSAGE } from './tool-executor-approval.js';
 import type { CreateToolExecutorOptions } from './tool-executor-types.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
@@ -80,7 +81,9 @@ export function createExecutionOperationalFailure(
       return result;
     }
     appendEvent(executionId, 'failed', error);
-    return { executionId, status: 'failed', error };
+    const result: ToolExecutionResult = { executionId, status: 'failed', error };
+    toolFailureSources.set(result, { error: cause });
+    return result;
   }
   return operationalFailure;
 }
@@ -93,7 +96,9 @@ function safeInternalFailure(
   const result: ToolExecutionResult = { executionId, status: 'failed', errorKind: 'internal', error: toolIncidentMessage({ errorId }), errorId,
     ...(normalizationNotes?.length ? { normalizationNotes } : {}) };
   // A downstream boundary can still record this when no incident owner was available here.
-  return errorId === UNAVAILABLE_ERROR_ID ? result : stampToolIncident({ result, errorId });
+  if (errorId !== UNAVAILABLE_ERROR_ID) return stampToolIncident({ result, errorId });
+  toolFailureSources.set(result, { error: err });
+  return result;
 }
 
 function recordInterruptedFailure(
@@ -156,6 +161,7 @@ export function createExecutionFailureResult(
       return result;
     }
     const result = legacyFailureResult({ executionId, err, errorKind, normalizationNotes, guidance }, { redact: failureReporting !== undefined });
+    if (errorKind === 'internal') toolFailureSources.set(result.result, { error: err });
     appendEvent(executionId, 'failed', result.auditDetail);
     return result.result;
   }
@@ -177,18 +183,23 @@ function legacyFailureResult(
   const error = guidance ? `${auditDetail}\n\n${guidance}` : auditDetail;
   return { auditDetail, result: {
     executionId, status: 'failed', error, errorKind,
-    ...(normalizationNotes.length ? { normalizationNotes } : {}), ...validationRecordIds(err),
+    ...(normalizationNotes.length ? { normalizationNotes } : {}), ...validationMetadata(err),
   } };
 }
 
-function validationRecordIds(error: unknown): Pick<ToolExecutionResult, 'recordIds'> {
-  return error instanceof ToolInputError && error.recordIds ? { recordIds: error.recordIds } : {};
+function validationMetadata(error: unknown): Pick<ToolExecutionResult, 'recordIds' | 'dispatch'> {
+  if (!(error instanceof ToolInputError)) return {};
+  return {
+    ...(error.recordIds && { recordIds: error.recordIds }),
+    ...(error.dispatch && { dispatch: error.dispatch }),
+  };
 }
 
+type InjectedValidation = Exclude<ToolOutputValidation, { mode: 'json-schema' }>;
 const UNEXPECTED_RESULT = 'The tool returned an unexpected result.';
 
 /** A throwing validator counts as a failed check, so its message or error tree can never escape. */
-function outputMatches({ validation, schema, value }: { validation: ToolOutputValidation; schema: unknown; value: unknown }): boolean {
+function outputMatches({ validation, schema, value }: { validation: InjectedValidation; schema: unknown; value: unknown }): boolean {
   try {
     return validation.validator.validate({ schema, value }, {}) === true;
   } catch {
@@ -197,7 +208,7 @@ function outputMatches({ validation, schema, value }: { validation: ToolOutputVa
 }
 
 /** A failing diagnostic sink must not turn a report-mode call into a failure. */
-function reportSafely({ validation, toolId }: { validation: ToolOutputValidation; toolId: string }): void {
+function reportSafely({ validation, toolId }: { validation: InjectedValidation; toolId: string }): void {
   try {
     validation.reportMismatch({ toolId, code: 'TOOL_OUTPUT_SCHEMA_MISMATCH' });
   } catch {
@@ -210,7 +221,7 @@ function reportSafely({ validation, toolId }: { validation: ToolOutputValidation
  * without a validator, always may. A report-mode mismatch reports and still settles.
  */
 function acceptsDeclaredOutput({ descriptor, rawOutput }: { descriptor: ToolDescriptor; rawOutput: unknown }, { validation }: { validation?: ToolOutputValidation | undefined } = {}): boolean {
-  if (!validation || descriptor.outputSchema === undefined) return true;
+  if (!validation || validation.mode === 'json-schema' || descriptor.outputSchema === undefined) return true;
   if (outputMatches({ validation, schema: descriptor.outputSchema, value: rawOutput })) return true;
   if (validation.mode === 'enforce') return false;
   reportSafely({ validation, toolId: descriptor.id });
@@ -227,7 +238,7 @@ export function createExecutionSettleOutput(
    * already reached when the handler resolved after it.
    */
   function settleOutput(
-    { executionId, rawOutput, descriptor, timedOut, aborted }: { executionId: string; rawOutput: unknown; descriptor: ToolDescriptor; timedOut: boolean; aborted: boolean },
+    { executionId, rawOutput, descriptor, timedOut, aborted, committed }: { committed: boolean; executionId: string; rawOutput: unknown; descriptor: ToolDescriptor; timedOut: boolean; aborted: boolean },
     { guidance, normalizationNotes }: { guidance: string; normalizationNotes: readonly string[] },
   ): ToolExecutionResult {
     // A handler is not OBLIGED to honour `signal` — it is handed one, not policed by one. A
@@ -242,6 +253,13 @@ export function createExecutionSettleOutput(
     }
     // Bad tool output is a server contract problem, not bad caller input.
     // The RAW value is checked, before guidance or truncation decorate it. Notes stay separate.
+    if (outputValidation?.mode === 'json-schema') {
+      const mismatch = schemaFailure({ descriptor, rawOutput, executionId, committed }, outputValidation);
+      if (mismatch) {
+        appendEvent(executionId, 'failed', mismatch.error);
+        return mismatch;
+      }
+    }
     if (!acceptsDeclaredOutput({ descriptor, rawOutput }, { validation: outputValidation })) {
       return failureResult({ executionId, err: new Error(UNEXPECTED_RESULT), timedOut, aborted }, { guidance, normalizationNotes });
     }

@@ -65,6 +65,8 @@ export interface JiniHostUpdaterAvailability {
  * own implementation behind this single method.
  */
 export interface JiniHostUpdaterNamespace {
+  /** Older hosts can use this extension name for unrelated controls. */
+  controls?: unknown;
   checkAvailability(): Promise<JiniHostUpdaterAvailability>;
 }
 
@@ -134,9 +136,22 @@ function candidateFromScope(scope: JiniHostGlobalScope): unknown {
   return undefined;
 }
 
-export function getJiniHost(_requiredArgs: Record<string, never>, { scope = globalThis }: { scope?: JiniHostGlobalScope } = {}): JiniHostBridge | null {
+type DetectedHost = JiniHostBridge & { updater?: { controls?: DesktopUpdateControls } };
+
+function hasSupportedUpdater(host: JiniHostBridge): host is DetectedHost {
+  return host.updater?.controls === undefined || desktopUpdateControls({ updater: host.updater }) !== undefined;
+}
+
+export function getJiniHost(_requiredArgs: Record<string, never>, { scope = globalThis }: { scope?: JiniHostGlobalScope } = {}): DetectedHost | null {
   const candidate = { value: candidateFromScope(scope) };
-  return isJiniHostBridge(candidate) ? candidate.value : null;
+  if (!isJiniHostBridge(candidate)) return null;
+  const host = candidate.value;
+  if (hasSupportedUpdater(host)) return host;
+  const updater = host.updater!;
+  return {
+    version: host.version, client: host.client, shell: host.shell,
+    updater: { checkAvailability: () => updater.checkAvailability() },
+  };
 }
 
 export function isJiniHostAvailable(_requiredArgs: Record<string, never>, { scope = globalThis }: { scope?: JiniHostGlobalScope } = {}): boolean {
@@ -177,4 +192,29 @@ export async function checkJiniHostUpdaterAvailability(_requiredArgs: Record<str
   } catch (error) {
     return failure(error instanceof Error ? error.message : String(error));
   }
+}
+
+export type DesktopUpdateState =
+  | { state: 'idle' | 'checking' | 'up-to-date' | 'unsupported' }
+  | { state: 'available' | 'ready' | 'installing'; version: string }
+  | { state: 'downloading'; version: string; percent: number }
+  | { state: 'waiting'; version: string; reason: string }
+  | { state: 'failed'; reason: string };
+
+export interface DesktopUpdateControls {
+  read(): Promise<DesktopUpdateState>;
+  subscribe(listener: (state: DesktopUpdateState) => void): () => void;
+  check(): Promise<void>;
+  download(): Promise<void>;
+  install(): Promise<void>;
+}
+
+/** Detect optional update actions independently of the host shell and availability check. */
+export function desktopUpdateControls({ updater }: { updater: JiniHostUpdaterNamespace | undefined }, _optional = {}) {
+  const value = updater?.controls;
+  return isControls(value) ? value : undefined;
+}
+
+function isControls(value: unknown): value is DesktopUpdateControls {
+  return isRecord(value) && ['read', 'subscribe', 'check', 'download', 'install'].every(key => hasFunction(value, key));
 }

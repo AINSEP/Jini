@@ -326,6 +326,7 @@
     "@jini-ai/sandbox": "workspace:^"
   },
   "dependencies": {
+    "saxes": "6.0.0",
     "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/http-kit": "workspace:^",

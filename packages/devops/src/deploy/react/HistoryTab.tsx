@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { AgentHandleOptions, AgentHandleProps } from "@jini-ai/core/agent-handles";
+import { formatTimestamp } from "@jini-ai/core/text";
 import type { PublishHistoryEntry } from "../site/static-publish/publish-history.js";
 
 export type HistoryTabRun = Pick<PublishHistoryEntry,
@@ -16,6 +17,8 @@ export interface HistoryTabProps {
   runs?: readonly HistoryTabRun[];
   loading?: boolean;
   error?: string | null;
+  /** The IANA zone run times are shown in. Without it, the viewer's own. */
+  viewerTimeZone?: string;
   publishHref: string;
   agentHandle: (
     required: { handle: string }, optional?: AgentHandleOptions,
@@ -37,19 +40,20 @@ function historyStatus(run: HistoryTabRun): string {
   return run.status;
 }
 
-function HistoryRun({ run, text }: { run: HistoryTabRun; text: (key: string) => string }) {
+function HistoryRun({ run, text, viewerTimeZone }: { run: HistoryTabRun; text: (key: string) => string; viewerTimeZone: string }) {
   const href = historyUrl(run.url);
   return (
     <li style={{ overflowWrap: "anywhere" }}>
       <h3>{run.projectName}</h3>
       <p>{run.target} · {text(historyStatus(run))}</p>
-      <p><time dateTime={run.publishedAt}>{run.publishedAt}</time> · {text(run.triggeredBy === "agent_tool" ? "Agent" : "Admin")}</p>
+      <p><time dateTime={run.publishedAt}>{formatTimestamp({ iso: run.publishedAt }, { viewerTimeZone })}</time> · {text(run.triggeredBy === "agent_tool" ? "Agent" : "Admin")}</p>
       {href && <p><a href={href}>{run.url}</a></p>}
     </li>
   );
 }
 
-function SuppliedHistory({ runs, loading, error, classes, text }: HistoryTabProps & { text: (key: string) => string }) {
+function SuppliedHistory({ runs, loading, error, classes, text, viewerTimeZone }: HistoryTabProps & { text: (key: string) => string }) {
+  const zone = viewerTimeZone ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   const ordered = runs && [...runs].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
   let content: ReactNode;
   if (error) {
@@ -60,7 +64,7 @@ function SuppliedHistory({ runs, loading, error, classes, text }: HistoryTabProp
     content = (
       <ol>
         {ordered.map((run, index) => (
-          <HistoryRun key={JSON.stringify([run.kind, run.target, run.projectName, run.publishedAt, index])} run={run} text={text} />
+          <HistoryRun key={JSON.stringify([run.kind, run.target, run.projectName, run.publishedAt, index])} run={run} text={text} viewerTimeZone={zone} />
         ))}
       </ol>
     );

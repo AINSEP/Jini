@@ -47,3 +47,22 @@ it('does not read or watch the store while permissions are unavailable, and does
   await waitFor(() => expect(view.result.current.canEdit).toBe(true));
   expect(subscribe).toHaveBeenCalledOnce();
 });
+
+it('keeps saved permissions on a failed refresh and allows a retry', async () => {
+  let refresh!: () => void;
+  const load = vi.fn(async () => ({ web: false }));
+  const store = { load, save: async () => undefined, subscribe(listener: () => void) {
+    refresh = listener;
+    return () => undefined;
+  } };
+  const view = renderHook(() => useAgentPermissions({ store, policy }));
+  await waitFor(() => expect(view.result.current.canEdit).toBe(true));
+  load.mockRejectedValueOnce(new Error('offline'));
+  await act(async () => refresh());
+  expect(view.result.current.error).toContain('offline');
+  expect(view.result.current.nativeToolPolicy?.nativeCapabilities?.web).toBe(false);
+  load.mockResolvedValueOnce({ web: true });
+  await act(async () => view.result.current.retry!());
+  expect(view.result.current.error).toBeNull();
+  expect(view.result.current.nativeToolPolicy?.nativeCapabilities?.web).toBe(true);
+});

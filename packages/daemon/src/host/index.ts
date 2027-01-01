@@ -206,8 +206,12 @@ export async function createAssistantHost<Scope, Signals, Message>(
   const resources = { state, listener, shutdown, reporter, closeChats: async () => {
     try {
       unsubscribe?.();
-      await executor?.closeLiveChats?.({ shutdown: true });
-    } finally { ownedStore.close(); }
+    } finally {
+      // A failed stop leaves a possible writer. A late successful stop can still release the store.
+      const stop = executor?.closeLiveChats ?? executor?.closeWarmSessions;
+      await stop?.call(executor, { shutdown: true });
+      ownedStore.close();
+    }
   } };
   try {
     const daemonUrl = validateBridgeUrl(listener);
@@ -245,3 +249,4 @@ export async function createAssistantHost<Scope, Signals, Message>(
   }
 }
 export * from './review-queue.js';
+export { createComputerProviderKeyStore, type ComputerProviderKeyOptions } from './computer-provider-keys.js';

@@ -119,15 +119,16 @@ function aihubmixRowString(
 
 function shouldSkipAIHubMixRow(
   { id, seen, row }: { id: string; seen: Set<string>; row: unknown },
-  _options: Record<string, never> = {},
+  type: AIHubMixCatalogType = 'llm',
 ): boolean {
   if (!id || seen.has(id)) return true;
+  if (type !== 'llm') return !aihubmixRowTypes(row).includes(type);
   return aihubmixRowTypes(row).some((type) => AIHUBMIX_MEDIA_GENERATION_TYPES.has(type));
 }
 
 /** Parses the AIHubMix catalogue envelope into { id, label } options. Reads
  *  `model_id` (the wire name sent as `model`) and `model_name` (display). */
-export function parseAIHubMixCatalog({ data }: { data: unknown }, _options: Record<string, never> = {}
+export function parseAIHubMixCatalog({ data }: { data: unknown }, { type }: { type?: AIHubMixCatalogType } = {}
 ): AIHubMixCatalogModel[] {
   const rows = (data as { data?: unknown })?.data;
   if (!Array.isArray(rows)) return [];
@@ -135,7 +136,7 @@ export function parseAIHubMixCatalog({ data }: { data: unknown }, _options: Reco
   const out: AIHubMixCatalogModel[] = [];
   for (const row of rows) {
     const id = aihubmixRowString({ row, key: 'model_id' });
-    if (shouldSkipAIHubMixRow({ id, seen, row })) continue;
+    if (shouldSkipAIHubMixRow({ id, seen, row }, type)) continue;
     seen.add(id);
     const name = aihubmixRowString({ row, key: 'model_name' });
     out.push({ id, label: name || id });

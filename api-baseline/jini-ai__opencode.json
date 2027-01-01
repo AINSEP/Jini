@@ -1,0 +1,9 @@
+{
+ ".": {
+  "types": "./dist/index.d.ts",
+  "symbols": {
+   "bundledOpenCode": "function:f2a4334c28",
+   "createBundledOpenCode": "function:42883b3bf9"
+  }
+ }
+}

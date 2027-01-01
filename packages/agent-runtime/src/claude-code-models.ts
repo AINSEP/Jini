@@ -36,7 +36,7 @@ import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js'
  */
 import { execFile, type ChildProcess, type ExecFileOptions, type SpawnOptions } from 'node:child_process';
 import { killProbeTree } from './probe-tree.js';
-import { observeDiscoveryProcess } from './discovery-policy.js';
+import { launchProbe, observeDiscoveryProcess } from './discovery-policy.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -78,8 +78,12 @@ export const CLAUDE_CODE_INITIALIZE_ARGS: readonly string[] = [
   '--settings', '{"disableAllHooks":true}',
 ];
 
+// Original normalization before saved IDs supported context markers.
 /** Strips the bracketed context-window variant marker (`claude-fable-5-1[1m]`) —
  *  `models.ts#sanitizeCustomModel` rejects brackets, and `--model` accepts the bare name. */
+
+/** Strips the bracketed context-window variant marker (`claude-fable-5-1[1m]`) from these picker
+ *  rows: `--model` accepts the bare name. */
 export function normalizeClaudePickerModelId(
   { raw }: { raw: string },
   _optional: Record<string, never> = {},
@@ -228,13 +232,13 @@ function runInitializeProbe(bin: string, env: RuntimeEnv): Promise<string | null
       };
       let child: ChildProcess | undefined;
       // Armed before execFile's own timeout, which stops only the direct child.
-      const treeTimer = setTimeout(() => killProbeTree({ child, signal: 'SIGTERM' }, { ownGroup }), CLAUDE_CODE_INIT_TIMEOUT_MS);
+      const treeTimer = setTimeout(() => killProbeTree({ child, signal: 'SIGTERM' }, { ownGroup, timedOut: true }), CLAUDE_CODE_INIT_TIMEOUT_MS);
       treeTimer.unref();
-      child = execFile(invocation.command, invocation.args, options, (_err, stdout) => {
+      child = launchProbe(options.env, env => execFile(invocation.command, invocation.args, { ...options, env }, (_err, stdout) => {
         clearTimeout(treeTimer);
         // A timeout or non-zero exit still hands back what was captured; the parser decides.
         resolve(String(stdout));
-      });
+      }));
       void observeDiscoveryProcess(child);
       child.stdin?.on('error', () => {});
       child.stdin?.end(CLAUDE_CODE_INITIALIZE_REQUEST);

@@ -17,7 +17,7 @@
    "FileReadRequest": "type:e8bdadd3cd",
    "FileReadResult": "type:f80d5089f0",
    "FileReader": "interface:fb1294c99e",
-   "FileReaderOptions": "interface:5bbb4f4011",
+   "FileReaderOptions": "interface:f307cf7cbf",
    "FileRefusalCode": "type:1b460667db",
    "FileWriteLimits": "interface:e604ff6e26",
    "GuardedTextHost": "interface:e5bad31474",
@@ -26,7 +26,7 @@
    "buildFileReadTool": "function:278e9362ef",
    "createFileReader": "function:68b0f99832",
    "csvExporter": "variable:2b9ba97f9f",
-   "fileReadToolDescriptor": "variable:7704379863",
+   "fileReadToolDescriptor": "variable:196f981556",
    "guardOfficeArchive": "function:c3f0ffd05b",
    "readGuardedText": "function:6305c5d8ce"
   }
@@ -55,15 +55,24 @@
   "symbols": {
    "IsolatedFileReader": "interface:0e73bf1f7e",
    "IsolatedFileReaderError": "class:f1d778b757",
-   "IsolatedFileReaderOptions": "interface:03962634ba",
+   "IsolatedFileReaderOptions": "interface:22d666b90b",
    "IsolatedFileResult": "interface:eb7adf8cdb",
-   "createIsolatedFileReader": "function:43aa8bbbf5"
+   "createIsolatedFileReader": "function:e2c38e3d60"
   }
  },
  "./metadata/image": {
   "types": "./dist/metadata/image.d.ts",
   "symbols": {
-   "stripImageMetadata": "function:39ef7430f5"
+   "CAPTURE_EXIF_TAGS": "variable:5a0f7635c7",
+   "ExifDirectory": "type:0d706abf14",
+   "ImageMetadataLeftover": "type:c10599c6e0",
+   "ImageMetadataScrubError": "class:18a223717d",
+   "LosslessImageMetadataOptions": "interface:fffd591278",
+   "MalformedExifError": "class:fd448d42f3",
+   "convertImageForModels": "function:0627ae451d",
+   "findImageMetadataLeftovers": "function:17a28347ee",
+   "stripImageMetadata": "function:39ef7430f5",
+   "stripImageMetadataLosslessly": "function:2e8f436379"
   }
  },
  "./metadata/pdf": {
@@ -76,6 +85,7 @@
   "types": "./dist/read/docx.d.ts",
   "symbols": {
    "DocxHtmlReadOptions": "interface:c447fedd3b",
+   "convertVerifiedDocxEquations": "function:4231626443",
    "docxExtractor": "variable:92ea351f2c",
    "preflightDocxArchive": "variable:355ccf976e",
    "readDocxHtml": "function:f615cb42df",
@@ -89,14 +99,16 @@
    "PdfSigningSuggestion": "interface:dbffd3a00d",
    "PdfTextRun": "interface:3f71779412",
    "findPdfSignatureLines": "function:71ec27893a",
-   "openPdfViewer": "function:9e17653759",
-   "pdfExtractor": "variable:b908598e39"
+   "openPdfViewer": "function:bd7704182d",
+   "pdfExtractor": "variable:7538d57ccf"
   }
  },
  "./read/pdf-raster": {
   "types": "./dist/read/pdf-raster.d.ts",
   "symbols": {
+   "FileViewToolResult": "type:5044a708b4",
    "PdfRasterOptions": "interface:e0a5d46a9d",
+   "buildFileViewTool": "function:59d1d8c49e",
    "openPdfRaster": "function:ad44cd789a"
   }
  },
@@ -110,10 +122,10 @@
    "PdfViewerLine": "interface:695781395c",
    "PdfViewerLoader": "type:b850d186c7",
    "PdfViewerPathOperators": "interface:725b4b7135",
-   "createPdfViewerReader": "function:dc1fc6cc10",
+   "createPdfViewerReader": "function:364ccdf773",
    "findPdfSignatureLines": "function:71ec27893a",
    "pdfViewerFailure": "function:27b3fd9f25",
-   "readPdfViewerLayout": "function:d0ce55cabb",
+   "readPdfViewerLayout": "function:020da33e8d",
    "viewerPdfText": "function:5d63493022"
   }
  },
@@ -122,13 +134,13 @@
   "symbols": {
    "PptxBox": "interface:37b150eb76",
    "PptxImage": "interface:7b6680bd27",
-   "PptxLayout": "interface:9099738859",
+   "PptxLayout": "interface:3a300b58b5",
    "PptxPresentation": "interface:384deeb132",
    "PptxShape": "interface:491064c51d",
-   "PptxSlideContent": "interface:c3a6334679",
+   "PptxSlideContent": "interface:3c1cb43f32",
    "PptxSurface": "interface:9228f5b8e5",
    "PptxTextAlign": "type:dec0986898",
-   "PptxTextStyle": "interface:823633e7a5",
+   "PptxTextStyle": "interface:c10d6c8ab5",
    "PptxTheme": "interface:105190a38a",
    "pptxExtractor": "variable:82fa57e44e",
    "readPptx": "function:627eafc503"
@@ -142,7 +154,7 @@
    "XlsxArchiveBudget": "type:1935be3735",
    "XlsxCell": "interface:b2b430e502",
    "XlsxSheet": "interface:8bdcadc97f",
-   "readXlsx": "function:6609cb65dd",
+   "readXlsx": "function:ce4baa7c60",
    "xlsxExtractor": "variable:fec7c89324"
   }
  },
@@ -206,7 +218,7 @@
   "symbols": {
    "PptxDeck": "interface:c6c32d2605",
    "PptxDocument": "interface:3a678d71ff",
-   "PptxGraphic": "type:bb6137927a",
+   "PptxGraphic": "type:7c19a55109",
    "PptxSlide": "interface:46ae3bb355",
    "pptxExporter": "variable:e0d9a7575c"
   }

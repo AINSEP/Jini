@@ -492,3 +492,16 @@ describe('killProbeTree', () => {
     expect(child.kill).not.toHaveBeenCalled();
   });
 });
+
+it('records an ACP failure when using the command list without changing the result', async () => {
+  const { deps } = fakeDeps();
+  const error = new Error('catalog unavailable');
+  deps.acp.probe = async () => { throw error; };
+  const reportError = vi.fn(() => { throw new Error('recorder unavailable'); });
+  const configuration = config({ parse: () => [...rpcResult.models] });
+  const result = await probeAgentCatalog({ agentId: 'amr', context, configuration, deps: { ...deps, observability: { reportError } }, signal });
+  expect(result.source).toBe('cli');
+  expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ error, context: expect.objectContaining({
+    attributes: { wanted: 'acp', used: 'cli', reasonCode: 'CATALOG_UNAVAILABLE' },
+  }) }));
+});

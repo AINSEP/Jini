@@ -1,7 +1,8 @@
+import type { RecordedOutcome } from './outcome.js';
 /** @file What a reader hands to a page, a route or an exporter. Draft, see `./index.ts`.
  * Times are epoch milliseconds. `null` means "not known", so a page can say so. */
-import type { AiRunOutcome, AiTokenUsage } from '../ai-trace/index.js';
-import type { ErrorOrigin, FailureFacts } from '../observability.js';
+import type { AiRunOutcome, AiTokenUsage } from '../ai-trace/types.js';
+import type { ErrorOrigin, FailureFacts } from './ports.js';
 import type {
   AppStartupStepSignal, FreezeSignal, JobRunSignal, ObservabilityProcessRole, PagePaintSignal, ProcessCrashSignal,
   ResourceSampleSignal,
@@ -28,7 +29,7 @@ export interface AiIdentity {
 }
 
 /** One AI run, joined from its trace events and its timing signals. */
-export interface AiRunRow extends AiIdentity {
+export interface AiRunRow extends AiIdentity, Partial<RecordedOutcome> {
   readonly runId: string;
   readonly traceId: string;
   readonly launchId: string | null;
@@ -80,12 +81,8 @@ export interface AiTotalsRow extends AiIdentity {
   readonly failure?: FailureFacts;
 }
 
-/** Where in the app's own code an error was thrown. A path inside the app, never an absolute one. */
-export interface ErrorLocation {
-  readonly file: string;
-  readonly line: number | null;
-  readonly functionName: string | null;
-}
+import type { ErrorLocation } from './error-location.js';
+export type { ErrorLocation };
 
 /** Errors that look like one cause. The facts beside the group are the newest occurrence's. */
 export interface ErrorGroupRow {
@@ -136,7 +133,7 @@ export interface ErrorOccurrenceRow {
 }
 
 /** One attempt of a job at its latest state. */
-export interface JobRunRow extends JobRunSignal {
+export interface JobRunRow extends JobRunSignal, Partial<RecordedOutcome> {
   /** From being queued to starting, or to now while it still waits. */
   readonly waitedMs: number | null;
   /** The reader's judgement that it has waited or run too long, from `JobsQuery.stuckAfterMs`. */
@@ -285,6 +282,13 @@ export interface PagePaintTotalsRow {
 export interface ProcessCrashRow extends ProcessCrashSignal {
   /** From the associated launch, when the trace could identify its computer model. */
   readonly computerModel?: string | null;
+  readonly os?: string | null;
+  readonly osVersion?: string | null;
+  readonly arch?: string | null;
+  readonly cpuModel?: string | null;
+  readonly memoryBytes?: number | null;
+  readonly nodeVersion?: string | null;
+  readonly electronVersion?: string | null;
   readonly errorType: string | null;
   readonly errorCode: string | null;
   /** Innermost first, a bounded number of them. */

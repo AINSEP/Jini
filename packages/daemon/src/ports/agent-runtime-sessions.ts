@@ -76,10 +76,12 @@ export interface AcpSessionController {
  * `send` are optional and carry sensible defaults.
  */
 export interface AttachAcpSessionOptions {
+  agentId?: string;
   live?: {
     state: {
       resume?: { sessionId: string | null; durableSessionId: string | null; nextId: number; activeModel: string | null };
     };
+    readonly traceparent?: string;
     onTurnEnd(sessionId: string | null): void;
   };
   /** Host-authorized parity: bypass native permission requests; disable silence watchdog. */

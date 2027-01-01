@@ -183,3 +183,28 @@ test.skipIf(process.platform === 'win32').each([0, 3])('cleans up descendants wi
     }
   }
 });
+
+test('records a bounded helper once for each exit, including failure to spawn', async () => {
+  const rows: unknown[] = [];
+  const parent = '00-' + '1'.repeat(32) + '-' + '2'.repeat(16) + '-01';
+  const options = { observability: { activeTraceparent: () => parent, recordFinished: (row: unknown) => { rows.push(row); } },
+    env: { PRIVATE: 'violet-planet' }, label: 'unsafe argument violet-planet' };
+  await expect(run("console.error('stderr',process.env.PRIVATE);process.stdout.write(process.env.TRACEPARENT || '')", options)).resolves.toBe(parent);
+  await expect(run('', { ...options, command: process.execPath + '-absent' })).rejects.toBeDefined();
+  await expect(run('setInterval(()=>{},1000)', { ...options, timeout: 80 })).rejects.toThrow('deadline');
+  expect(rows).toMatchObject([
+    { durationMs: expect.any(Number), attributes: { started: 1, exitCode: 0, stoppedBy: 'self', stderr: expect.stringContaining('stderr') } },
+    { attributes: { started: 0 } }, { attributes: { started: 1, stoppedBy: 'timeout' } },
+  ]);
+  expect(JSON.stringify(rows)).not.toContain('violet-planet');
+  await expect(run("process.stdout.write('ok')", { observability: { recordFinished() { throw new Error('offline'); } } })).resolves.toBe('ok');
+});
+
+test('caller cancellation stays host initiated even with a timeout-shaped reason', async () => {
+  const controller = new AbortController();
+  const reason = new ProgramRefusal('timeout', 'outer timer');
+  const rows: unknown[] = [];
+  await expect(run('setInterval(()=>{},1000)', { signal: controller.signal, started: () => controller.abort(reason),
+    observability: { recordFinished: row => { rows.push(row); } } })).rejects.toBe(reason);
+  expect(rows).toMatchObject([{ outcome: 'cancelled', attributes: { stoppedBy: 'host' } }]);
+});

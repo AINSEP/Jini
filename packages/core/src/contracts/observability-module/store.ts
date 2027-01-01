@@ -1,10 +1,10 @@
 /** @file The port a store implements and the port everything else reads through.
  * Draft, see `./index.ts`. Both extend what the local trace store already returns, so today's
  * stores and readers fit as they are: every new member is optional. */
-import type { AiRunOutcome, AiTraceSink } from '../ai-trace/index.js';
+import type { AiRunOutcome, AiTraceSink } from '../ai-trace/types.js';
 import type {
   LocalTraceOpenOptions, ObservabilityPort, ProductAnalyticsPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
-} from '../observability.js';
+} from './ports.js';
 import type { ObservabilityBaselineWriter, RecordedVersion, VersionComparison, VersionComparisonQuery } from './version-comparison.js';
 import type { TestRunEvidence, TestRunQuery } from './test-run-evidence.js';
 import type { FatalCrashReporter } from './fatal.js';
@@ -21,6 +21,8 @@ export interface ObservabilityQuery {
   readonly since?: number;
   readonly until?: number;
   readonly appVersion?: string;
+  readonly arch?: string;
+  readonly computerFamily?: string;
   /** Bounded by the reader. */
   readonly limit?: number;
 }
@@ -156,6 +158,7 @@ export interface ObservabilityStore {
   readonly errorText?: StoredErrorText;
   /** How many records this process made and then lost before saving them. Absent on a store that
    * does not count them. */
+  readonly recordingStats?: () => Pick<ObservabilityLosses, 'lastSavedAt' | 'dropped' | 'refused' | 'cutShort' | 'failedToSave'>;
   readonly droppedWrites?: () => number;
   /** The same count as written in the store, from every run since it was last cleared, so it is
    * still there after a restart. */
@@ -171,6 +174,13 @@ export interface ObservabilityStore {
  * service are on `ObservabilityExportStatus.dropped`. */
 export interface ObservabilityLosses {
   readonly notSaved: number;
+  readonly lastSavedAt?: number | null;
+  readonly dropped?: number;
+  readonly refused?: number;
+  readonly cutShort?: number;
+  readonly failedToSave?: number;
+  readonly browserDropped?: number;
+  readonly recorders?: Readonly<Record<string, string>>;
   /** What the count cannot include. */
   readonly note?: string | undefined;
   /** The count written in the store, from every run since it was last cleared. It is not part of

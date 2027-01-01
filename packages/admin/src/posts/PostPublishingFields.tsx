@@ -11,6 +11,8 @@ import { type Translate } from '@jini-ai/core/text';
  */
 
 export interface PostPublishAtFieldProps {
+  publishedAt?: string | null;
+  setPublishedAt?: (value: string | null) => void;
   publishAtInput: string;
   setPublishAtInput: (value: string) => void;
   scheduled: boolean;

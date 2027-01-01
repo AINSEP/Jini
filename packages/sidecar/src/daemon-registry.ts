@@ -12,6 +12,7 @@
  * own `json-file.ts`.
  */
 
+import { isProcessZombie } from "@jini-ai/platform/process";
 import { checkDoorPermissions, doorRegistryFile, readDoorCapability } from "@jini-ai/core/contracts/runtime";
 import { randomUUID } from "node:crypto";
 import { link, rename, mkdir, open, lstat } from "node:fs/promises";
@@ -137,7 +138,7 @@ export function isProcessAlive({ pid }: { pid: number }, _optional: Record<strin
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
-    return true;
+    return !isProcessZombie({ pid });
   } catch (error) {
     const code = (error as NodeJS.ErrnoException | undefined)?.code;
     return code === "EPERM";

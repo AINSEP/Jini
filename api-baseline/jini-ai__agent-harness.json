@@ -3,54 +3,86 @@
   "types": "./dist/index.d.ts",
   "symbols": {
    "AgentHarness": "interface:3fd076b285",
-   "AgentHarnessBinding": "interface:f3bf0bcb05",
-   "AgentHarnessCredentials": "interface:5c58698618",
+   "AgentHarnessApprovalCard": "type:d2035d1ce7",
+   "AgentHarnessApprovalPolicy": "type:f72998b023",
+   "AgentHarnessBinding": "interface:8acbec565d",
+   "AgentHarnessCredentials": "interface:d7ae655f31",
    "AgentHarnessEngine": "type:fbc647ae45",
    "AgentHarnessEvent": "interface:31d99bda20",
    "AgentHarnessFactory": "type:06e7390493",
    "AgentHarnessMcpServer": "type:a8f7a7d091",
-   "AgentHarnessOptions": "interface:bb5c7f068f",
+   "AgentHarnessOptions": "interface:44bffdaf6d",
    "AgentHarnessProvider": "type:a8724d1ba4",
-   "AgentHarnessResult": "interface:ca53522991",
-   "AgentHarnessTool": "interface:9f8018cee9",
-   "AgentHarnessTurn": "interface:f8430db97e",
-   "createAgentHarness": "function:1e89ae6e7a"
+   "AgentHarnessResult": "interface:8514013f11",
+   "AgentHarnessTool": "interface:073e1867a9",
+   "AgentHarnessTurn": "interface:df34513bf7",
+   "AgentModelInfo": "interface:b7a10b3247",
+   "ModelCatalog": "type:af7a8ec3b1",
+   "createAgentHarness": "function:1e89ae6e7a",
+   "createModelCatalog": "function:f7f99ed985",
+   "deleteAgentHarnessSession": "function:64dcd7f681",
+   "fetchModelCatalog": "function:620ec24a20",
+   "getModelInfo": "function:e6f8fde357",
+   "listModels": "function:c2b62710c5"
   }
  },
  "./opencode": {
   "types": "./dist/opencode.d.ts",
   "symbols": {
    "AgentHarness": "interface:3fd076b285",
-   "AgentHarnessBinding": "interface:f3bf0bcb05",
-   "AgentHarnessCredentials": "interface:5c58698618",
+   "AgentHarnessBinding": "interface:8acbec565d",
+   "AgentHarnessCredentials": "interface:d7ae655f31",
    "AgentHarnessEngine": "type:fbc647ae45",
    "AgentHarnessEvent": "interface:31d99bda20",
    "AgentHarnessFactory": "type:06e7390493",
    "AgentHarnessMcpServer": "type:a8f7a7d091",
-   "AgentHarnessOptions": "interface:bb5c7f068f",
+   "AgentHarnessOptions": "interface:44bffdaf6d",
    "AgentHarnessProvider": "type:a8724d1ba4",
-   "AgentHarnessResult": "interface:ca53522991",
-   "AgentHarnessTool": "interface:9f8018cee9",
-   "AgentHarnessTurn": "interface:f8430db97e",
-   "createAgentHarness": "function:b2728f6acb"
+   "AgentHarnessResult": "interface:8514013f11",
+   "AgentHarnessTool": "interface:073e1867a9",
+   "AgentHarnessTurn": "interface:df34513bf7",
+   "bundledOpenCode": "function:f2a4334c28",
+   "createAgentHarness": "function:b2728f6acb",
+   "deleteAgentHarnessSession": "function:64dcd7f681"
+  }
+ },
+ "./opencode/host": {
+  "types": "./dist/opencode-host.d.ts",
+  "symbols": {
+   "AgentHarness": "interface:3fd076b285",
+   "AgentHarnessBinding": "interface:8acbec565d",
+   "AgentHarnessCredentials": "interface:d7ae655f31",
+   "AgentHarnessEngine": "type:fbc647ae45",
+   "AgentHarnessEvent": "interface:31d99bda20",
+   "AgentHarnessFactory": "type:06e7390493",
+   "AgentHarnessMcpServer": "type:a8f7a7d091",
+   "AgentHarnessOptions": "interface:44bffdaf6d",
+   "AgentHarnessProvider": "type:a8724d1ba4",
+   "AgentHarnessResult": "interface:8514013f11",
+   "AgentHarnessTool": "interface:073e1867a9",
+   "AgentHarnessTurn": "interface:df34513bf7",
+   "bundledOpenCode": "function:f2a4334c28",
+   "createOpenCodeHarness": "function:84d4a23b07",
+   "deleteAgentHarnessSession": "function:64dcd7f681"
   }
  },
  "./pi": {
   "types": "./dist/pi.d.ts",
   "symbols": {
    "AgentHarness": "interface:3fd076b285",
-   "AgentHarnessBinding": "interface:f3bf0bcb05",
-   "AgentHarnessCredentials": "interface:5c58698618",
+   "AgentHarnessBinding": "interface:8acbec565d",
+   "AgentHarnessCredentials": "interface:d7ae655f31",
    "AgentHarnessEngine": "type:fbc647ae45",
    "AgentHarnessEvent": "interface:31d99bda20",
    "AgentHarnessFactory": "type:06e7390493",
    "AgentHarnessMcpServer": "type:a8f7a7d091",
-   "AgentHarnessOptions": "interface:bb5c7f068f",
+   "AgentHarnessOptions": "interface:44bffdaf6d",
    "AgentHarnessProvider": "type:a8724d1ba4",
-   "AgentHarnessResult": "interface:ca53522991",
-   "AgentHarnessTool": "interface:9f8018cee9",
-   "AgentHarnessTurn": "interface:f8430db97e",
-   "createAgentHarness": "function:1e89ae6e7a"
+   "AgentHarnessResult": "interface:8514013f11",
+   "AgentHarnessTool": "interface:073e1867a9",
+   "AgentHarnessTurn": "interface:df34513bf7",
+   "createAgentHarness": "function:1e89ae6e7a",
+   "deleteAgentHarnessSession": "function:64dcd7f681"
   }
  }
 }

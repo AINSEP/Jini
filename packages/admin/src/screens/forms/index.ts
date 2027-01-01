@@ -32,7 +32,7 @@ export function FormsList({ useModulePanel, ModuleLoading }: FormsPanelProps, _o
 }
 
 /** Route-derived tabs share one editor identity so visiting submissions preserves the draft. */
-export function FormEditor({ formId, tab, useModulePanel, ModuleLoading }: FormsPanelProps & { formId: string; tab: 'fields' | 'submissions' }, _optional: Record<string, never> = {}): ReactNode {
+export function FormEditor({ formId, tab, useModulePanel, ModuleLoading }: FormsPanelProps & { formId: string; tab: 'fields' | 'email' | 'submissions' }, _optional: Record<string, never> = {}): ReactNode {
   return useModulePanel({ moduleId: 'forms', pageId: 'editor', params: { formId },
     route: { view: null, params: { formId }, query: new URLSearchParams({ tab }) } },
     { loadingContent: createElement(ModuleLoading, { editor: true }) }).content;

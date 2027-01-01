@@ -122,10 +122,21 @@ function pluginEdits(bumps: Plan['bumps']): FileEdit[] {
   }));
 }
 
-function changelogEdits({ changesets, version, directories, hostSteps }: {
+function packageNotes({ current, next, lockstep, others }: Pick<Plan, 'current' | 'next' | 'lockstep' | 'others'>): string[] {
+  if (others.length === 0 || lockstep.size === 0) return [];
+  const moved = [...lockstep].sort().join(', ');
+  const stayed = others.map(({ name, version }) => `${name}@${version}`).sort().join(', ');
+  return [`- Moved from ${current} to ${next} because they share the release version: ${moved}.\n` +
+    `  Stayed on an independent version because they were outside the ${current} release group: ${stayed}.`];
+}
+
+function changelogEdits({ changesets, version, directories, hostSteps, notes }: {
+  notes: readonly string[];
   changesets: readonly Changeset[]; version: string; directories: ReadonlyMap<string, string>; hostSteps: readonly string[];
 }): FileEdit[] {
   const grouped = entriesByPackage(changesets);
+  const core = '@jini-ai/core';
+  if (notes.length && directories.has(core)) grouped.set(core, [...(grouped.get(core) ?? []), ...notes]);
   // A host kit change can need release notes even when the package has no pending changeset.
   if (hostSteps.length > 0 && directories.has(ADMIN_PACKAGE)) {
     grouped.set(ADMIN_PACKAGE, [...(grouped.get(ADMIN_PACKAGE) ?? []), ...hostSteps.map(step => `- ${step}`)]);
@@ -159,9 +170,10 @@ function buildPlan(next: string): Plan {
   const bumps = planPluginBumps(pluginStates(releaseBase, sourceChangedPlugins(releaseBase)));
   const previousKit = parseScreenKitManifest(show(releaseBase, SCREEN_KIT_MANIFEST));
   const hostSteps = describeScreenKitChanges(previousKit, screenKitRequirements);
+  const notes = packageNotes({ current, next, lockstep, others });
   const edits = [
     ...bumpEdits(members, { current, next, lockstep }),
-    ...changelogEdits({ changesets: foldable, version: next, directories, hostSteps }),
+    ...changelogEdits({ changesets: foldable, version: next, directories, hostSteps, notes }),
     ...foldable.map(item => ({ path: item.file, content: null, reason: 'folded' })),
     ...pluginEdits(bumps),
   ];

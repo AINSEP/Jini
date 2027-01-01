@@ -31,7 +31,7 @@
   "types": "./dist/charts-recharts/runtime/index.d.ts",
   "symbols": {
    "RECHARTS_DEFAULT_PROVIDER": "variable:d064e83306",
-   "createRechartsRuntimeSource": "function:51cadd9b36"
+   "createRechartsRuntimeSource": "function:97bbf21729"
   }
  },
  "./diagram-dagre/*": {
@@ -70,7 +70,7 @@
   "types": "./dist/observability-opentelemetry/exporter.d.ts",
   "symbols": {
    "OtlpExporterDependencies": "interface:575fe6cc14",
-   "createOtlpExporter": "function:e59a870ebb"
+   "createOtlpExporter": "function:4138b4b913"
   }
  },
  "./observability-opentelemetry/port": {
@@ -80,7 +80,7 @@
    "TraceSpanKind": "type:dc2c763271",
    "TracerPort": "interface:052db15528",
    "TracerProviderFactory": "interface:ea1de01798",
-   "createOtelObservabilityPort": "function:de68512c80",
+   "createOtelObservabilityPort": "function:c293b16974",
    "outboundTargetAttributes": "function:e6f07071a5",
    "redactRequestTarget": "function:b7f7351bf5"
   }
@@ -104,28 +104,32 @@
  "./observability-sqlite-trace/default": {
   "types": "./dist/observability-sqlite-trace/default.d.ts",
   "symbols": {
-   "AppTrace": "interface:7bab15080f",
+   "AppFailureRecordOptions": "type:17dc7e33cf",
+   "AppTrace": "interface:726753b369",
    "AppTraceOptions": "type:1349f85854",
    "DefaultSqliteTraceOptions": "type:b1a947bc30",
-   "openAppTrace": "function:60dc8d1348",
-   "openDefaultLocalTrace": "function:d4b00c70d7"
+   "openAppFailureRecord": "function:a0fcf36595",
+   "openAppTrace": "function:637301eeaf",
+   "openDefaultLocalTrace": "function:1c69bb458d"
   }
  },
  "./observability-sqlite-trace/load": {
   "types": "./dist/observability-sqlite-trace/load.d.ts",
   "symbols": {
    "OpenSqliteTraceOptions": "interface:3715fd8de4",
-   "OpenSqliteTraceSettings": "interface:9268b7c157",
+   "OpenSqliteTraceSettings": "interface:584e22ad65",
    "SqliteTraceDiagnostic": "interface:1970df18b8",
    "SqliteTraceFailureFields": "interface:109c1af7dd",
    "SqliteTraceFailureKind": "type:a0d879e562",
    "SqliteTraceFailureObservability": "type:13f2f13f3e",
-   "SqliteTraceHandle": "interface:270b83a173",
+   "SqliteTraceHandle": "interface:1c6a716fa4",
    "SqliteTraceProviderLoader": "type:fdd6a129e5",
    "SqliteTraceProvidersLoader": "type:3e885eae30",
+   "createSqliteStorageProbe": "function:1846bb475e",
    "openSqliteTrace": "function:9a1361608a",
-   "openSqliteTraceDatabase": "variable:8487f1d3e0",
-   "openSqliteTraceReadConnection": "variable:5dce85f1be"
+   "openSqliteTraceDatabase": "variable:e4e24f52eb",
+   "openSqliteTraceReadConnection": "variable:5dce85f1be",
+   "sqliteUsedBytes": "function:5b1b242015"
   }
  },
  "./observability-sqlite-trace/reader": {
@@ -136,7 +140,7 @@
    "ProcessState": "interface:53f1572932",
    "TraceContinuation": "type:53dccb3133",
    "TraceMemoryView": "interface:dbc6de6af9",
-   "TraceObservabilitySource": "interface:abef6145bf",
+   "TraceObservabilitySource": "interface:fad7a66da3",
    "TracePageOptions": "interface:699b8bcc5a",
    "TraceReadConnection": "interface:9674f06d90",
    "TraceSessionRow": "type:c2544bf7cb",
@@ -147,7 +151,7 @@
    "TraceTimingSource": "interface:277e492224",
    "createTraceObservabilityReader": "function:76523b6b22",
    "createTraceTimingsReader": "function:a4907cd498",
-   "listSessionTraces": "function:9b25c6c237",
+   "listSessionTraces": "function:fe9b8c882f",
    "pruneCompletedTraces": "function:86de0e84a4",
    "readSlowestTraces": "function:0e0e6cf4e4",
    "readTraceLaunches": "function:369f305ff8",
@@ -161,15 +165,15 @@
  "./observability-sqlite-trace/server": {
   "types": "./dist/observability-sqlite-trace/index.d.ts",
   "symbols": {
-   "ResourceSamplerOptions": "interface:424048a01a",
+   "ResourceSamplerOptions": "interface:5d341f55c3",
    "SqliteTraceDiagnostic": "interface:1970df18b8",
    "SqliteTraceFailureFields": "interface:109c1af7dd",
    "SqliteTraceFailureKind": "type:a0d879e562",
    "SqliteTraceFailureObservability": "type:13f2f13f3e",
    "TraceProcessRole": "type:10bb39a964",
-   "createSqliteObservabilityProvider": "function:6d866be678",
-   "createSqliteTraceProvider": "function:3c44c98105",
-   "default": "variable:ee4c89ada8"
+   "createSqliteObservabilityProvider": "function:2d1a24fade",
+   "createSqliteTraceProvider": "function:6e412094c2",
+   "default": "variable:c5e6ed2e52"
   }
  },
  "./package.json": {

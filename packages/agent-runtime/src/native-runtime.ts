@@ -8,7 +8,7 @@ import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import { detectAgents, detectAgentsStream, probeAgentModels } from './detection.js';
 import { resolveAgentLaunch } from './launch.js';
 import { getAgentDef } from './registry.js';
-import { createAcpDiscoveryAdapter } from './model-discovery-adapters.js';
+import { createAcpDiscoveryAdapter, getRuntimeModelDiscoveryDeps } from './model-discovery-adapters.js';
 import { createAgentRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 import type { CapabilityProbeFailureReporter } from './capability-probe-failure.js';
 import { bindRuntimeAgentDef } from './runtime-def-binding.js';
@@ -24,6 +24,7 @@ import {
 
 /** Per-CLI provider keys for a native runtime; see `@jini-ai/agent-runtime/provider-env`. */
 export interface NativeProviderEnvOptions {
+  readonly observability?: Pick<import('@jini-ai/core/contracts/observability').ObservabilityPort, 'reportError' | 'activeTraceparent' | 'recordFinished'>;
   /** Owner opt-in: env names per agent id, or a getter so a settings change applies on the next probe or launch. */
   readonly cliProviderKeys: CliProviderKeys | (() => CliProviderKeys);
   readonly policy?: ProviderEnvPolicy;
@@ -78,14 +79,15 @@ function nativeProviderEnv({ env, options }: { env: RuntimeEnv; options: NativeP
   const policy = options.policy ?? createProviderEnvPolicy();
   const hostEnv = withoutCredentialEnv({ env }, { policy });
   const providerEnv = createProviderEnvResolver({ cliProviderKeys: options.cliProviderKeys, baseEnv: hostEnv, loginShell: options.loginShell }, {
-    ...savedKeyOptions({ options }), policy, source: options.source ?? copyProviderEnvironment({ env }, { policy }),
+    ...savedKeyOptions({ options }), policy, observability: options.observability, source: options.source ?? copyProviderEnvironment({ env }, { policy }),
     isKnownAgent: ({ agentId }) => getAgentDef({ id: agentId }) !== null,
   });
   return { hostEnv, providerEnv };
 }
 
 /** Without the option the host env is copied as-is and no resolver exists. */
-function runtimeHostEnv({ env, options }: { env: RuntimeEnv; options: NativeProviderEnvOptions | undefined }): { hostEnv: RuntimeEnv; providerEnv: ProviderEnvResolver | undefined } {
+function runtimeHostEnv({ env, options }: { env: RuntimeEnv; options: NativeProviderEnvOptions | undefined }, observability: NativeProviderEnvOptions['observability']): { hostEnv: RuntimeEnv; providerEnv: ProviderEnvResolver | undefined } {
+  if (options && observability && !options.observability) options = { ...options, observability };
   return options ? nativeProviderEnv({ env, options }) : { hostEnv: { ...env }, providerEnv: undefined };
 }
 
@@ -101,6 +103,11 @@ function attachCapabilityProbeReporter(
   if (onCapabilityProbeFailure) state.onCapabilityProbeFailure = onCapabilityProbeFailure;
 }
 
+function attachDiscoveryRecorder(state: AgentRuntimeState, observability: NativeProviderEnvOptions['observability']) {
+  if (!observability || state.discoveryDeps?.observability) return;
+  state.discoveryDeps = { ...getRuntimeModelDiscoveryDeps({ state }), observability };
+}
+
 /** Bind existing runtime owners to a host; copies env without performing I/O.
  * @param required - The host's selected environment, used instead of ambient process configuration.
  * @param optional - An existing state, ACP transport, or explicit policies overriding env defaults.
@@ -114,7 +121,7 @@ function attachCapabilityProbeReporter(
  */
 export function createNativeAgentRuntime(
   { env }: { env: RuntimeEnv },
-  options: ExternalDriverOptions & { state?: AgentRuntimeState; acpModelProbe?: AcpModelProbe; codex?: CodexDefOptions; pi?: PiDefOptions;
+  options: ExternalDriverOptions & { observability?: NativeProviderEnvOptions['observability']; state?: AgentRuntimeState; acpModelProbe?: AcpModelProbe; codex?: CodexDefOptions; pi?: PiDefOptions;
     appDataDir?: string | undefined; codexSessionStoreDir?: string | undefined; providerEnv?: NativeProviderEnvOptions;
     /** Told once about each failed CLI `--help` probe. */
     onCapabilityProbeFailure?: CapabilityProbeFailureReporter | undefined } = {},
@@ -123,7 +130,7 @@ export function createNativeAgentRuntime(
     codex: codexOptions = codexDefOptionsFromEnv({ env }), pi = piDefOptionsFromEnv({ env }), appDataDir, codexSessionStoreDir,
     providerEnv: providerOptions,
   } = options;
-  const { hostEnv, providerEnv } = runtimeHostEnv({ env, options: providerOptions });
+  const { hostEnv, providerEnv } = runtimeHostEnv({ env, options: providerOptions }, options.observability);
   const driver = hostDriver({ hostEnv: env, launchEnv: hostEnv, options });
   /** Opted-in values under each agent's configured env; the caller's explicit entries win. */
   async function withProviderEnv(configured: Record<string, Record<string, string>> | undefined, resolveOptions: { agentIds?: readonly string[] } = {}) {
@@ -138,6 +145,7 @@ export function createNativeAgentRuntime(
     state.discoveryDeps = { ...state.discoveryDeps, acp: createAcpDiscoveryAdapter({ probe: acpModelProbe }) };
   }
   state.acpModelProbe = acpModelProbe;
+  attachDiscoveryRecorder(state, options.observability);
   attachCapabilityProbeReporter(state, options);
   const pending = new Set<Promise<unknown>>();
   let disposal: Promise<void> | undefined;
@@ -208,13 +216,13 @@ export interface HostedAgentRuntimeOptions extends ExternalDriverOptions {
 /** Resolve the host's native policies and retain only the remaining options for its executor. */
 export function createHostedAgentRuntime<Options extends HostedAgentRuntimeOptions>(
   { env, hostOptions }: { env: RuntimeEnv; hostOptions: Options },
-  { appDataDir, onCapabilityProbeFailure }: { appDataDir?: string | undefined; onCapabilityProbeFailure?: CapabilityProbeFailureReporter | undefined } = {},
+  { appDataDir, observability, onCapabilityProbeFailure }: { observability?: NativeProviderEnvOptions['observability']; appDataDir?: string | undefined; onCapabilityProbeFailure?: CapabilityProbeFailureReporter | undefined } = {},
 ) {
   const { runtimeState, codexDisablePlugins, piGracefulShutdownMs, codexSessionStoreDir,
     allowExternalDriver, isPackaged, externalDriverTimeoutMs, ...executorOptions } = hostOptions;
   // Only absence inherits the native policy. Explicit false and zero are intentional overrides.
   const runtime = createNativeAgentRuntime({ env }, {
-    appDataDir, codexSessionStoreDir, allowExternalDriver, isPackaged, externalDriverTimeoutMs, onCapabilityProbeFailure,
+    appDataDir, observability, codexSessionStoreDir, allowExternalDriver, isPackaged, externalDriverTimeoutMs, onCapabilityProbeFailure,
     ...(runtimeState ? { state: runtimeState } : {}),
     ...(codexDisablePlugins !== undefined ? { codex: { disablePlugins: codexDisablePlugins } } : {}),
     ...(piGracefulShutdownMs !== undefined ? { pi: { gracefulShutdownMs: piGracefulShutdownMs } } : {}),

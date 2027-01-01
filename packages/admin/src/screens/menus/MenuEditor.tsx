@@ -13,7 +13,7 @@ import { MenuModeTabs, type MenuTabStrip } from "./MenuModeTabs.js";
  *
  * v1 scope: a simple recursive nested-list UI — each item shows its
  * label/target-kind/target-value with add-child/remove/reorder controls.
- * No drag-and-drop.
+ * Drag-and-drop reordering uses useMenuTreeDrag alongside the move controls.
  *
  * Every piece of state and every API call lives in `hooks/use-menu-editor.hooks.ts`; see that
  * file's header for why. What stays in this folder's markup files is presentation only:

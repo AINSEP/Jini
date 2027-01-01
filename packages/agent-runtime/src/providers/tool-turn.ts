@@ -1,10 +1,11 @@
+import { runResponsesTurn } from './openai-responses.js';
 import { bindDeleteTurn, prepareDeleteMessage, type DeleteAction } from '../delete-message.js';
 import { runAnthropicToolTurn, type AnthropicMessageParam, type AnthropicToolCall, type AnthropicToolResultContentBlock, type AnthropicToolDef } from './anthropic-messages.js';
 import { runAzureToolTurn } from './azure-chat.js';
 import { runGoogleToolTurn, type GoogleContent, type GoogleToolCall, type GoogleToolDef, type GoogleToolResultPart } from './google-messages.js';
 import { runOpenAiToolTurn } from './openai-chat.js';
 import { type OpenAiContentPart, type OpenAiFunctionToolDef, type OpenAiMessageParam, type OpenAiToolCall } from './openai-chat-types.js';
-import type { ProviderTurnAdapters, ProviderTurnEvent, ProviderToolCall, ProviderToolResult, ProviderToolDescriptor, ProviderToolTurnInput, ProviderToolTurnResult, ProviderToolTurnOptions, ProviderToolSnapshotOptions, ProviderProtocol } from './tool-turn-types.js';
+import type { ProviderTurnAdapters, ProviderTurnEvent, ProviderToolCall, ProviderToolResult, ProviderToolDescriptor, ProviderToolTurnInput, ProviderToolTurnResult, ProviderToolTurnOptions, ProviderToolSnapshotOptions, ProviderEndpoint, ProviderProtocol } from './tool-turn-types.js';
 import { createToolNameMap } from '@jini-ai/core/tool-exposure';
 import { compileOperationSchema, type CompiledOperationSchema } from './operation-schema.js';
 import { withSchemaNote } from '@jini-ai/core/provider-tool-schema';
@@ -13,15 +14,22 @@ export { compileOperationSchema } from './operation-schema.js';
 export type { CompiledOperationSchema, OperationSchemaFallbackReason } from './operation-schema.js';
 export { googleParametersOf, sanitizeGoogleSchema, findNumericEnumPaths, coerceNumericEnumStringsToNumbers } from './google-schema.js';
 /** Existing provider loops, ready for host composition; callers may replace any adapter. */
-export const providerTurnAdapters: ProviderTurnAdapters = Object.freeze({ anthropic: runAnthropicToolTurn, openai: runOpenAiToolTurn, azure: runAzureToolTurn, google: runGoogleToolTurn });
-type InternalTurnInput = ProviderToolTurnInput & ProviderToolTurnOptions;
+export const providerTurnAdapters: ProviderTurnAdapters = Object.freeze({ anthropic: runAnthropicToolTurn, openai: runOpenAiToolTurn, 'openai-responses': runResponsesTurn, azure: runAzureToolTurn, google: runGoogleToolTurn });
+type InternalTurnInput = ProviderToolTurnInput<ProviderEndpoint> & ProviderToolTurnOptions;
 /** A stored, free-form provider string narrowed to a protocol the default adapters can dispatch, or
  * null when it names something else. Case- and whitespace-insensitive because the stored column is
  * free-form. The adapters themselves own the supported protocols; no second allowlist lives here.
  * @complexity O(n) in provider length. */
-export function resolveProviderProtocol({ provider }: { provider: string }, _optional = {}): ProviderProtocol | null {
+export function resolveProviderProtocol(required: { provider: string }, options: { includeResponses: true }): ProviderEndpoint | null;
+export function resolveProviderProtocol(required: { provider: string }, options?: {}): ProviderProtocol | null;
+export function resolveProviderProtocol({ provider }: { provider: string }, options: { includeResponses?: boolean } = {}): ProviderEndpoint | null {
   const normalized = provider.trim().toLowerCase();
-  return Object.hasOwn(providerTurnAdapters, normalized) ? normalized as ProviderProtocol : null;
+  if (normalized === 'openai-responses' && !options.includeResponses) return null;
+  return Object.hasOwn(providerTurnAdapters, normalized) ? normalized as ProviderEndpoint : null;
+}
+
+function schemaProtocol(endpoint: ProviderEndpoint): ProviderProtocol {
+  return endpoint === 'openai-responses' ? 'openai' : endpoint;
 }
 /** Appends the one-line current date to `system` unless `datePrompt` is `false`. Date only, in `timeZone`
  * (default: Intl's resolved zone), so the text is stable for the whole local day.
@@ -142,13 +150,13 @@ function createToolProjection(input: InternalTurnInput, _options = {}) {
     const descriptors = input.getToolSnapshot?.() ?? input.tools;
     pinWireNames(descriptors, names);
     return descriptors.map(descriptor => {
-      const operation = compileOperationSchema({ schema: descriptor.inputSchema, protocol: input.protocol }, { strict });
+      const operation = compileOperationSchema({ schema: descriptor.inputSchema, protocol: schemaProtocol(input.protocol) }, { strict });
       const name = names.get(descriptor.id)!;
       published.set(name, { id: descriptor.id, operation });
       const diagnosticKey = `${descriptor.id}:${operation.fallbackReason}`;
       if (reportFallback && operation.fallbackReason && !reported.has(diagnosticKey)) {
         reported.add(diagnosticKey);
-        input.onSchemaFallback?.({ toolId: descriptor.id, protocol: input.protocol, reason: operation.fallbackReason });
+        input.onSchemaFallback?.({ toolId: descriptor.id, protocol: schemaProtocol(input.protocol), reason: operation.fallbackReason });
       }
       const description = withSchemaNote(descriptor.description, operation.note);
       return { name, ...(description !== undefined ? { description } : {}), operation };
@@ -171,7 +179,7 @@ function createToolProjection(input: InternalTurnInput, _options = {}) {
       if (!published.has(call.name)) {
         // MOVE: Refusal auditing must stay separate from execution so a policy change during
         // the callback cannot authorize a call whose name was never published this turn.
-        const refusal = await input.onUnexposedToolCall?.({ toolName: call.name, callId: call.id, input: call.input, protocol: input.protocol });
+        const refusal = await input.onUnexposedToolCall?.({ toolName: call.name, callId: call.id, input: call.input, protocol: schemaProtocol(input.protocol) });
         return { isError: true, content: refusal?.text ?? 'Tool is not exposed in this turn.' };
       }
       return dispatch(call);
@@ -221,15 +229,28 @@ type AdapterLoopEvent = Parameters<Parameters<ProviderTurnAdapters['anthropic']>
   | Parameters<Parameters<ProviderTurnAdapters['openai']>[0]['onEvent']>[0]
   | Parameters<Parameters<ProviderTurnAdapters['google']>[0]['onEvent']>[0];
 
+function hasAnswer(event: AdapterLoopEvent): boolean {
+  return event.type === 'tool_use' || (event.type === 'text_delta' && Boolean(event.delta.trim()));
+}
+
 /** Projects adapter events and retains the adapter end reason, which overrides the raw stop code. */
 function forwardAdapterEvents(
   { input, projection }: { input: InternalTurnInput; projection: ReturnType<typeof createToolProjection> },
   { errorFromContentPrefix = false }: { errorFromContentPrefix?: boolean } = {},
 ) {
   let endReason: string | null = null;
+  // Google already validates the candidate against its own finish reason.
+  let needsAnswer = input.protocol !== 'google';
   const onEvent = (event: AdapterLoopEvent): void => {
     if (event.type === 'fabricated_role_marker') return;
-    if (event.type === 'end') endReason = event.reason;
+    if (hasAnswer(event)) needsAnswer = false;
+    if (event.type === 'end') {
+      if (needsAnswer && event.reason === 'stop') {
+        projection.onEvent({ type: 'error', message: 'Provider returned no text or tool calls' });
+        event = { type: 'end', reason: 'error' };
+      }
+      endReason = event.reason;
+    }
     if (event.type === 'tool_result') {
       const content = describeToolResultContent(event.content);
       input.onEvent({ type: 'tool_result', toolUseId: event.toolUseId, content, isError: event.isError || (errorFromContentPrefix && content.startsWith(TOOL_ERROR_PREFIX.trimEnd())) });
@@ -309,9 +330,10 @@ async function runOpenAiCompatibleTurn(input: InternalTurnInput, _options = {}):
     ...(input.signal ? { signal: input.signal } : {}),
   };
   // runAzureTurn checks the endpoint before projection or adapter work.
+  const adapter = input.protocol === 'openai-responses' ? input.adapters['openai-responses'] ?? runResponsesTurn : input.adapters.openai;
   const result = await (input.protocol === 'azure'
     ? input.adapters.azure({ ...required, baseUrl: input.baseUrl! }, optional)
-    : input.adapters.openai(required, { ...(input.baseUrl ? { baseUrl: input.baseUrl } : {}), ...optional }));
+    : adapter(required, { ...(input.baseUrl ? { baseUrl: input.baseUrl } : {}), ...optional }));
   return normalizeTurnResult(result, forward.endReason());
 }
 async function runAzureTurn(input: InternalTurnInput): Promise<ProviderToolTurnResult> {
@@ -406,7 +428,7 @@ async function runGoogleTurn(input: InternalTurnInput): Promise<ProviderToolTurn
  * stop. Anthropic alone requires a max-token default when omitted, so the shared mapping supplies it.
  * Provider-internal fabricated-role-marker diagnostics are filtered because the client has no event case.
  */
-export async function runProviderToolTurn(required: ProviderToolTurnInput, optional: ProviderToolTurnOptions = {}): Promise<ProviderToolTurnResult> {
+export async function runProviderToolTurn(required: ProviderToolTurnInput<ProviderEndpoint>, optional: ProviderToolTurnOptions = {}): Promise<ProviderToolTurnResult> {
   const input: InternalTurnInput = { ...optional, ...required, system: withCurrentDate({ system: required.system, datePrompt: optional.datePrompt }) };
   if (!input.deleteApproval) return dispatchTurn(input);
   const controller = new AbortController();
@@ -427,6 +449,7 @@ function dispatchTurn(input: InternalTurnInput) {
   switch (input.protocol) {
     case "anthropic":
       return runAnthropicTurn(input);
+    case "openai-responses":
     case "openai":
       return runOpenAiCompatibleTurn(input);
     case "azure":

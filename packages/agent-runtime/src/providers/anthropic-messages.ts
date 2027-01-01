@@ -86,9 +86,10 @@ import { createStrictToolRetry } from './openai-chat.js';
 import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { emitPendingToolUseEvents, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
+import { emitPendingToolUseEvents, publishToolLoopExit, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
 import { omitKeys } from '@jini-ai/core/records';
+import { recordedToolContent } from './recorded-tool-content.js';
 
 export interface AnthropicTextBlockParam {
   readonly type: 'text';
@@ -676,7 +677,7 @@ export async function executeAnthropicToolCalls({ executeTool, calls, onEvent }:
   for (const call of calls) {
     const rawResult = await executeTool(call);
     const result = guardToolResult({ result: rawResult });
-    onEvent({ type: 'tool_result', toolUseId: call.id, content: result.content, isError: result.isError ?? false });
+    onEvent({ type: 'tool_result', toolUseId: call.id, content: recordedToolContent({ content: result.content }), isError: result.isError ?? false });
     toolResultBlocks.push({
       type: 'tool_result',
       tool_use_id: call.id,
@@ -703,21 +704,24 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
   while (true) {
     const outcome = await runSingleAnthropicRequest(options, messages, emitEnd, retry);
     lastStopReason = outcome.stopReason;
+    endGuard.checkCompletion(outcome.stopReason, () => {
+      options.onEvent({ type: 'error', message: 'Anthropic stream ended before a stop reason' });
+    });
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.stopReason === 'tool_use', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }, { finishReason: outcome.stopReason }) });
     if (verdict.stop || !executeTool) {
       // A completed provider request still reports its calls at the host tool-step limit.
       // Output truncation can cut the arguments short, so that verdict publishes none.
-      if (verdict.emit === 'stop' || verdict.emit === 'max_tool_turns') {
-        emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
-      }
-      if (verdict.emit) emitEnd(verdict.emit);
+      publishToolLoopExit({ verdict, emitEnd, toolCalls: outcome.toolCalls, onEvent: options.onEvent });
       break;
     }
     toolTurns += 1;
     emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
 
     const assistantContent = buildAnthropicAssistantContent({ text: outcome.text, toolCalls: outcome.toolCalls });
-    const toolResultBlocks = await executeAnthropicToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });
+    const batch = await endGuard.runTools(options.signal, executeTool, guarded =>
+      executeAnthropicToolCalls({ executeTool: guarded, calls: outcome.toolCalls, onEvent: options.onEvent }));
+    if (!batch) return { stopReason: lastStopReason, toolTurns };
+    const toolResultBlocks = batch;
 
     messages = [
       ...messages,

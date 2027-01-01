@@ -12,12 +12,14 @@ export type BuiltInTheme = {
   fonts?: Readonly<Record<string, Uint8Array>>;
 };
 export type ImportedTheme = {
+  /** Pasted CSS on top of a built-in theme. */
+  layer?: true;
   id: string; name: string; base: string; css: string;
   description?: string; preview?: Preview; fonts?: ThemeFont[];
   backdrop?: ThemeBackdrop; layout?: ThemeLayout;
 };
 
-export type AppearanceSettings = { theme: string; mode: ColorMode; font: string; accent: string | null };
+export type AppearanceSettings = { theme: string; mode: ColorMode; font: string; accent: string | null; schemeAccents?: { light: string; dark: string } | null };
 export type ThemeTokenOverrides = Partial<Record<Scheme, Record<string, string>>>;
 export type TokenOverrides = Record<string, ThemeTokenOverrides>;
 export type TokenOverridePatch =

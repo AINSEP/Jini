@@ -1,3 +1,5 @@
+import { verifiedOfferPolicy } from '@jini-ai/core/contracts/agents';
+import { createLaunchTempDirectory } from '@jini-ai/platform/process';
 import { promises as fsPromises } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -155,8 +157,7 @@ async function stageFolderLimitedRuntime({ scope, input, def, launch, spawnEnv, 
   const preparation = filesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
   if (preparation) await preparation;
   if (supported === false) {
-    input.filesystemNotice = 'files and shell are not folder-limited for this agent';
-    scope.logger.warn({ message: input.filesystemNotice });
+    await reportUnsupportedFolders(scope, input);
     filesystemAdapter.unsupported({ input });
     delete input.filesystemRoot;
     return null;
@@ -356,12 +357,12 @@ export async function prepareSystemPromptOverlayFileIfNeeded({ input, deps }: { 
 
 /** A fresh, randomly named directory under `os.tmpdir()`: the real staging location. */
 function defaultMkdtempInTmpdir(prefix: string): Promise<string> {
-  return fsPromises.mkdtemp(join(tmpdir(), prefix));
+  return createLaunchTempDirectory({ prefix: join(tmpdir(), prefix) });
 }
 
 /** Only include declared capability restrictions; absence has a distinct downstream contract. */
 function nativeCapabilityInput({ input }: { input: AgentExecutorRunInput }, _options = {}) {
-  return { ...(input.nativeCapabilities !== undefined ? { nativeCapabilities: input.nativeCapabilities } : {}) };
+  return input.nativeCapabilities !== undefined ? { nativeCapabilities: input.nativeCapabilities } : {};
 }
 
 /** Paths are available only after staging; retain the strategy gate for instructions files. */
@@ -509,7 +510,9 @@ export async function prepareLaunchInvocation({ scope, prepared, baseArgs, child
   // quote-escaped. Both are no-ops off-Windows / for non-argv-bound defs.
   await guardWindowsCommandLineBudget({ input: { runId: input.runId, def, launchPath: launch.launchPath, args }, deps: { windowsCmdShimBudget: (required) => scope.agentRuntime.launch.windowsCmdShimBudget(required), windowsDirectExeBudget: (required) => scope.agentRuntime.launch.windowsDirectExeBudget(required), releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } });
 
-  const invocation = await prepareRunCommand({ command: launch.launchPath, args, env: childEnv, runId: input.runId }, {
+  const policy = verifiedOfferPolicy(def.id);
+  const launchArgs = policy ? [...args, ...policy.diagnosticArgs] : args;
+  const invocation = await prepareRunCommand({ command: launch.launchPath, args: launchArgs, env: childEnv, runId: input.runId }, {
     createInvocation: scope.createCommandInvocation, release: releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn,
   });
   // The selection is reported only once the candidate and the final invocation are validated, and
@@ -517,4 +520,13 @@ export async function prepareLaunchInvocation({ scope, prepared, baseArgs, child
   await confirmArgvPromptSelection({ runId: input.runId, def, variants: input.argvPromptVariants, selectedId, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn });
 
   return { prepared, childEnv, invocation, cli: { command: launch.launchPath, args }, personalServers };
+}
+
+async function reportUnsupportedFolders(scope: ExecutorScope, input: MutableRunInput): Promise<void> {
+  input.filesystemNotice = input.readOnlyExtraDirs?.length
+    ? 'This engine cannot enforce read-only folder access. No extra folders were granted. Its files and shell are not folder-limited.'
+    : 'files and shell are not folder-limited for this agent';
+  if (input.readOnlyExtraDirs?.length) await scope.lifecycle.emit({ runId: input.runId,
+    input: { event: 'agent', data: { type: 'status', label: input.filesystemNotice } } });
+  scope.logger.warn({ message: input.filesystemNotice });
 }

@@ -516,3 +516,11 @@ it('commits reported matches with the pending delivery checkpoint and reloads th
   const other = createSqliteRoutineStore({ db: reopened.db, scope: 'b' });
   expect(other.persistence.readReportedMatches?.({ routineId: routine.id })).toEqual([]);
 });
+
+it('keeps cursor parsing failures separate from the public explanation', async () => {
+  const { store } = fixture();
+  const cursor = Buffer.from('private data').toString('base64url');
+  await expect(store.listRuns({ routineId: 'r' }, { cursor })).rejects.toMatchObject({
+    message: 'Invalid routine history cursor', cause: expect.any(SyntaxError),
+  });
+});

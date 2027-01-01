@@ -99,7 +99,9 @@ agent is told that nobody can answer.
 
 ## Models and reasoning
 
-`reasoningEffort` is passed to the provider by both engines. Before an agent exists, the root entry
+`reasoningEffort` is passed to the provider by both engines. A model that explicitly lacks reasoning or
+lists other effort levels fails the turn before a provider request. Supply `loadCatalog` to reuse
+a host catalog. Unknown models can still take an effort. Before an agent exists, the root entry
 answers what a settings screen needs, without either engine installed:
 
 ```ts

@@ -1,6 +1,6 @@
 import { normalizePostAuthor, normalizeShowPostAuthor } from "@jini-ai/cms/posts/post-write-fields";
 import type { isDeepStrictEqual } from "node:util";
-import { optionalBoolean, ToolInputError } from "@jini-ai/core";
+import { optionalBoolean, optionalString, ToolInputError } from "@jini-ai/core";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { PostStatus, PublicPostKind } from "@jini-ai/cms/core";
 import { isPublicPost, PostNotFoundError, type PostRecord, type PublicPostRecord } from "@jini-ai/cms/posts/post";
@@ -18,6 +18,7 @@ interface PostUpdatePatch {
   showAuthor?: boolean | undefined;
   featured?: boolean | undefined;
   templateChoice?: string | null | undefined;
+  publishedAt?: string | null | undefined;
   publishAt?: string | null | undefined;
 }
 
@@ -29,7 +30,7 @@ interface PostUpdatePatch {
  */
 export function parseUpdatePatch(input: Record<string, unknown>): PostUpdatePatch {
   const title = optionalNonEmptyString({ input, key: "title" });
-  const slug = optionalNonEmptyString({ input, key: "slug" });
+  const slug = optionalString({ input, key: "slug" });
   const bodyJson = optionalBodyJson({ input, key: "bodyJson" });
   const status = optionalPostStatus(input);
   // Tri-state, forwarded as-is: `updatePost` itself keeps the stored value for `undefined`
@@ -41,7 +42,7 @@ export function parseUpdatePatch(input: Record<string, unknown>): PostUpdatePatc
   if (templateChoice !== undefined && templateChoice !== null && typeof templateChoice !== "string") {
     throw new ToolInputError({ message: "content_post_update: template must be a filename from content_post_preview.availableTemplates, an empty string for no template, or null to reset the choice. Nothing was changed." });
   }
-  return { title, slug, bodyJson, status, author, showAuthor, featured, templateChoice, publishAt: optionalPublishAt(input) };
+  return { title, slug, bodyJson, status, author, showAuthor, featured, templateChoice, publishedAt: optionalPublishAt({ publishAt: input.publishedAt }), publishAt: optionalPublishAt(input) };
 }
 
 /** Refuses an update that sends no field to change. @throws {ToolInputError} Naming every accepted field. */
@@ -129,19 +130,26 @@ export function assertHtmlBodyUnchanged(required: { id: string; existing: PostRe
  * cleared schedule or image back too. `templateChoice` is recorded only when the call sends one.
  * @complexity O(1).
  */
-export function updateInverse(required: { existing: PostRecord; templateChoice: string | null | undefined; featured?: boolean | undefined }) {
+export function updateInverse(required: { existing: PostRecord; templateChoice: string | null | undefined; publishedAt?: string | null | undefined; featured?: boolean | undefined }) {
   const { existing, templateChoice, featured } = required;
   return {
     title: existing.title,
     slug: existing.slug,
     bodyJson: existing.bodyJson,
     status: existing.status,
-    publishAt: existing.publishAt ?? null,
+    ...publicationDatesForUndo(existing, 'publishedAt' in required ? required.publishedAt : null),
     featuredMediaId: existing.featuredMediaId ?? null,
     author: existing.author ?? null,
     showAuthor: existing.showAuthor ?? false,
     // Only capture this field for a featured edit so older schemas remain writable.
     ...(featured !== undefined ? { featured: existing.featured ?? false } : {}),
     ...(templateChoice !== undefined ? { templateChoice: existing.templateChoice ?? null } : {}),
+  };
+}
+
+function publicationDatesForUndo(existing: PostRecord, publishedAt: string | null | undefined) {
+  return {
+    publishAt: existing.publishAt ?? null,
+    ...(publishedAt !== undefined ? { publishedAt: existing.publishedAt ?? null } : {}),
   };
 }

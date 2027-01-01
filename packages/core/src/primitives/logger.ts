@@ -1,11 +1,7 @@
 import { describeErrorForLog, describeErrorParts } from '../model-facing-tool-errors.js';
 
-/** Host-independent logging contract: diagnostics travel as optional structured data. */
-export interface Logger {
-  info(required: { message: string }, optional?: { meta?: Record<string, unknown>; error?: unknown }): void;
-  warn(required: { message: string }, optional?: { meta?: Record<string, unknown>; error?: unknown }): void;
-  error(required: { message: string }, optional?: { meta?: Record<string, unknown>; error?: unknown }): void;
-}
+import type { Logger } from './logger-contract.js';
+export type { Logger } from './logger-contract.js';
 
 /** One log call exactly as the caller made it, original error objects included. */
 export interface LogDiagnosticRecord {

@@ -87,11 +87,16 @@ async function start(context: Context, request: Request, url: URL): Promise<Resp
   if (!open || request.signal.aborted) return noStream();
   const { table } = context;
   const id = crypto.randomUUID();
-  const channel = partialChannel(() => table.drop(id));
-  const entry: HttpStreamEntry = { sampleRate, startedAt: context.now(), samples: 0, charged: 0, finishing: false, end: channel.end };
+  const disconnect = () => table.drop(id);
+  const channel = partialChannel(disconnect);
+  const end = () => {
+    request.signal.removeEventListener("abort", disconnect);
+    channel.end();
+  };
+  const entry: HttpStreamEntry = { sampleRate, startedAt: context.now(), samples: 0, charged: 0, finishing: false, end };
   if (!table.add(id, entry)) return noStream();
   // A caller that disconnects takes its stream with it.
-  request.signal.addEventListener("abort", () => table.drop(id), { once: true });
+  request.signal.addEventListener("abort", disconnect, { once: true });
   channel.send({ streamId: id } satisfies StreamStartedLine);
   const onPartial = (text: string) => { if (table.get(id)) channel.send({ partial: text.slice(0, MAX_PARTIAL_CHARS) } satisfies StreamPartialLine); };
   const stream = await orFallback({ work: () => open({ sampleRate, onPartial }), fallback: undefined, step: "open a live recognizer" }, { observe: logProblem });
@@ -137,13 +142,15 @@ async function finish({ table }: Context, request: Request, url: URL): Promise<R
   const entry = liveEntry(table, id);
   if (!entry) return json({ error: "No live recording to finish." }, 409);
   table.finishing(entry);
-  request.signal.addEventListener("abort", () => table.drop(id), { once: true });
+  const disconnect = () => table.drop(id);
+  request.signal.addEventListener("abort", disconnect, { once: true });
   try {
     return json(await entry.stream!.finish());
   } catch (error) {
     logProblem({ error, step: "finish a live recording" });
     return json({ error: "The recording could not be transcribed. Try recording again." }, 500);
   } finally {
+    request.signal.removeEventListener("abort", disconnect);
     table.drop(id);
   }
 }

@@ -1,5 +1,5 @@
 import { runErrorPayload, safeStderrChunk, heldStderrPiece } from './run-failure.js';
-import { keepTextEnd, redactSecrets, redactStandaloneCardNumbers } from '@jini-ai/core/redaction';
+import { fromThrown, keepTextEnd, redactSecrets, redactStandaloneCardNumbers } from '@jini-ai/core/redaction';
 import { RUN_PROTOCOL_VERSION, isTerminalRunState } from '@jini-ai/protocol';
 import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
 import type { EventLog, EventLogEntry } from './event-log.js';
@@ -98,13 +98,23 @@ export function toolRecordedDurableChange(data: unknown): boolean {
   return payload?.type === 'tool_result' && payload.workSaved === true;
 }
 
+function rememberFailure(record: RunRecord, runEvent: RunProtocolEvent) {
+  if (runEvent.kind === 'error') {
+    if (runEvent.payload.failure) record.lastFailure = runEvent.payload.failure;
+    else delete record.lastFailure;
+  }
+  if (runEvent.kind === 'agent' && ['text_delta', 'thinking_delta', 'tool_use'].includes(runEvent.payload.type)) {
+    delete record.lastFailure;
+  }
+}
+
 export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
   return async function appendEvent({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): Promise<RunProtocolEvent> {
     const stderr = event === 'stderr' ? safeStderrChunk(record, (data as { chunk: string }).chunk) : undefined;
     const entry = await eventLog.append({ runId, event, data: stderr === undefined ? loggedData({ runId, record, event, data }) : { chunk: stderr.shown } });
     if (stderr !== undefined) commitStderr(record, stderr);
     const runEvent = toRunEvent({ runId, entry });
-    if (runEvent.kind === 'error' && runEvent.payload.failure) record.lastFailure = runEvent.payload.failure;
+    rememberFailure(record, runEvent);
     // Only a committed canonical tool result can establish that work was saved.
     if (runEvent.kind === 'agent' && toolRecordedDurableChange(runEvent.payload)) record.workSaved = true;
     record.timing?.observe(runEvent, record.readSecrets);
@@ -136,11 +146,16 @@ function recordedAgentPayload(record: RunRecord, data: RunAgentPayload): RunAgen
 type RecordedToolResult = Extract<RunAgentPayload, { type: 'tool_result' }>;
 
 function safeChildThreads(record: RunRecord, data: RecordedToolResult): RecordedToolResult {
-  if (!Array.isArray(data.childThreads) || record.readSecrets === undefined) return data;
+  if (!Array.isArray(data.childThreads)) return data;
   const { childThreads, ...result } = data;
-  const exactSecrets = record.readSecrets();
+  const exactSecrets = record.readSecrets === undefined ? [] : record.readSecrets();
   if (exactSecrets === undefined) return result;
-  const safe = childThreads.filter(({ threadId }) => redactSecrets({ input: threadId }, { exactSecrets }) === threadId);
+  const safe = childThreads.flatMap(child => {
+    const { threadId, status } = child;
+    if (redactSecrets({ input: threadId }, { exactSecrets }) !== threadId) return [];
+    const { nativeEventType, nativeEventText } = fromThrown({ error: child }, { exactSecrets, redactCards: true });
+    return [{ threadId, ...(status && { status }), ...(nativeEventType && { nativeEventType }), ...(nativeEventText && { nativeEventText }) }];
+  });
   return safe.length === 0 ? result : { ...result, childThreads: safe };
 }
 

@@ -1,3 +1,5 @@
+import { settleTracker } from '@jini-ai/core/errors/idioms';
+import { redactThrownText, withPrivateCause } from '@jini-ai/core/redaction';
 import { ToolInputError } from "@jini-ai/core";
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 import {
@@ -64,7 +66,7 @@ const DEADLINE_MESSAGE = "fetch_live_url: fetching the live page exceeded 15000m
  * normalizes saved URLs to origins; embedded credentials never become an allowed origin. */
 function liveAddress({ raw }: { raw: string }, _optional = {}): URL {
   let url: URL;
-  try { url = new URL(raw); } catch { throw new ToolInputError({ message: "fetch_live_url: a saved live address is invalid. Correct the publishing address and retry." }); }
+  try { url = new URL(raw); } catch (cause) { throw withPrivateCause({ error: new ToolInputError({ message: "fetch_live_url: a saved live address is invalid. Correct the publishing address and retry." }), cause }); }
   if (url.protocol !== "https:" || url.port !== "" || url.username || url.password) throw new ToolInputError({ message: "fetch_live_url: live origins must use HTTPS on port 443 without credentials." });
   return url;
 }
@@ -162,7 +164,10 @@ function selectLiveAddress({ known, requested }: { known: readonly KnownLiveAddr
 function resolveLivePath({ path, origin, reservedSegments }: { path: string; origin: string; reservedSegments: ReadonlySet<string> }, _optional = {}): string {
   try { return resolveSitePath({ raw: path, base: origin, reservedSegments }); }
   catch (error) {
-    if (error instanceof PublishedPagePathError) throw new ToolInputError({ message: `fetch_live_url: ${error.message}` });
+    if (error instanceof PublishedPagePathError) {
+      const { message } = redactThrownText({ error }, { causes: false });
+      throw withPrivateCause({ error: new ToolInputError({ message: `fetch_live_url: ${message ?? 'Invalid live path'}` }), cause: error });
+    }
     throw error;
   }
 }
@@ -180,7 +185,7 @@ function initialLiveUrl({ path, origin, basePath, reservedSegments }: {
 function redirectTarget({ location, current, origin, basePath, reservedSegments }: { location: string; current: string; origin: string; basePath: string; reservedSegments: ReadonlySet<string> }, _optional = {}): string | null {
   let next: URL;
   try { next = new URL(location, current); }
-  catch { throw new ToolInputError({ message: "fetch_live_url: the live site returned an invalid redirect address. Check the hosting service before retrying." }); }
+  catch (cause) { throw withPrivateCause({ error: new ToolInputError({ message: "fetch_live_url: the live site returned an invalid redirect address. Check the hosting service before retrying." }), cause }); }
   if (next.origin !== origin) return null;
   if (next.username || next.password) throw new ToolInputError({ message: "fetch_live_url: redirects with embedded credentials are refused." });
   const rawPath = location.replace(/^(?:[a-z][a-z0-9+.-]*:)?\/\/[^/?#]*/i, "").split("#")[0]!; // split always returns a first piece
@@ -259,11 +264,11 @@ async function sendPage({ deps, url, signal, timeoutMs, maxResponseBytes }: { de
   const started = Date.now();
   try {
     const response = await deps.httpClient.send({ method: "GET", url, headers: {}, timeoutMs, signal, maxResponseBytes });
-    deps.observeFetch?.({ origin: new URL(url).origin, status: response.status, durationMs: Date.now() - started, outcome: "response" });
+    observePage(deps, { origin: new URL(url).origin, status: response.status, durationMs: Date.now() - started, outcome: "response" });
     return response;
   } catch (error) {
-    deps.observeFetch?.({ origin: new URL(url).origin, durationMs: Date.now() - started, outcome: deps.isEgressRefusal(error) ? "refused" : "failed" });
-    if (deps.isEgressRefusal(error)) throw new ToolInputError({ message: `fetch_live_url: ${error.callerSafeMessage}` });
+    observePage(deps, { origin: new URL(url).origin, durationMs: Date.now() - started, outcome: deps.isEgressRefusal(error) ? "refused" : "failed" });
+    if (deps.isEgressRefusal(error)) throw withPrivateCause({ error: new ToolInputError({ message: `fetch_live_url: ${error.callerSafeMessage}` }), cause: error });
     if (signal.aborted) throw new ToolInputError({ message: DEADLINE_MESSAGE });
     throw error;
   }
@@ -279,4 +284,9 @@ async function awaitWithDeadline<T>({ work, signal }: { work: Promise<T>; signal
       if (signal.aborted) abort();
     })]);
   } finally { if (abort) signal.removeEventListener("abort", abort); }
+}
+
+function observePage(deps: FetchLiveUrlDeps, event: Parameters<NonNullable<FetchLiveUrlDeps['observeFetch']>>[0]) {
+  /* Page results belong to the transport. */
+  settleTracker({ end: () => deps.observeFetch?.(event) });
 }

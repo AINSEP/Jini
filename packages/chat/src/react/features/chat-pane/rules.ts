@@ -1,6 +1,6 @@
 import { resolveChatPaneReadiness, type ReadinessAgent } from './readiness.js';
 import { concreteModelOptions, defaultReasoningFor, modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
-import { isRetiredAgentId } from '@jini-ai/core/contracts/agents';
+import { isOpenCodeAgent, isRetiredAgentId } from '@jini-ai/core/contracts/agents';
 import { configuredPickerModel, isConcretePickerModel } from './model-options.js';
 import type { ChatMessage } from '@jini-ai/chat';
 import { isTerminalRunStatus } from '../../../core/messages.js';
@@ -33,7 +33,7 @@ function selectionOf({ agentId, model, reasoning }: {
 }
 
 export function isSelectableAgent(agent: ChatPaneAgent): boolean {
-  return !agent.retiredReason && !isRetiredAgentId({ id: agent.id }) && agent.available !== false;
+  return !agent.retiredReason && (agent.includeRetiredAgent === true || !isRetiredAgentId({ id: agent.id })) && agent.available !== false;
 }
 
 /** A saved alias names its resolved model. A concrete custom model passes through when the agent
@@ -44,7 +44,7 @@ function resolveRequestedModel({ agent, requested, fallback }: {
   fallback: string | undefined;
 }): string | undefined {
   const model = agent.models?.find(row => row.id === requested)?.resolvedId ?? requested;
-  const acceptsCustom = agent.supportsCustomModel && agent.supportsConcreteModelSelection !== false;
+  const acceptsCustom = (agent.supportsCustomModel || isOpenCodeAgent(agent.id)) && agent.supportsConcreteModelSelection !== false;
   if (model && acceptsCustom && isConcretePickerModel({ id: model })) return model;
   return validatedOptionId(concreteModelOptions(agent), model, fallback);
 }
@@ -53,6 +53,8 @@ export function defaultChatPaneSelection({ agent }: { agent: ChatPaneAgent }): C
   // Legacy hosts without structured resolution retain their first-concrete-entry behavior.
   // Use that fallback for unresolved native defaults too: an off-list alias must not strand
   // a usable catalog. The picker still excludes aliases without concrete model evidence.
+  // Keep Default implicit so a displayed free offer never becomes a user pin.
+  if (isOpenCodeAgent(agent.id)) return { agentId: agent.id };
   const fallback = agent.requireExplicitModelChoice ? undefined : concreteModelOptions(agent)[0]?.id;
   const model = configuredPickerModel(agent) || fallback;
   // The level the CLI runs at when no effort is named, so the picker shows what a run will get.

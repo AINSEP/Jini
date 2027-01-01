@@ -34,6 +34,7 @@ import type {
  */
 const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set(CLAUDE_REASONING_OPTIONS.map(option => option.id));
 
+// Historical selection criteria for the static rows replaced by live discovery.
 /**
  * The list a picker renders when nothing live is available — no `~/.config/mms/model-routes.json`,
  * the CLI's own picker catalog unreadable (see `claude-code-models.ts`), and no `ANTHROPIC_API_KEY`
@@ -61,36 +62,30 @@ const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set(CLAUDE_REASONING_OPTIO
  * **This list WILL go stale, and that is now a detectable event rather than a silent one** — see
  * `fallbackModelsAssertedAt` on the def below and `scripts/check-model-fallback-freshness.ts`.
  */
-const CLAUDE_FALLBACK_MODELS: RuntimeModelOption[] = [
-  DEFAULT_MODEL_OPTION,
-  { id: 'fable', label: 'Fable (alias)' },
-  { id: 'sonnet', label: 'Sonnet (alias)' },
-  { id: 'opus', label: 'Opus (alias)' },
-  { id: 'haiku', label: 'Haiku (alias)' },
+
   // Current picker cache additions; older selectable IDs remain below for pinned installs.
-  { id: 'claude-opus-5-6', label: 'claude-opus-5-6' },
-  { id: 'claude-sonnet-5-6', label: 'claude-sonnet-5-6' },
-  { id: 'claude-opus-5-5', label: 'claude-opus-5-5' },
-  { id: 'claude-sonnet-5-5', label: 'claude-sonnet-5-5' },
-  { id: 'claude-haiku-5-5', label: 'claude-haiku-5-5' },
-  { id: 'claude-haiku-4-5-20251001', label: 'claude-haiku-4-5-20251001' },
-  { id: 'claude-fable-5-2', label: 'claude-fable-5-2' },
-  { id: 'claude-fable-5-1', label: 'claude-fable-5-1' },
-  { id: 'claude-fable-5', label: 'claude-fable-5' },
-  { id: 'claude-opus-5', label: 'claude-opus-5' },
-  { id: 'claude-sonnet-5', label: 'claude-sonnet-5' },
-  { id: 'claude-haiku-4-5', label: 'claude-haiku-4-5' },
-  { id: 'claude-opus-4-8', label: 'claude-opus-4-8' },
-  { id: 'claude-opus-4-7', label: 'claude-opus-4-7' },
-  { id: 'claude-opus-4-6', label: 'claude-opus-4-6' },
-  { id: 'claude-sonnet-4-6', label: 'claude-sonnet-4-6' },
-  { id: 'claude-opus-4-5', label: 'claude-opus-4-5' },
-  { id: 'claude-sonnet-4-5', label: 'claude-sonnet-4-5' },
-].map(row => {
+
   // Each row carries the level Claude Code runs it at with no `--effort`, for the picker to preselect.
-  const level = claudeDefaultEffort({ modelId: row.id });
-  return level ? { ...row, defaultReasoning: level } : row;
-});
+
+    // Reasserted on 2026-12-21 against Claude Code's model-config documentation, retaining the previous
+    // assertions against the local picker cache and against the installed Claude Code 2.1.261 binary's embedded model table and
+    // `~/.claude.json`'s server-fetched `additionalModelOptionsCache`. See
+    // `RuntimeAgentDef.fallbackModelsAssertedAt` and `scripts/check-model-fallback-freshness.ts`.
+
+/**
+ * The list a picker renders when nothing live is available — no `~/.config/mms/model-routes.json`,
+ * the CLI's own picker catalog unreadable (see `claude-code-models.ts`), and no `ANTHROPIC_API_KEY`
+ * in the agent's environment or a failed live call. Native discovery owns the live sources.
+ * Historically every live source was unioned on top of a packaged list of ids. Successful native
+ * discovery could not remove a retired model that way, so the cold-start list is now only the CLI
+ * default: a hand-written list of vendor ids goes stale the day a model ships. A saved or typed id
+ * (an older generation an installed CLI is pinned to, say) is still accepted as a custom model.
+ */
+const CLAUDE_FALLBACK_MODELS: RuntimeModelOption[] = [DEFAULT_MODEL_OPTION];
+
+function selectedEffortModel(model: RuntimeBuildOptions['model']) {
+  return model === DEFAULT_MODEL_OPTION.id ? '' : model ?? '';
+}
 
 // `--effort` is newer than `--model`, so it gets the same probe gate as
 // `--include-partial-messages`: an older build rejects an unknown option
@@ -98,10 +93,12 @@ const CLAUDE_FALLBACK_MODELS: RuntimeModelOption[] = [
 // A launch with no level, or with a legacy one ('default', 'max'), still names the level it gets:
 // the model's own default, so the run behaves as it did when the flag was omitted.
 function claudeEffortArgs({ options, caps }: { options: RuntimeBuildOptions; caps: RuntimeCapabilityMap }): string[] {
-  if (!caps.effort) return [];
+  if (!caps.effort || options.selectionSource === 'discovery') return [];
   const reasoning = options.reasoning;
   if (typeof reasoning === 'string' && CLAUDE_EFFORT_LEVELS.has(reasoning)) return ['--effort', reasoning];
-  const model = options.model && options.model !== DEFAULT_MODEL_OPTION.id ? options.model : '';
+  const model = selectedEffortModel(options.model);
+  // Scoped probes leave an unselected model to the CLI. Legacy hosts use the cached default.
+  if (options.capabilities && !model && !reasoning) return [];
   return ['--effort', claudeDefaultEffort({ modelId: model }) ?? CLAUDE_DEFAULT_EFFORT];
 }
 
@@ -241,17 +238,12 @@ export const claudeAgentDef = {
     //      b. The account's live Anthropic catalog, when `ANTHROPIC_API_KEY` is in this agent's
     //         environment (makes no network call at all without a key).
     //      Successful discovery replaces packaged hints. The snapshot layer labels caches separately.
-    //   3. The static list, when neither live source answers.
+    //   3. The cold-start list (only the CLI default), when neither live source answers.
     //
     // Returning `null` from any step is "nothing to add", and `detection.ts#fetchModels` renders
     // `fallbackModels` for it in legacy callers. The required discovery port uses the shared
     // snapshot layer instead: configured routes are not proof of live availability.
     fallbackModels: CLAUDE_FALLBACK_MODELS,
-    // Reasserted on 2026-12-21 against Claude Code's model-config documentation, retaining the previous
-    // assertions against the local picker cache and against the installed Claude Code 2.1.261 binary's embedded model table and
-    // `~/.claude.json`'s server-fetched `additionalModelOptionsCache`. See
-    // `RuntimeAgentDef.fallbackModelsAssertedAt` and `scripts/check-model-fallback-freshness.ts`.
-    fallbackModelsAssertedAt: '2026-12-21',
     fetchModels: async ({ resolvedBin, env }) => {
       const routed = await loadMmdRouteModels({ env: env, fallbackModels: [] });
       if (routed) return routed;

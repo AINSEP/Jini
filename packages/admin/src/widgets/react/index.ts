@@ -40,3 +40,4 @@ export function widgets<Page, Tab>({ ui, slots, widgetTypes, defaultConfig }: Pi
   }
   return Object.assign(module, { react: { ...react, Provider } });
 }
+export { SaveAsReusableBlock } from './components/SaveAsReusableBlock.js';

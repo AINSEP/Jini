@@ -1,7 +1,7 @@
 import { OPENCODE_PROVIDER_KEYS } from '../../provider-keys.js';
 import { parseOpenCodeModels } from './model-listing.js';
 import { readOpenCodeServiceFailure } from '../../opencode-log.js';
-import { probeOpenCodeConfiguredSettings, verifyOpenCodeLaunchModel } from './model-discovery.js';
+import { currentOffers, resolveOpenCodeModel, probeOpenCodeConfiguredSettings, verifyOpenCodeLaunchModel } from './model-discovery.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import { agentCapabilities } from '../../runtime-state.js';
@@ -33,8 +33,13 @@ function resumeArgs(runtimeContext: RuntimeContext): string[] {
   return typeof resumeSessionId === 'string' && resumeSessionId.length > 0 ? ['-s', resumeSessionId] : [];
 }
 
+const discovery = createAgentModelDiscovery('opencode', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => opencodeAgentDef.fallbackModels, args: ['models', '--verbose'], fallbackArgs: ['models'], parse: parseOpenCodeModels, configuredSettings: probeOpenCodeConfiguredSettings, listingNamesProviders: true });
+
 export const opencodeAgentDef = {
-  ...createAgentModelDiscovery('opencode', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => opencodeAgentDef.fallbackModels, args: ['models', '--verbose'], fallbackArgs: ['models'], parse: parseOpenCodeModels, configuredSettings: probeOpenCodeConfiguredSettings, listingNamesProviders: true }),
+    async discoverModels(...args: Parameters<typeof discovery.discoverModels>) {
+      return currentOffers(await discovery.discoverModels(...args), args[0].context, args[1]?.deps);
+    },
+    resolveDefaultModel: resolveOpenCodeModel,
     id: 'opencode',
     validateLaunchModel: verifyOpenCodeLaunchModel,
     supportsIsolatedNativeToolAccess: true,
@@ -48,20 +53,13 @@ export const opencodeAgentDef = {
       [SKIP_PERMISSIONS_FLAG]: 'skipPermissions',
       [AUTO_APPROVE_FLAG]: 'autoApprove',
     },
-    fallbackModels: [
-      DEFAULT_MODEL_OPTION,
-      {
-        id: 'anthropic/claude-sonnet-5',
-        label: 'anthropic/claude-sonnet-5',
-      },
-      { id: 'openai/gpt-5', label: 'openai/gpt-5' },
-      { id: 'google/gemini-2.5-pro', label: 'google/gemini-2.5-pro' },
-    ],
+    // Historical selection criteria for the static rows replaced by live discovery.
     // Checked against `packages/ui/src/features/execution/constants.ts`'s current OpenAI preset —
     // `gpt-5` is a distinct, still-current generation from the newer gpt-5.6 sol/terra/luna tier
     // names, so it is not stale. See `RuntimeAgentDef.fallbackModelsAssertedAt` and
     // `scripts/check-model-fallback-freshness.ts`.
-    fallbackModelsAssertedAt: '2026-09-16',
+
+    fallbackModels: [DEFAULT_MODEL_OPTION],
     // OpenCode's CLI help currently exposes model selection and session
     // controls, but not an explicit per-run reasoning / effort flag. Keep
     // `reasoningOptions` undefined and do not synthesize argv for
@@ -91,12 +89,14 @@ export const opencodeAgentDef = {
     // id, so only a whole line in the CLI's own error shape counts.
     isLostSessionError: ({ line }) => /^(?:Error: )?Session not found(?::|$)/.test(line),
     // A provider failure in headless `run` can reach only OpenCode's own log.
+    readQuietFailure: ({ env, sessionId, since, before }) =>
+      readOpenCodeServiceFailure({ env }, { sessionId, since, before }),
     readRunFailure: ({ env, sessionId, since }) => {
       const failure = readOpenCodeServiceFailure({ env }, { sessionId, since });
       return failure && { code: failure.code, message: failure.message };
     },
     streamFormat: 'json-event-stream',
-    liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp'] },
+    liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp', '--print-logs'] },
     resumesSessionViaAcpLoad: true,
     eventParser: 'opencode',
     recordStartupTimings: true,

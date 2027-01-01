@@ -1,6 +1,6 @@
 import type { LiveBinding } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { legacyWarmLaunchSlot } from '@jini-ai/core/contracts/agents/live-chat-session';
-import type { LiveChatWire } from '../agent-executor/live-chat/session.js';
+import type { LiveChatWire } from '../agent-executor/live-chat/wire.js';
 /** @file Everything `@jini-ai/daemon` needs from an agent runtime, stated as one port. The host binds it (usually
  * `createAgentRuntimeBindings` from `@jini-ai/agent-runtime`) and proves the match with `satisfies AgentRuntimePort`.
  * Vocabulary comes from `@jini-ai/core/contracts/agents`; the Node-typed session types are in `./agent-runtime-sessions.ts`.
@@ -231,7 +231,9 @@ export interface AgentRuntimePort {
   };
   readonly launch: {
     resolve(required: { def: RuntimeAgentDef }, optional?: { configuredEnv?: Record<string, string>; env?: RuntimeEnv }): AgentLaunchResolution;
-    applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; configHome?: AgentConfigHome }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
+    /** Opted-in credentials for a concrete selection when the caller supplied no run environment. */
+    modelCredentials?(required: { agentId: string; model: string }): Promise<Record<string, string>>;
+    applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; model?: string | undefined; configHome?: AgentConfigHome }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
     planConfigHome?(required: { def: RuntimeAgentDef; policy: AgentConfigHomePolicy }): boolean | string;
     stageConfigHome?(required: { policy: AgentConfigHomePolicy; hostEnv: RuntimeEnv }): Promise<AgentConfigHome>;
     toolchainBinDirs(required: Record<string, never>, optional?: { env?: RuntimeEnv }): string[];
@@ -267,7 +269,7 @@ export interface AgentRuntimePort {
     for(required: { def: RuntimeAgentDef }): AgentRuntimeStrategies;
   };
   readonly models: {
-    resolveForLaunch(required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional?: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined }):
+    resolveForLaunch(required: { def: RuntimeAgentDef; context: ModelDiscoveryContext; effort?: string }, optional?: { signal?: AbortSignal; startupTrace?: StartupTrace | undefined; allowCliDefault?: boolean }):
       /** `effort` is the level to launch at: the caller's offered level, or the model's default level
        *  when the caller sent none or a legacy one. Absent when the runtime has no effort choice. */
       Promise<{ model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution; effort?: string }>;

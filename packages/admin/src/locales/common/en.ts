@@ -1,0 +1,1 @@
+export const EDITOR_AND_WIDGET_I18N = {"Lightweight widget (loads faster)": "Lightweight widget (loads faster)", "Full widget": "Full widget", "Could not save this file.": "Could not save this file."};

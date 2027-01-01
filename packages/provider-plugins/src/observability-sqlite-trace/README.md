@@ -136,8 +136,8 @@ It returns `undefined` when the store cannot be opened.
 | `scenario`, `commit` | Tags on every record; default `default` and `unknown` |
 | `retention` | `{ maxAgeMs, maxBytes }`, or `false` to keep every record |
 | `onFailure` | Receives `{ error }` for every storage failure; the console warns once |
-| `capture` | `full` (default) or `metadata`: whether prompt, reply and tool text is saved |
-| `recordDbQueries` | `all` (default), `failed`, or a number of milliseconds |
+| `capture` | `metadata` (default) or `full`: whether prompt, reply and tool text is saved |
+| `recordDbQueries` | `all` (default), `every` (including short standalone queries and repeats), `failed`, or a number of milliseconds |
 | `repeatedQueryThreshold` | Executions of one SQLite statement shape per request before reporting it (default 10) |
 | `errorText` | `redacted` (default) keeps an error's masked message and stack; `type` keeps only its type, code and location, even in `full`. `capture` does not change it |
 | `homeDir` | The user's home folder, hidden in stored error messages and stacks |
@@ -219,7 +219,7 @@ screen does not show "nothing measured" as "nothing slow".
 
 - **On** when `development` is true. Off otherwise, unless `enabled: true`. Off means a
   disabled port, a discarding sink and no file. No environment variable is read.
-- **Capture** is `full` in development and `metadata` otherwise; pass `capture` to choose.
+- **Capture** is `metadata` even in development; pass `capture` to choose.
 - **Launches**: each process start gets one row (see the table below) and every row written
   during it carries its `launch_id`. `dispose` records the clean stop. Pass `appVersion` so
   timings can be compared between builds. On a computer where Windows is not in `C:\Windows`, pass
@@ -466,7 +466,7 @@ const { errorId } = reporter.record({ error, step, operation, tracker });
 
 - `path` (required) — the trace file.
 - `app`, `scenario`, `commit` — tag columns on every row (defaults `jini`, `default`, `unknown`).
-- `capture` — `off`, `metadata` or `full` (default `full`).
+- `capture` — `off`, `metadata` or `full` (default `metadata`).
 - `errorText` — `redacted` (default) or `type`. `type` keeps no message even in `full`. The settings
   form also offers `capture`, which follows the capture level: only `full` keeps error messages.
 - `recordDbQueries` (observability entry) — `all` (default) keeps all queries within a trace and
@@ -556,6 +556,22 @@ the same fields to `sqlite.trace.incident` spans and incident reports, and to
 `sqlite.trace.shutdown` when a writer encountered a failure. The shutdown span
 uses the writer's latest failure. Use an independent host observability sink
 that can report when this SQLite file is unavailable.
+
+Programmatic callers can also pass `tableLimits` in provider settings, or inside
+`retention` when opening an app trace. For example,
+`{ process_samples: { maxAgeMs: 3600000 }, errors: { maxBytes: 1048576 } }`
+allows one hour of process samples and one MiB of error row payload.
+The age replaces the file age for that table. Table size uses SQLite's
+`dbstat` aggregate payload when available. Other drivers sum value lengths in bytes. The overall
+file budget includes indexes. Open work stays protected and children of a run
+are removed with their owner. Error facts follow the error.
+
+With table limits set, pruning checks expiry first, then individual byte
+limits, then overall pressure. Within each step the order is resource samples,
+process samples, page paints, product events, startup steps, run timings,
+retries, spans, turns, tool calls, runs, jobs, freezes, runaway warnings,
+launches, errors and crashes. Under overall pressure failed jobs wait until
+ordinary telemetry is gone. Omit table limits to keep the existing policy.
 
 Set `maxAgeMs` or `maxBytes` in provider settings to enable retention. An omitted
 age limit defaults to seven days and an omitted byte limit to 50 MiB. Retention
@@ -871,3 +887,10 @@ also cover product events. Remote analytics uses its existing consent settings.
 Set `recordAiCost: true` to store and read known US-dollar costs from model
 turns and completed runs. The default leaves these fields out of local writes
 and reads. The setting does not change remote export.
+
+Set `retention.strictOldestFirst: true` on the local opener (or `strictOldestFirst: true` in provider settings) to trim eligible records in time order under byte pressure. By default recent incidents and failed jobs have priority. Open work remains protected.
+
+The default local server preset opens the companion failure record with
+`openDefaultLocalTrace` and exposes `failureReader` and `failureRecordingSettings`.
+In Electron outside development, `openAppTrace` uses the failure record when
+performance tracing is off. Use its error reads and dispose it during shutdown.

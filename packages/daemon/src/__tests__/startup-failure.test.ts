@@ -34,3 +34,15 @@ it('uses the plain message when there is no startup exception, and still finishe
   } });
   expect(calls).toEqual(['failed']);
 });
+
+it('passes structured evidence to finish when the admission error cannot be emitted', async () => {
+  const saved: unknown[] = [];
+  const error = Object.assign(new Error('private cause'), { code: 'STORE_BUSY', status: 503 });
+  await failRunBeforeStart({ runId: 'attempt', message: 'Could not start.', startup: { stage: 'binding', error },
+    startupMessage: () => 'Please try again.', lifecycle: {
+      async emit() { throw new Error('stream closed'); },
+      async finish(...args) { saved.push(...args); },
+    } });
+  expect(saved[1]).toMatchObject({ failure: { code: 'STORE_BUSY', status: 503 } });
+  expect(JSON.stringify(saved)).not.toContain('private cause');
+});

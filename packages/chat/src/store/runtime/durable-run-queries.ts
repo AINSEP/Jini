@@ -1,4 +1,5 @@
-import { sql, type Insertable, type Selectable, type Updateable } from "kysely";
+import { sql } from '../sql/kysely.js';
+import type { Insertable, Selectable, Updateable } from 'kysely';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { ChatMessage } from "../../core/index.js";
 import type { RunIdPolicy, DurableRunHead } from "../../core/durable-runs/ports.js";

@@ -18,7 +18,7 @@ interface Snapshot { base: string; outputs: Record<string, string[]> }
 interface Context { root: string; base: string; baselineDir?: string | undefined }
 
 function git(required: { root: string; args: string[] }): string {
-  return execFileSync('git', required.args, { cwd: required.root, encoding: 'utf8' });
+  return execFileSync('git', required.args, { cwd: required.root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 }
 
 function changes(required: Context): Change[] {

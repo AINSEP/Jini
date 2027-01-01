@@ -2,16 +2,16 @@
  ".": {
   "types": "./dist/index.d.ts",
   "symbols": {
-   "AppearancePatch": "type:1ef57f847d",
+   "AppearancePatch": "type:8be178c66d",
    "AppearanceRefusalCode": "type:2f75a6255b",
-   "AppearanceSettings": "type:87f7d874ff",
-   "AppearanceState": "type:8aa0faa08e",
+   "AppearanceSettings": "type:6ab8e9bda2",
+   "AppearanceState": "type:a3314ab883",
    "BuiltInTheme": "type:3bbaec7368",
    "CheckedPackage": "type:decd0e4f45",
    "ColorMode": "type:8040eb6013",
    "ExportedTheme": "type:483e102434",
    "FontChoice": "type:ffd2d7236e",
-   "ImportedTheme": "type:8a92747cec",
+   "ImportedTheme": "type:61617709b9",
    "LookOptions": "type:c3e5219721",
    "PackageManifest": "type:c458f0b58c",
    "PackageResult": "type:810f08aaf6",
@@ -20,23 +20,24 @@
    "Swatch": "type:3da6f0e359",
    "ThemeBackdrop": "type:a5afcf2c54",
    "ThemeCard": "type:1fc3e140f1",
-   "ThemeCssOptions": "type:3683ac59e2",
+   "ThemeCssOptions": "type:d52483e561",
    "ThemeFont": "type:2dfc22d1b3",
    "ThemeLayout": "type:32f5bb3e2c",
-   "ThemeLook": "type:9b4238fc8a",
-   "ThemeLookInput": "type:6f2101c114",
+   "ThemeLook": "type:264fdd5047",
+   "ThemeLookInput": "type:0de54e662e",
    "ThemePackage": "type:af4b12615f",
    "ThemePackageLimits": "interface:a8f5e58e52",
    "ThemePackageUpload": "type:014bdd5ed6",
+   "ThemeTemplateOptions": "type:4165f84dba",
    "ThemeToken": "type:bea39d789b",
    "ThemeTokenGroup": "type:505edefc36",
    "ThemeTokenOverrides": "type:cf918929c9",
-   "TokenOverridePatch": "type:7855a50ddc",
+   "TokenOverridePatch": "type:5e334d872d",
    "TokenOverrides": "type:cf195a8e1f",
    "Validation": "type:8a2dbc2c4d",
    "accentInk": "function:da40a1df02",
    "applyThemeLook": "function:8e87a029ad",
-   "backdropSchemes": "variable:46f28ae3ef",
+   "backdropSchemes": "variable:39027430a0",
    "checkThemePackage": "function:b1e8f0c6d2",
    "composeThemeCss": "function:9613c3260e",
    "defaultAppearance": "variable:b06b2ad015",
@@ -58,27 +59,44 @@
    "maxPackageImageBytes": "variable:39dba7ebd9",
    "maxPackageTotalFontBytes": "variable:b2b1774039",
    "maxThemeCssBytes": "variable:e2142158bf",
-   "modes": "variable:e10a2cf01f",
+   "modes": "variable:4eddbe3cd1",
    "previewFromCss": "function:923f18a9ee",
    "readThemeTokens": "function:463cfd99ae",
    "requiredTokens": "variable:fcc79bf7d8",
    "resolveToken": "function:e2dcca9d5b",
    "splitThemeCss": "function:befced3d1b",
-   "themeLook": "function:03ba28c4f7",
+   "templatePackage": "function:aa54338429",
+   "templateThemePackage": "function:aa54338429",
+   "themeLook": "function:949ee480a7",
    "themeTokens": "variable:3256be2eec",
    "toBase64": "function:3b1f657086",
    "validateThemeCss": "function:7a5a537021"
   }
  },
+ "./bootstrap": {
+  "types": "./dist/bootstrap.d.ts",
+  "symbols": {
+   "FirstPaintScriptOptions": "type:9489f849be",
+   "appearanceFirstPaintScript": "function:49cf861637",
+   "firstPaintKey": "variable:5c751d7e5a"
+  }
+ },
  "./browser": {
   "types": "./dist/browser/index.d.ts",
   "symbols": {
-   "AppearanceBrowserOptions": "type:2b1a42f5ad",
+   "AppearanceBrowserOptions": "type:b6faf73d26",
    "AppearanceBrowserPort": "type:84a4f6ce63",
    "AppearanceSnapshot": "type:d5a65f999b",
-   "BrowserAppearance": "type:d64e969ffc",
+   "BrowserAppearance": "type:b079ac1d08",
    "BrowserThemeFont": "type:38e929c0bc",
-   "startAppearance": "function:88ad5775ce"
+   "FirstPaintOption": "type:5130e59c9b",
+   "ThemeTokenEditor": "type:6a4f3cc22b",
+   "ThemeTokenValue": "type:9ed6a9523a",
+   "ThemeWallpaper": "type:3190b33c83",
+   "downloadTheme": "function:3f1ee79848",
+   "readThemeUpload": "function:b0c174b03e",
+   "startAppearance": "function:88ad5775ce",
+   "zipTheme": "function:b77fad62f1"
   }
  },
  "./fallback": {
@@ -95,8 +113,8 @@
   "symbols": {
    "GlassPicture": "type:8590db2624",
    "GlassPictures": "type:5281750b5c",
-   "GlassThemeOptions": "type:c3927911f3",
-   "createGlassTheme": "function:c07fb4edbe",
+   "GlassThemeOptions": "type:ca261288ac",
+   "createGlassTheme": "function:17bd028835",
    "glassTheme": "variable:25b7951346"
   }
  },
@@ -104,14 +122,17 @@
   "types": "./dist/react/index.d.ts",
   "symbols": {
    "Appearance": "function:145871dd4b",
-   "AppearanceClient": "type:d2a20f07a4",
+   "AppearanceClient": "type:1fb6bd06ac",
    "AppearanceCopy": "type:99e4b32f83",
    "AppearanceCopyOverrides": "type:e9ff33eabb",
    "AppearanceHostTab": "type:39254c2dad",
-   "AppearanceProps": "type:1be075a52c",
+   "AppearanceProps": "type:341eb57d92",
    "AppearanceTabControl": "type:60a5a33456",
+   "TokenControls": "function:eb64a6a586",
    "defaultAppearanceCopy": "variable:4123e277cb",
-   "readThemeUpload": "function:b0c174b03e"
+   "downloadTheme": "function:3f1ee79848",
+   "readThemeUpload": "function:b0c174b03e",
+   "zipTheme": "function:b77fad62f1"
   }
  },
  "./react.css": {
@@ -123,7 +144,7 @@
   "symbols": {
    "AppearanceOptions": "type:058b94cfff",
    "AppearanceService": "interface:e055646128",
-   "AppearanceStore": "type:46d4475e6c",
+   "AppearanceStore": "type:551e8baa5f",
    "createAppearance": "function:c9ecc780c5",
    "createAppearanceFileStore": "function:cdccd9b4f4",
    "createAppearanceToolRegistrations": "function:791493b694"
@@ -132,5 +153,13 @@
  "./shell.css": {
   "types": null,
   "symbols": {}
+ },
+ "./themes": {
+  "types": "./dist/themes/index.d.ts",
+  "symbols": {
+   "classicTheme": "variable:ae25b1db42",
+   "glideTheme": "variable:7966fd1dee",
+   "monoTheme": "variable:371de74c14"
+  }
  }
 }

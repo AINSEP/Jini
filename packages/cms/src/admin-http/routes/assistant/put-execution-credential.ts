@@ -1,3 +1,4 @@
+import { credentialView } from "./execution-credential-view.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -97,7 +98,7 @@ export const assistantPutExecutionCredentialRoute = defineJsonRoute<{ body: Reco
       rejectRoute({ status: 400, error: "maxTokens and clearMaxTokens cannot be used together", code: EXECUTION_CREDENTIAL_VALIDATION_CODE });
     }
     try {
-      return ok({ value: { data: await deps.writeExecutionCredential(toWriteInput({ deps, principalId, body: input.body })) } });
+      return ok({ value: { data: credentialView(await deps.writeExecutionCredential(toWriteInput({ deps, principalId, body: input.body }))) } });
     } catch (err) {
       return rejectAssistantError({ err, mappings: deps.errorMappings });
     }

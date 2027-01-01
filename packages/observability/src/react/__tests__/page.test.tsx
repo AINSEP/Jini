@@ -28,6 +28,13 @@ describe('ObservabilityPage', () => {
     expect(await screen.findByText('No browser errors in this time range.')).toBeDefined();
   });
 
+  it('shows the buttons a host passes beside Refresh', async () => {
+    render(<ObservabilityPage data={{ readErrorGroups: answer([]) }} actions={<button type="button">Run self-test</button>} />);
+    await screen.findByText('No browser errors in this time range.');
+    const own = screen.getByRole('button', { name: 'Run self-test' });
+    expect(own.previousElementSibling).toBe(screen.getByRole('button', { name: 'Refresh' }));
+  });
+
   it('shows local product counts through the observability client', async () => {
     const rows = [{ name: 'panel_opened', count: 7, firstSeenAt: 1_000, lastSeenAt: 2_000, sampled: false }];
     const fetch = vi.fn(async () => Response.json({ rows, truncated: false, recording: true }));

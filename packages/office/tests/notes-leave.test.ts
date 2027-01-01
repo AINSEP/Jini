@@ -99,6 +99,8 @@ it('keeps the text and shows the reason when the save on leaving fails', async (
   await type('Kept');
   await click('Back to notes');
   expect(container.querySelector('[role="alert"]')!.textContent).toContain('Kept: Your last note changes were not saved. Disk is full.');
+  const actions = container.querySelectorAll('[role="alert"] button');
+  expect([...actions].map(button => button.getAttribute('aria-label'))).toEqual(['Open unsaved draft Kept', 'Discard unsaved draft Kept']);
   await click('Open unsaved draft');
   expect(titleInput().value).toBe('Kept');
 });

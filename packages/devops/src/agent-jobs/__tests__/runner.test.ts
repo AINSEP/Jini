@@ -1,3 +1,4 @@
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { parseCodexRun, buildCodexInvocation, runAgentJobs } from '../jobs.js';
@@ -159,4 +160,35 @@ test('a decoded array is not an event even when it carries a type property', () 
   const completedArray = Object.assign([], { type: 'turn.completed' });
   const decoder = { decode: ({ line }: { line: string }) => line === 'c' ? completedArray : { type: 'item.completed', item: { type: 'agent_message', text: 'hi' } } };
   assert.deepEqual(parseCodexRun({ jsonl: 'm\nc' }, { decoder }), { success: false, reason: 'no turn.completed event' });
+});
+
+test('runner incidents retain the masked diagnostic and original failure on the run trace', async () => {
+  const { fs } = memoryFs();
+  const { reporter, entries, reports } = createRecordingReporter({ ids: ['ERR-AAAA-BBBB-CCCC-DDDD'], iso: '2026-01-01T00:00:00Z' });
+  const trace = { traceId: 'run-trace', spanId: 'run-span' };
+  const tracker = { run: <T>(work: () => T) => work(), end() {}, traceIds: () => trace };
+  const failure = new Error('worker unavailable api_key=SECRETSECRETSECRETSECRET', { cause: new TypeError('pipe closed') });
+  const runner = { async run(): Promise<never> { throw failure; } };
+  const reporting = { reporter, tracker };
+  const batch = await runAgentJobs({ jobs: [{ id: 'worker', prompt: 'task' }], options, fs, runner }, reporting);
+  assert.equal(batch.success, false);
+  assert.equal(entries.length, 1);
+  assert.match(String(entries[0]?.meta?.diagnostic), /worker unavailable/);
+  assert.doesNotMatch(JSON.stringify(entries), /SECRETSECRET/);
+  assert.equal(reports[0]?.error, failure);
+  assert.deepEqual(reports[0]?.context.trace, trace);
+});
+
+test('runner incidents work without a trace and a failing reporter cannot stop the worker', async () => {
+  const { fs, files } = memoryFs();
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-AAAA-BBBB-CCCC-DDDD'], iso: '2026-01-01T00:00:00Z' });
+  const failure = new Error('process unavailable');
+  const runner = { async run(): Promise<never> { throw failure; } };
+  const batch = { jobs: [{ id: 'worker', prompt: 'task' }], options, fs, runner };
+  const first = await runAgentJobs(batch, { reporter });
+  assert.equal(reports[0]?.error, failure);
+  assert.equal(reports[0]?.context.trace, undefined);
+  const second = await runAgentJobs(batch, { reporter: { record() { throw new Error('sink unavailable'); } } });
+  assert.deepEqual(second, first);
+  assert.equal(files.get('/out/worker.failed'), 'runner: Error\n');
 });

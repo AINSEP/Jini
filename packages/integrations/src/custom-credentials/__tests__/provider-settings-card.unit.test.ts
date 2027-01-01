@@ -130,12 +130,12 @@ describe('buildProviderSettingsForm: card copy', () => {
     expect(result.title).toBe('Connect Mailer');
     expect(result.description).toBe('Send mail from forms. Keys are sealed on the server the moment you submit — the assistant never sees them.');
     expect(result.details).toEqual([
-      { label: 'Get a key', value: 'https://help.test/keys' }, { label: 'Where to find it', value: 'Dashboard, API tab' }, { label: 'Used for', value: 'forms; newsletter' },
+      { label: 'Get a key', value: 'https://help.test/keys', format: 'link' }, { label: 'Where to find it', value: 'Dashboard, API tab' }, { label: 'Used for', value: 'forms; newsletter' },
     ]);
   });
 
   it('labels an unlabelled help link "Help" and skips empty purposes', () => {
-    expect(form({ card: { helpUrl: 'https://help.test' } as never }).details).toEqual([{ label: 'Help', value: 'https://help.test' }]);
+    expect(form({ card: { helpUrl: 'https://help.test' } as never }).details).toEqual([{ label: 'Help', value: 'https://help.test', format: 'link' }]);
     expect(form({ card: { usedFor: [] } as never }).details).toEqual([]);
   });
 

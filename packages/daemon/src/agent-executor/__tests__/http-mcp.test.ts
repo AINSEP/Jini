@@ -169,3 +169,23 @@ it.each([false, true])('passes helper availability through the existing HTTP pre
     await prepared?.cleanup();
   }
 });
+
+it.each([false, true])('reports HTTP to stdio fallback only when selected (required %s)', async required => {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run } = await lifecycle.start({ contextRef: 'http' });
+  const cause = new Error('bind failed');
+  const reportError = vi.fn(() => { throw new Error('unavailable'); });
+  const prepared = prepareHttpMcpForRun({ runId: run.id, cwd: '.', def, lifecycle, observability: { reportError },
+    injection: { command: 'stdio', daemonUrl: 'http://daemon.invalid', prepareHttp: async () => { throw cause; },
+      ...(required ? { httpPolicy: 'required' as const } : {}) } });
+  if (required) {
+    await expect(prepared).rejects.toHaveProperty('cause', cause);
+    expect(reportError).not.toHaveBeenCalled();
+  } else {
+    await expect(prepared).resolves.toBeNull();
+    expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ error: cause, context: expect.objectContaining({
+      attributes: { wanted: 'mcp-http', used: 'mcp-stdio', reasonCode: 'LISTENER_UNAVAILABLE' },
+    }) }));
+  }
+  await lifecycle.finish({ runId: run.id, status: 'failed', code: 1, signal: null, resumable: false });
+});

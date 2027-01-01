@@ -4,8 +4,16 @@ import { findNameLines, hashName, NAME_HASHES, NAME_LENGTHS } from '../check-con
 // Also matches inside a longer word (`xName`, `NameWord`), which the repository-wide check does not.
 function holdsNameInside(text) {
   const lower = text.toLowerCase();
-  return [...NAME_LENGTHS].some(length => Array.from({ length: Math.max(0, lower.length - length + 1) },
-    (_, at) => lower.slice(at, at + length)).some(window => NAME_HASHES.has(hashName(window))));
+  for (const length of NAME_LENGTHS) {
+    const seen = new Set();
+    for (let at = 0; at + length <= lower.length; at++) {
+      const window = lower.slice(at, at + length);
+      if (seen.has(window)) continue;
+      if (NAME_HASHES.has(hashName(window))) return true;
+      seen.add(window);
+    }
+  }
+  return false;
 }
 
 /** Fails when `text` names a consumer app. For tests asserting that shipped text stays host-neutral. */

@@ -7,6 +7,21 @@ workspace ID. Workspaces can share the connection. Construction initializes
 `agent_plugin_calendar_events` and `agent_plugin_calendar_migrations` in a savepoint.
 The host closes the database.
 
+Both stores provide three direct queries. Pass a half-open range with `start` and
+`end` instants, an optional `timeZone` (UTC by default) and an optional `signal`.
+
+- `store.listOccurrences(range)` returns `{ events, complete }` in start order,
+  including moved dates and omitting cancellations. Use `listByRange` for series.
+- `store.freeBusy(range)` returns `{ range, busy, free, complete }`.
+- `store.findTime({ ...range, durationMinutes, limit })` returns
+  `{ range, slots, complete }` with up to five options by default.
+
+The stores use Temporal for local dates and repeating wall times. A missing
+clock time is skipped and a repeated time occurs once at its earlier instant.
+A skipped record or more than 1,000 occurrences of one series makes the result
+incomplete. Free intervals and suggested slots are then empty. Query a shorter
+range to retrieve the remaining dates of a dense series.
+
 - `calendar_list_events` lists dated occurrences in a half-open range.
 - `calendar_free_busy` returns merged busy intervals and verified free windows.
 - `calendar_find_time` returns the earliest slots of the requested length within

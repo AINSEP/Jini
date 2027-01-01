@@ -102,3 +102,8 @@ describe("describeProbeUnreachable uses the injected request-error vocabulary", 
     expect(describeProbeUnreachable({ error: new Error("x"), t, errors })).toMatch(/^rendered:/);
   });
 });
+
+it.each(["*", " one, * "])("treats %s as covering every live tool", savedAllowedToolNames => {
+  const admitted = ["one", "two"].map(remoteName => ({ remoteName, writeAuthorized: false }));
+  expect(describeConnectionDrift({ entry: entry({ admitted }), savedAllowedToolNames, copy: COPY })).toBeNull();
+});

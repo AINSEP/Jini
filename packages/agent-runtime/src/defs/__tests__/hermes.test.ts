@@ -48,8 +48,7 @@ describe('hermesAgentDef shape', () => {
   it('declares the expected static metadata', () => {
     expect(hermesAgentDef.id).toBe('hermes');
     expect(hermesAgentDef.bin).toBe('hermes');
-    expect(hermesAgentDef.fallbackModels).toContainEqual(DEFAULT_MODEL_OPTION);
-    expect(hermesAgentDef.fallbackModels.length).toBeGreaterThan(1);
+    expect(hermesAgentDef.fallbackModels).toEqual([DEFAULT_MODEL_OPTION]);
     expect(hermesAgentDef.streamFormat).toBe('acp-json-rpc');
     expect(hermesAgentDef.externalMcpInjection).toBe('acp-merge');
   });

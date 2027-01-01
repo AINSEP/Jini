@@ -1,3 +1,5 @@
+import { InvalidTermSlugError, TermSlugConflictError } from "./write-validation.js";
+import type { TermListPort } from "./list.js";
 import { actorKindField } from "./write-contracts.js";
 import type { MutationActor, TransactionalRepoPort } from "@jini-ai/core/contracts/events";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
@@ -151,7 +153,7 @@ export interface RenameTermRequired {
      * must share the store/connection opened by this port. */
     transaction: TransactionalRepoPort["transaction"];
     /** `findByIdFull` reads the whole row, so a rename keeps the term's parent, status and version line. */
-    terms: WriteServiceDeps["terms"] & ImportableTermRepoPort & {
+    terms: WriteServiceDeps["terms"] & ImportableTermRepoPort & Partial<TermListPort> & {
       /** Row lock shared with merge. A SQL repo needs it on Postgres, where a transaction alone
        *  lets two writers read the same version and lose one write. */
       withMergeLock?<T>(required: { termIds: readonly string[]; fn: () => Promise<T> }): Promise<T>;
@@ -163,6 +165,14 @@ export interface RenameTermRequired {
   actor?: MutationActor | undefined;
   termId: string;
   newName: string;
+  slug?: string;
+}
+
+async function checkTermSlug(terms: RenameTermRequired["deps"]["terms"], current: Term, slug: string) {
+  if (typeof slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new InvalidTermSlugError();
+  if (!terms.listByTaxonomy) throw new Error("Setting a term slug requires listByTaxonomy");
+  const siblings = await terms.listByTaxonomy({ taxonomyId: current.taxonomyId });
+  if (siblings.some(term => term.id !== current.id && term.slug === slug)) throw new TermSlugConflictError();
 }
 
 /** — same-tx rename + revision (carrying the pre-rename state) +
@@ -173,7 +183,7 @@ export interface RenameTermRequired {
  */
 export async function renameTerm(
   required: RenameTermRequired,
-  _optional: Record<string, never> = {}
+  optional: { slug?: string } = {}
 ): Promise<Term> {
   const { deps, principalId, termId, newName } = required;
   const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
@@ -188,14 +198,17 @@ export async function renameTerm(
     }
 
     const now = kernelNowIso({ clock: deps.clock });
-    const { id, taxonomyId, parentId, status, version } = current;
-    const updated: Term = { id, taxonomyId, parentId, name: newName, status, updatedAt: now, version: version + 1 };
+    const { version } = current;
+    const slug = optional.slug === undefined ? required.slug : optional.slug;
+    if (slug !== undefined) await checkTermSlug(deps.terms, current, slug);
+    const updated: Term = { ...current, name: newName, updatedAt: now, version: version + 1 };
+    if (slug !== undefined) updated.slug = slug;
 
     await deps.terms.update(updated);
     await deps.revisions.insert({
       taxonomyId: current.taxonomyId,
       op: "rename",
-      previousState: { name: current.name },
+      previousState: { name: current.name, ...(slug === undefined ? {} : { slug: current.slug ?? null }) },
       actorId: principalId,
       ...actorKindField(actor),
       recordedAt: now,

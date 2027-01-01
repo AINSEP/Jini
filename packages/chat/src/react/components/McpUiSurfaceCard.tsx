@@ -416,13 +416,18 @@ export function registerMcpUiSurfaceRenderer(options: {
   /** Register in owned state when supplied; otherwise preserve the global API. */
   registry?: ExtEventRendererRegistry;
 }): () => void {
-  return (options.registry ?? defaultExtEventRendererRegistry).register({ name: options.name ?? MCP_UI_EXT_EVENT_NAME, renderer: (props) => (
+  const registry = options.registry ?? defaultExtEventRendererRegistry;
+  const register = (name: string) => registry.register({ name, renderer: (props) => (
     <McpUiSurfaceCard
       {...props}
       sandboxProxyUrl={options.sandboxProxyUrl}
-      {...(options.onToolCall === undefined ? {} : { onToolCall: options.onToolCall })}
+      {...(name === 'note-card' || options.onToolCall === undefined ? {} : { onToolCall: options.onToolCall })}
       {...(options.onOpenLink === undefined ? {} : { onOpenLink: options.onOpenLink })}
       maxHeight={options.maxHeight}
     />
   ) }, { slotKey: mcpUiSurfaceSlotKey });
+  const unregister = register(options.name ?? MCP_UI_EXT_EVENT_NAME);
+  if (options.name !== undefined) return unregister;
+  const unregisterNote = register('note-card');
+  return () => { unregisterNote(); unregister(); };
 }

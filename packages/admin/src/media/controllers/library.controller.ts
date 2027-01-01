@@ -125,6 +125,7 @@ function writeBlocked({ ctx, id }: { ctx: LibraryCtx; id: string | undefined }) 
   return id === undefined ? snapshot.busy : snapshot.pendingIds.includes(id);
 }
 /** Runs one accepted write, then reloads; resolves true only when it saved and the store is live. */
+const cancelled = Symbol("cancelled");
 async function runWrite({ ctx, run, id }: { ctx: LibraryCtx; run: () => Promise<unknown>; id: string | undefined }) {
   const { store } = ctx;
   if (store.signal.aborted) return false;
@@ -135,7 +136,7 @@ async function runWrite({ ctx, run, id }: { ctx: LibraryCtx; run: () => Promise<
   // A single exit: a write disposed mid-flight or a failed write reports false.
   let saved = false;
   try {
-    await run();
+    if (await run() === cancelled) return false;
     if (!store.signal.aborted) {
       await load({ ctx });
       saved = true;
@@ -167,13 +168,23 @@ async function confirmPurge({ ctx, confirmed }: { ctx: LibraryCtx; confirmed: bo
   const item = store.getSnapshot().pendingPurge;
   if (!confirmed || !item) return false;
   const saved = await write({ ctx, run: async () => {
+    if (api.reviewDelete && await api.reviewDelete(item, { signal: store.signal }) !== true) {
+      store.set({ patch: { pendingPurge: null } });
+      return cancelled;
+    }
+    if (store.signal.aborted) return cancelled;
     const result = await api.delete({ id: item.id }, { signal: store.signal });
+    if (result.cancelled && !result.purged) {
+      store.set({ patch: { pendingPurge: null } });
+      return cancelled;
+    }
     if (!result.purged) throw new Error('The file was not permanently deleted');
     // A failed follow-up read must not leave a permanently deleted card focusable.
     if (ctx.library) {
       ctx.library = ctx.library.filter(row => row.id !== item.id);
       store.set({ patch: libraryView({ ctx, media: ctx.library }) });
     }
+    return undefined;
   } });
   if (saved) store.set({ patch: { pendingPurge: null } });
   return saved;
@@ -251,8 +262,9 @@ export function createLibraryController(
     restore: (args: { id: string }, _optional: Record<string, never> = {}) => restore({ ctx, ...args }),
     requestPurge({ item }: { item: MediaAsset }, _optional: Record<string, never> = {}) {
       // With no trash there is no first rung, so any asset may go straight to the dialog.
-      if (!store.getSnapshot().busy && (item.status === 'trashed' || !canTrashMedia({ api })))
-        store.set({ patch: { pendingPurge: item } });
+      if (store.getSnapshot().busy || (item.status !== 'trashed' && canTrashMedia({ api }))) return;
+      store.set({ patch: { pendingPurge: item } });
+      if (api.reviewDelete) void confirmPurge({ ctx, confirmed: true });
     },
     cancelPurge(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
       if (!store.getSnapshot().busy) store.set({ patch: { pendingPurge: null } });

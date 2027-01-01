@@ -129,6 +129,13 @@ export function choicesOf(schema: JsonSchema): readonly unknown[] {
   return Array.isArray(schema['enum']) ? schema['enum'] : [schema['const']];
 }
 
+/** A choice's own name, from its `{ const, title }` branch of `oneOf` or `anyOf`. */
+export function choiceTitle(source: JsonSchema, choice: unknown): string | undefined {
+  const union = source['anyOf'] ?? source['oneOf'];
+  const branch = Array.isArray(union) ? union.find(item => isRecord(item) && item['const'] === choice) : undefined;
+  return isRecord(branch) && typeof branch['title'] === 'string' ? branch['title'] : undefined;
+}
+
 const MATCHERS: Readonly<Record<SchemaKind, (value: unknown, schema: JsonSchema) => boolean>> = {
   text: value => typeof value === 'string',
   number: value => typeof value === 'number',

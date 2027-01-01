@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { isNonArrayRecord, parseSchemaV1Document } from '@jini-ai/core/records';
 
 import type { ApiConnectionHooks } from './ports.js';
@@ -114,7 +113,7 @@ function parseHostLists(scopeSets: unknown, apiOrigins: unknown, byoClient: unkn
 
 function idOrModuleProblem(id: unknown, module: unknown, at: string): string | undefined {
   if (typeof id !== 'string' || id.length > 64 || !ID_PATTERN.test(id)) return `${at}.id must be a lowercase hyphenated id`;
-  if (typeof module !== 'string' || !module.endsWith('.mjs') || path.posix.isAbsolute(module)) return `${at}.module must be a relative path ending in .mjs`;
+  if (typeof module !== 'string' || !module.endsWith('.mjs') || module.startsWith('/')) return `${at}.module must be a relative path ending in .mjs`;
   return undefined;
 }
 

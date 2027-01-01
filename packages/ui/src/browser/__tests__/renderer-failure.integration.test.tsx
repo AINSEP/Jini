@@ -147,3 +147,16 @@ it('lets visible recovery own initial render failure without marking the app mou
     vi.useRealTimers();
   }
 });
+
+it.each([true, false])('controls development render replay with strictMode=%s', async strictMode => {
+  document.body.innerHTML = '<div id="root"></div>';
+  const renderApp = vi.fn(() => <p>Ready</p>);
+  const App = renderApp;
+  await act(async () => {
+    ({ stopMountDetector } = mountRecoveringRenderer({
+      document, createRoot: (node, options) => (root = createRoot(node, options)), app: <App />,
+      title: 'Failed', reporter: { record: vi.fn() }, renderIncident, bootIncident,
+    }, strictMode ? {} : { strictMode }));
+  });
+  expect(renderApp).toHaveBeenCalledTimes(strictMode ? 2 : 1);
+});

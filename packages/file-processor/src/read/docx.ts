@@ -1,3 +1,4 @@
+import { convertVerifiedDocxEquations } from './docx-equations.js';
 import { FileProcessingError, type ExtractedContent, type FileExtractor, type FileOperationOptions, type FileReadLimits } from '../base/contracts.js';
 import { pageText } from '../base/content.js';
 import { requireWithin, resolveLimits } from '../base/limits.js';
@@ -51,7 +52,10 @@ function prepareWordBytes(
 ): Buffer | Promise<Buffer> {
   // OLE has a separate header guard in the isolated parser launcher.
   if (format === 'doc') return Buffer.from(bytes);
-  return guardOfficeArchive({ bytes, format, ...(limits && { limits }) }, options);
+  return guardOfficeArchive({ bytes, format, ...(limits && { limits }) }, options).then(checked => {
+    // The archive guard writes uncompressed entries. Most documents need no second ZIP read.
+    return checked.includes('oMath') ? convertVerifiedDocxEquations({ bytes: checked }) : checked;
+  });
 }
 
 function wordParser(format: WordInput['format'], docxText: 'mammoth' | 'word-extractor') {
@@ -92,7 +96,7 @@ export async function readDocxHtml(
   const maxHtmlCharacters = html.maxHtmlCharacters ?? Number.MAX_SAFE_INTEGER;
   const preservePageBreaks = Boolean(html.preservePageBreaks);
   const budget = resolveLimits(limits ?? {});
-  const buffer = await guardOfficeArchive({ bytes, limits: budget, format: 'docx' }, { signal });
+  const buffer = await prepareWordBytes({ bytes, limits: budget, format: 'docx' }, { signal });
   const { convertRichDocx } = await loadEngine(() => import('./docx-rich.js'), 'mammoth');
   try {
     const { source, generatedStyles } = await convertRichDocx({ buffer, maxOutputBytes: budget.maxOutputBytes, rasterValidation, maxRunStyles, preservePageBreaks }, { signal });
@@ -116,3 +120,5 @@ export const docxExtractor: FileExtractor = {
     return pageText({ text, offset: cursor, limits });
   },
 };
+
+export { convertVerifiedDocxEquations };

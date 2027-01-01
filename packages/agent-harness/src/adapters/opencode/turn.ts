@@ -8,6 +8,7 @@ import type { AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from '
 import { splitAttachments } from '../../attachments.js';
 import { answerQuestions } from '../../questions.js';
 import { reviewToolCall } from '../../approvals.js';
+import { fromGatedServer, gatedServers } from '../../host-gated.js';
 import { getModelInfo } from '../../catalog.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
@@ -88,6 +89,15 @@ async function stopped(client: OpencodeClient, event: Event, sessionID: string, 
   return (data[sessionID]?.type ?? 'idle') === 'idle';
 }
 
+// Only iterator failures are transport errors. Exceptions while handling a frame retain their cause.
+async function* received(stream: AsyncIterable<Event>, onFailure: (error: unknown) => void) {
+  try {
+    yield* stream;
+  } catch (error) {
+    onFailure(error);
+  }
+}
+
 async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSignal, budget: TurnBudget, turnId: string) {
   const { client, cwd, options, turn } = input;
   // A refused step surfaces as a provider error. The turn reports the limit once, at the end.
@@ -126,7 +136,8 @@ async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSign
   }
   try {
     const { stream } = await client.event.subscribe({}, { signal, throwOnError: true });
-    for await (const event of stream) {
+    let readFailure: unknown;
+    for await (const event of received(stream, error => { readFailure = error; })) {
       rememberWorkdir(event, workdirs);
       if (event.type === 'session.idle' && event.properties.sessionID === sessionID) {
         return { reason: events.failed() ? 'error' as const : 'done' as const };
@@ -135,7 +146,8 @@ async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSign
       if (await stopped(client, event, sessionID, signal)) return { reason: 'error' as const };
     }
     if (signal.aborted) return { reason: 'cancelled' as const };
-    throw new Error('OpenCode closed the event stream.');
+    events.disconnected(sessionID, readFailure);
+    return { reason: 'error' as const };
   } finally {
     deleteTurn.end();
   }
@@ -147,7 +159,7 @@ async function closeSession({ client, options, turn, chat }: OpenCodeTurn, sessi
     const message = scrubValue(`Could not ${step}${detail}.`, options.apiKey);
     turn.onEvent?.({ event: 'agent', payload: { type: 'error', message } });
   };
-  if (turn.signal?.aborted) {
+  if (!done || turn.signal?.aborted) {
     await orFallback({
       work: () => client.session.abort({ sessionID }, { signal: AbortSignal.timeout(3_000), throwOnError: true }),
       fallback: undefined, step: 'abort the OpenCode session',
@@ -178,16 +190,25 @@ const serverPrefix = (name: string) => `${name.replace(/[^\w-]/gu, '_')}_`;
 async function ownName(client: OpencodeClient, tool: string) {
   const { data } = await client.mcp.status({}, { throwOnError: true });
   const server = Object.keys(data).find(candidate => tool.startsWith(serverPrefix(candidate)));
-  return server ? { server, name: tool.slice(serverPrefix(server).length) } : { server: 'opencode', name: tool };
+  const found = server ? { server, name: tool.slice(serverPrefix(server).length) } : { server: 'opencode', name: tool };
+  return { ...found, servers: Object.keys(data) };
+}
+
+/** A plugin's tool can be named like a server's tool, so a name OpenCode lists as its own is never gated. */
+async function gatedByHost(client: OpencodeClient, options: AgentHarnessOptions, tool: string, servers: string[]) {
+  if (!fromGatedServer(tool, servers, gatedServers(options.mcpServers), serverPrefix)) return false;
+  const { data } = await client.tool.ids({}, { throwOnError: true });
+  return !data.includes(tool);
 }
 
 function toolReview({ client, options, cwd, turn }: OpenCodeTurn, context: { turnId: string; signal: AbortSignal }) {
   return async (tool: string, args: unknown) => {
     // Shell commands are asked about through OpenCode's permission events.
     if (tool === 'bash') return undefined;
-    const { server, name } = await ownName(client, tool);
+    const { server, name, servers } = await ownName(client, tool);
+    const hostGated = await gatedByHost(client, options, tool, servers);
     const sideEffects = tool.startsWith('jini_host_') ? options.tools?.find(candidate => candidate.name === name)?.sideEffects : undefined;
-    return reviewToolCall({ name, server, args, sideEffects }, options, { ...context, chatId: turn.chatId, cwd });
+    return reviewToolCall({ name, server, args, sideEffects, hostGated }, options, { ...context, chatId: turn.chatId, cwd });
   };
 }
 
@@ -195,6 +216,7 @@ function toolReview({ client, options, cwd, turn }: OpenCodeTurn, context: { tur
 function turnHooks(input: OpenCodeTurn, sessionID: string, budget: TurnBudget, context: { turnId: string; signal: AbortSignal }) {
   const resumed = new Set(input.chat?.data?.messages.map(message => message.info.id));
   return {
+    sessionID,
     review: toolReview(input, context),
     async admit() {
       if (!budget.limited) return undefined;

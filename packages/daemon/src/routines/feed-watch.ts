@@ -1,3 +1,5 @@
+import type { HttpClientPort } from '@jini-ai/core/primitives';
+import { parseXmlFeed } from './xml-feed.js';
 import { createHash } from 'node:crypto';
 import { observed } from '@jini-ai/core/errors/idioms';
 import { RoutineJobError, type RoutineJobHandler, type RoutineJobOutcome, type RoutineMatch } from './handlers.js';
@@ -6,7 +8,8 @@ interface FeedWatchInput { url: string }
 
 export interface FeedWatchDependencies {
   /** Use the host's authorized GET implementation, including egress and redirect checks. */
-  fetch(input: { url: string; signal: AbortSignal }): Promise<Response>;
+  cache?: Map<string, CachedFeed>;
+  fetch(input: { url: string; signal: AbortSignal; headers?: Record<string, string> }): Promise<Response>;
   /** Bounded body reader, such as `readFetchResponseText` from `@jini-ai/platform/fetch-with-timeout`. */
   readText(
     required: { response: Response; signal: AbortSignal },
@@ -74,7 +77,10 @@ async function readWatch(input: FeedWatchInput, caller: AbortSignal, deps: FeedW
   const url = parsed.href;
   const signal = AbortSignal.any([caller, AbortSignal.timeout(8_000)]);
   signal.throwIfAborted();
-  const response = await deps.fetch({ url, signal });
+  const cached = deps.cache?.get(url);
+  const response = await deps.fetch({ url, signal, ...(cached ? { headers: cached.headers } : {}) });
+  // Replay candidates on revalidation: the routine may have crashed before recording delivery.
+  if (response.status === 304 && cached) return { status: 'succeeded', matches: cached.matches };
   // Release unsuccessful responses without waiting for an unresponsive body.
   if (!response.ok) {
     if (response.body) observed({ promise: response.body.cancel() });
@@ -83,6 +89,7 @@ async function readWatch(input: FeedWatchInput, caller: AbortSignal, deps: FeedW
   const text = await deps.readText({ response, signal }, { maxResponseBytes: 2_000_000, strictUtf8: true });
   signal.throwIfAborted();
   const matches = scopedMatches(url, (deps.parse ?? parseJsonFeed)({ url, text }));
+  if (deps.cache) remember(deps.cache, url, response, matches);
   return { status: 'succeeded', matches };
 }
 
@@ -97,5 +104,66 @@ export function createFeedWatchHandler(deps: FeedWatchDependencies): RoutineJobH
     creationApproval: 'when-agent-created',
     capabilities: () => ({ tools: false }),
     start: ({ input, signal }) => ({ completion: readWatch(input, signal, deps) }),
+  };
+}
+
+interface CachedFeed {
+  headers: Record<string, string>;
+  matches: readonly RoutineMatch[];
+}
+
+function remember(cache: Map<string, CachedFeed>, url: string, response: Response, matches: RoutineMatch[]) {
+  cache.delete(url);
+  if (/\bno-store\b/iu.test(response.headers.get('cache-control') ?? '')) return;
+  const etag = response.headers.get('etag');
+  const modified = response.headers.get('last-modified');
+  if (!etag && !modified) return;
+  if (cache.size >= 100) cache.delete(cache.keys().next().value!);
+  const headers: Record<string, string> = {};
+  if (etag) headers['if-none-match'] = etag;
+  if (modified) headers['if-modified-since'] = modified;
+  cache.set(url, { headers, matches: structuredClone(matches) });
+}
+
+export function parseSyndicationFeed(input: { url: string; text: string }) {
+  return input.text.trimStart().startsWith('<') ? parseXmlFeed(input.text, input.url) : parseJsonFeed(input);
+}
+
+const feedLimit = 2_000_000;
+
+// The authorized port returns a complete, decoded body, never a live network stream.
+function feedTransport(client: HttpClientPort): FeedWatchDependencies['fetch'] {
+  return async ({ url, signal, headers = {} }) => {
+    const reply = await client.send({ request: {
+      method: 'GET', url, signal, headers, timeoutMs: 8000, maxResponseBytes: feedLimit,
+    } }, { redirect: 'error' });
+    signal.throwIfAborted();
+    const truncated = reply.bodyBytes === undefined
+      ? reply.bodyTruncated : reply.bodyBytesTruncated ?? reply.bodyTruncated;
+    const size = reply.bodyBytes?.byteLength ?? Buffer.byteLength(reply.bodyText);
+    if (truncated || size > feedLimit) throw new RoutineJobError('FEED_RESPONSE', 'The feed was incomplete or too large.');
+    const body = reply.bodyBytes === undefined ? reply.bodyText : Buffer.from(reply.bodyBytes);
+    const responseHeaders = new Headers(reply.headers);
+    responseHeaders.delete('content-length');
+    responseHeaders.delete('content-encoding');
+    return new Response([204, 205, 304].includes(reply.status) ? null : body, {
+      status: reply.status, headers: responseHeaders,
+    });
+  };
+}
+
+/** Scope each reader to one host authorization boundary. */
+export function createFeedReader(client: HttpClientPort, parse = parseSyndicationFeed) {
+  const deps: FeedWatchDependencies = {
+    cache: new Map(), parse, fetch: feedTransport(client),
+    async readText({ response, signal }, { strictUtf8 }) {
+      const bytes = await response.arrayBuffer();
+      signal.throwIfAborted();
+      return new TextDecoder('utf-8', { fatal: strictUtf8 }).decode(bytes);
+    },
+  };
+  return {
+    read: (url: string, signal: AbortSignal) => readWatch({ url }, signal, deps),
+    watch: createFeedWatchHandler(deps),
   };
 }

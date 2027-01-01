@@ -286,3 +286,52 @@ test("post tools create, show and clear the featured setting independently of th
     .toMatchObject({ post: { id, featured: false } });
   expect(await f.postRepo.findById({ workspaceId: "site", id })).toMatchObject({ featured: false });
 });
+
+test("version tools authorize history and restore through the command gateway", async () => {
+  const { buildPostVersionTools } = await import("../tool-registrations.js");
+  const f = fixture();
+  const [list, read, restore] = buildPostVersionTools(f.deps);
+  const { id: revisionId } = await f.postRepo.appendRevision({ workspaceId: key.workspaceId, postId: row.id,
+    op: "create", seq: 1, recordedAt: now, actorId: "editor", stateJson: { ...row, title: "Earlier", version: 1 } });
+  const input = { postId: row.id, revisionId };
+  expect(await list!.policy.authorize({ ...ctx(input), tool: list!.descriptor })).toBe("allow");
+  expect(f.authorize.mock.calls.map(([call]) => call.permission)).toEqual(["content.read", "content.write"]);
+  expect(await list!.handler(ctx({ postId: row.id }))).toMatchObject({ items: [{ id: revisionId }] });
+  expect(await read!.handler(ctx(input))).toMatchObject({ revision: { stateJson: { title: "Earlier" } } });
+  expect(await restore!.handler(ctx({ ...input, expectedVersion: row.version }))).toMatchObject({ version: 5 });
+  expect(await f.postRepo.findById(key)).toMatchObject({ title: "Earlier" });
+  expect(f.processOutbox).toHaveBeenCalledOnce();
+});
+
+test("registered tools create, project and change an editorial date", async () => {
+  const f = fixture([row]);
+  const publishedAt = "2000-01-01T00:00:00.000Z";
+  expect(await f.call("content_post_create", { title: "Archive", publishedAt })).toMatchObject({ post: { publishedAt } });
+  expect(await f.call("content_post_list", { fields: "publishedAt" })).toMatchObject({
+    posts: [{ id: "story" }, { id: "id-1", publishedAt }],
+  });
+  const next = "2002-01-01T00:00:00.000Z";
+  expect(await f.call("content_post_update", { id: "id-1", publishedAt: next })).toMatchObject({ post: { publishedAt: next } });
+});
+
+test("the update tool explains how to cancel a schedule created by a future editorial date", async () => {
+  const schema = catalog.find(definition => definition.name === "content_post_update")?.inputSchema;
+  expect(schema).toMatchObject({ properties: { publishedAt: {
+    description: expect.stringContaining("To cancel the schedule, set publishAt to null."),
+  } } });
+  const f = fixture();
+  const future = "2099-01-01T00:00:00.000Z";
+  const update = (patch: object) => f.call("content_post_update", { id: row.id, ...patch });
+  expect(await update({ publishedAt: future })).toMatchObject({ post: { publishAt: future } });
+  expect(await update({ publishedAt: null })).toMatchObject({ post: { publishAt: future } });
+  await update({ publishAt: null });
+  expect(await f.postRepo.findById(key)).not.toHaveProperty("publishAt");
+});
+
+test.each(["", "   "])("explicit slug %j uses the same validation on create and update", async slug => {
+  const f = fixture();
+  const refusal = "slug must use lowercase letters, numbers, and dashes";
+  await expect.soft(f.call("content_post_create", { title: "New story", slug })).rejects.toThrow(refusal);
+  await expect.soft(f.call("content_post_update", { id: row.id, slug })).rejects.toThrow(refusal);
+  expect(await f.call("content_post_create", { title: "New story" })).toMatchObject({ post: { slug: "new-story" } });
+});

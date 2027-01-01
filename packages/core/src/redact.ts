@@ -33,7 +33,7 @@
  */
 
 import type { JsonValue } from './primitives/json.js';
-import { CATEGORY, RECORD_ID_FIELD, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
+import { CATEGORY, cardPolicy, RECORD_ID_FIELD, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
 import { isOrdinaryValue, isPlainTokenName, secretFieldLabel } from './redaction-label-names.js';
 import { collectCardSpans, collectSpans, firstPiiCategory } from './redaction-collectors.js';
 import { collectStrictCardSpans, isCardField, isCardNumber, isIdField } from './redaction-cards.js';
@@ -95,7 +95,7 @@ export function redactStandaloneCardNumbers({ input }: { input: string }): strin
 export function redactValue({ value }: { value: unknown }, options: SecretRedactionOptions = {}): JsonValue {
   try {
     // Preserve words and identifiers containing short tokens while still masking embedded long credentials.
-    const structured = { ...options, wholeTokensOnly: true };
+    const structured = { ...cardPolicy(options), wholeTokensOnly: true };
     return redactJsonValue(parsedForRedaction(value), structured, false);
   } catch {
     // Result hooks can throw with sensitive details. Never return the raw value or error.
@@ -259,7 +259,7 @@ export function redactSecretsWithCounts({ input }: { input: string }, options: S
 } {
   const counts: Record<string, number> = {};
   if (!input) return { redacted: input, counts };
-  const spans = mergeSpans(collectSpans({ text: input }, options), { keepAdjacent: options.policy === 'exact-only' });
+  const spans = mergeSpans(collectSpans({ text: input }, cardPolicy(options)), { keepAdjacent: options.policy === 'exact-only' });
   let redacted = '';
   let cursor = 0;
   for (const span of spans) {

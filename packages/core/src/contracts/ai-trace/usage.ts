@@ -55,3 +55,14 @@ export function addNullable({ a, b }: { a: number | null; b: number | null }, _o
   if (a === null && b === null) return null;
   return (a ?? 0) + (b ?? 0);
 }
+
+/** Preserve a runtime's unit and result identity through both live and saved usage events. */
+export function reportedUsageMetadata({ event }: { event: Record<string, unknown> }, _options = {}) {
+  const { usageId, sessionCost } = event;
+  const identity = typeof usageId === 'string' && usageId.trim() ? { usageId } : {};
+  if (!isRecord(sessionCost)) return identity;
+  const { amount, currency } = sessionCost;
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return identity;
+  if (typeof currency !== 'string' || !currency.trim()) return identity;
+  return { ...identity, sessionCost: { amount, currency } };
+}

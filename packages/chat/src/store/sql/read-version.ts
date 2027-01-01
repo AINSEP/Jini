@@ -1,4 +1,5 @@
-import { sql, type RawBuilder } from 'kysely';
+import { sql } from '../sql/kysely.js';
+import type { RawBuilder } from 'kysely';
 
 // Weak identity metadata only, never row data. Closing/replacing a kernel releases its epoch with GC.
 const epochs = new WeakMap<object, string>();

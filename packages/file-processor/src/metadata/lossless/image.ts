@@ -12,6 +12,8 @@ const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const MAX_BYTES = 256 * 1024 * 1024;
 
 export interface LosslessImageMetadataOptions {
+  /** Maximum input size in bytes before copying or decoding. Defaults to 256 MiB. */
+  readonly maxBytes?: number;
   /** Numeric EXIF tag IDs to retain. Orientation and ICC profiles are retained by default.
    * A plain list is matched in every EXIF directory, and location fields are numbered 0 to 31,
    * so listing any of those there can keep location. A list per directory keeps a number only
@@ -65,6 +67,12 @@ function allowedTags(tags: NonNullable<LosslessImageMetadataOptions['allowedExif
   return { has: (tag, directory) => sets[directory].has(tag) };
 }
 
+function checkSize(bytes: Uint8Array, maxBytes: number) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0 || bytes.byteLength > maxBytes) {
+    throw new ImageMetadataScrubError('size-limit');
+  }
+}
+
 const unreported = (): void => {};
 
 /** Verify the entire container, including rewritten EXIF and zeroed TIFF gaps. */
@@ -80,9 +88,9 @@ export function assertScrubbedContainer(bytes: Buffer, allow: ExifAllowList): vo
  */
 export function findImageMetadataLeftovers(
   { bytes }: { bytes: Uint8Array },
-  { allowedExifTags = [] }: LosslessImageMetadataOptions = {},
+  { allowedExifTags = [], maxBytes = MAX_BYTES }: LosslessImageMetadataOptions = {},
 ): ImageMetadataLeftover[] {
-  if (bytes.byteLength > MAX_BYTES) throw new ImageMetadataScrubError('size-limit');
+  checkSize(bytes, maxBytes);
   const input = Buffer.from(bytes);
   const leftovers: ImageMetadataLeftover[] = [];
   const output = stripContainer(input, { allow: allowedTags(allowedExifTags), found: item => leftovers.push(item) });
@@ -97,9 +105,9 @@ export function findImageMetadataLeftovers(
  */
 export async function stripImageMetadataLosslessly(
   { bytes }: { bytes: Uint8Array },
-  { allowedExifTags = [] }: LosslessImageMetadataOptions = {},
+  { allowedExifTags = [], maxBytes = MAX_BYTES }: LosslessImageMetadataOptions = {},
 ): Promise<Uint8Array> {
-  if (bytes.byteLength > MAX_BYTES) throw new ImageMetadataScrubError('size-limit');
+  checkSize(bytes, maxBytes);
   const allow = allowedTags(allowedExifTags);
   // Snapshot before awaiting the decoder so the validated input and returned segments agree.
   const output = stripContainer(Buffer.from(bytes), { allow, found: unreported });

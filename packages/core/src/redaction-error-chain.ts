@@ -23,16 +23,39 @@ export function textAt(value: unknown, key: string): string | null {
   return typeof found === 'string' && found !== '' ? found : null;
 }
 
-function read(value: unknown, key: string): unknown {
+function read(value: unknown, key: PropertyKey): unknown {
   if (typeof value !== 'object' || value === null) return undefined;
   try { return Reflect.get(value, key); } catch { return undefined; }
+}
+
+const privateCause = Symbol.for('@jini-ai/core/private-cause');
+
+/** Keep the original parser or transport error in memory when its message can quote private input.
+ * Only the diagnostic walk substitutes a view without the message. */
+export function withPrivateCause<T extends Error>({ error, cause }: { error: T; cause: unknown }): T {
+  Object.defineProperties(error, {
+    cause: { value: cause, configurable: true, writable: true },
+    [privateCause]: { value: true },
+  });
+  return error;
+}
+
+function privateEvidence(cause: unknown) {
+  const name = exportSafeName(textAt(cause, 'name')) ?? 'Error';
+  const code = read(cause, 'code');
+  const stack = textAt(cause, 'stack') ?? '';
+  const message = textAt(cause, 'message') ?? '';
+  const start = stack.indexOf(message);
+  const rest = start < 0 ? '' : stack.slice(start + message.length, start + message.length + 8192);
+  return { name, code: typeof code === 'number' ? code : exportSafeName(textAt(cause, 'code')),
+    stack: [name, ...lastFrames(name + rest).slice(0, 5)].join('\n') };
 }
 
 function linked(error: unknown): LinkedError[] {
   const cause = read(error, 'cause');
   const members = read(error, 'errors');
   return [
-    ...(cause === undefined || cause === null ? [] : [{ title: 'Caused by: ', error: cause }]),
+    ...(cause === undefined || cause === null ? [] : [{ title: 'Caused by: ', error: read(error, privateCause) ? privateEvidence(cause) : cause }]),
     ...(Array.isArray(members) ? members.slice(0, MAX_MEMBERS) : [])
       .map((member: unknown, index) => ({ title: `Member ${index + 1}: `, error: member })),
   ];

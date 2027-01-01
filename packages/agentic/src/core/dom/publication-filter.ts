@@ -4,18 +4,43 @@ import type { FieldDescriptor } from '@jini-ai/core/agent-handles';
 
 const EXCLUDED = '[hidden], [inert], [aria-hidden="true"], dialog:not([open]), script, style, template, noscript';
 const PRIVATE = '[data-agent-private], [data-agent-personalized]';
-/** Rendering/private checks include ancestors, even where checkVisibility is unavailable. */
-export function publicElement({ element }: { element: Element }, _options = {}): boolean {
-  return !element.closest(PRIVATE) && renderedElement({ element });
+/** A single synchronous traversal owns these maps. Never retain one across operations. */
+export class DiscoveryPass {
+  readonly styles = new Map<Element, boolean>();
+  readonly visible = new Map<Element, boolean>();
+  readonly text = new Map<Element, string>();
 }
 
-export function renderedElement({ element }: { element: Element }, _options = {}): boolean {
+/** Rendering/private checks include ancestors, even where checkVisibility is unavailable. */
+export function publicElement({ element }: { element: Element }, pass?: DiscoveryPass): boolean {
+  const known = pass?.visible.get(element);
+  if (known !== undefined) return known;
+  const result = !element.closest(PRIVATE) && renderedElement({ element }, pass);
+  pass?.visible.set(element, result);
+  return result;
+}
+
+export function renderedElement({ element }: { element: Element }, pass?: DiscoveryPass): boolean {
   if (!element.isConnected || element.closest(EXCLUDED) || !visibleInDetails(element)) return false;
   if (!platformVisible(element)) return false;
+  return visibleStyles(element, pass);
+}
+
+function visibleStyles(element: Element, pass?: DiscoveryPass): boolean {
+  const path: Element[] = [];
+  let visible = true;
   for (let current: Element | null = element; current; current = current.parentElement) {
-    if (hiddenStyle(current)) return false;
+    const cached = pass?.styles.get(current);
+    if (cached !== undefined) {
+      visible = cached;
+    } else {
+      if (pass) path.push(current);
+      visible = !hiddenStyle(current);
+    }
+    if (cached !== undefined || !visible) break;
   }
-  return true;
+  for (const node of path) pass?.styles.set(node, visible);
+  return visible;
 }
 function platformVisible(element: Element): boolean {
   return typeof element.checkVisibility !== 'function' || element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
@@ -27,9 +52,21 @@ function hiddenStyle(element: Element): boolean {
 }
 /** Read only public text nodes. Never clone private/hidden text or form values into a label.
  * O(n) over this already-published region, never the document. */
-export function publishedText({ element }: { element: Element }, _options = {}): string {
-  if (!publicElement({ element }) || element.matches('input,textarea,select,[contenteditable]')) return '';
-  return Array.from(element.childNodes).map(publicNodeText).join('');
+export function publishedText({ element }: { element: Element }, pass?: DiscoveryPass): string {
+  return discoveryText(element, true, pass);
+}
+
+export function discoveryText(element: Element, filtered: boolean, pass?: DiscoveryPass): string {
+  const cached = pass?.text.get(element);
+  if (cached !== undefined) return cached;
+  if (!publicElement({ element }, pass) || (filtered && element.matches('input,textarea,select,[contenteditable]'))) return '';
+  const text = Array.from(element.childNodes).map(node => {
+    if (node instanceof Element) return discoveryText(node, filtered, pass);
+    if (filtered) return node.nodeType === 3 ? node.textContent ?? '' : '';
+    return node instanceof Text ? node.data : '';
+  }).join('');
+  pass?.text.set(element, text);
+  return text;
 }
 
 /** Whether clicking `element` changes a checkbox, radio or switch: itself, one around it, or the one its
@@ -56,10 +93,10 @@ export function createPublicationFilter({ root, publication, fieldOf }: {
     const matches = candidates.filter(node => node.getAttribute('data-agent-element') === entry.handle);
     if (matches.length === 1) { nodes.set(entry.handle, matches[0]!); targets.set(entry.handle, targetOf(matches[0]!)); }
   }
-  function eligible(element: Element): PublishedPageElement | undefined {
+  function eligible(element: Element, pass?: DiscoveryPass): PublishedPageElement | undefined {
     const handle = element.getAttribute('data-agent-element') ?? '';
     if (root instanceof Element && root.getAttribute('data-agent-publication') !== publication.revision) return undefined;
-    if (nodes.get(handle) !== element || !publicElement({ element })) return undefined;
+    if (nodes.get(handle) !== element || !publicElement({ element }, pass)) return undefined;
     if (targetOf(element) !== targets.get(handle)) return undefined;
     // fieldOf also resolves descendants for composite controls. A read region must remain
     // available when it contains a password field; publishedText strips the field itself.
@@ -75,8 +112,8 @@ export function createPublicationFilter({ root, publication, fieldOf }: {
       && eligible(other)?.action !== 'fill');
   }
   return {
-    allows({ element, action }: { element: Element; action: string }): boolean {
-      const entry = eligible(element);
+    allows({ element, action }: { element: Element; action: string }, pass?: DiscoveryPass): boolean {
+      const entry = eligible(element, pass);
       if (!entry) return false;
       if (['read', 'highlight', 'scrollTo'].includes(action)) return true;
       if (element.matches(':disabled,[aria-disabled="true"]')) return false;
@@ -131,10 +168,6 @@ function allowedClick({ element, entry, fieldOf }: { element: Element; entry: Pu
   return ['menu', 'tab', 'accordion', 'carousel', 'media', 'submit'].includes(entry.action);
 }
 
-function publicNodeText(node: ChildNode): string {
-  if (node.nodeType === 3) return node.textContent ?? '';
-  return node instanceof Element ? publishedText({ element: node }) : '';
-}
 /** A published submitter cannot carry credentials/payment fields along as unmarked form data. */
 function safeSubmission({ element, entry, fieldOf }: { element: Element; entry: PublishedPageElement; fieldOf: (element: Element) => FieldDescriptor | null }): boolean {
   const form = (element as HTMLButtonElement).form;

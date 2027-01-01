@@ -28,6 +28,7 @@ type Close = { onClose: () => void };
 type ButtonProps = Omit<ComponentPropsWithRef<'button'>, 'type' | 'title' | 'aria-label'> & { label: string; icon: string };
 
 export interface DocumentsUi {
+  guardClose?(guard: { unsaved(): boolean; version(): unknown; save(): Promise<unknown> }): () => void;
   /** `false` gives hosts without signing a viewer that still fills forms. */
   signingAvailable?: boolean | undefined;
   ViewerSheet: ComponentType<{

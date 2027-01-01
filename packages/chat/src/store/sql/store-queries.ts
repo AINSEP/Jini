@@ -3,7 +3,8 @@
  * {@link SqlStoreContext}, so the immutable owner scope, the borrowed kernel and the clock are
  * passed in, never captured from module state.
  */
-import { sql, type Kysely } from 'kysely';
+import { sql } from '../sql/kysely.js';
+import type { Kysely } from 'kysely';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { ChatMessage } from '../../core/messages.js';

@@ -86,7 +86,7 @@ export async function duplicateFormDefinition(
       fields: source.fields.map((field) => ({ ...field })),
       ...((source as { mode?: string }).mode === "html" ? { mode: "html" as const, html: (source as { html?: string }).html ?? "" } : {}),
       ...(provider ? { provider: structuredClone(provider) } : {}),
-      notify: { enabled: source.notify.enabled, recipients: [...source.notify.recipients] },
+      notify: structuredClone(source.notify),
     },
   });
 

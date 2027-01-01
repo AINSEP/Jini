@@ -1,3 +1,4 @@
+import { currentIncidents } from './request-incidents.js';
 import type { ErrorRequestHandler } from 'express';
 import { internalErrorMessage, type ReportRouteInternalError } from '@jini-ai/core/contracts/server';
 import { reportRouteInternalError } from './internal-error.js';
@@ -28,7 +29,12 @@ export function createExpressErrorResponder(
   { reporter }: { reporter?: Pick<ErrorReporter, 'record'> | undefined },
   { step = 'Handle HTTP request' }: { step?: string } = {},
 ): ErrorRequestHandler {
-  const report: ReportRouteInternalError = reporter ? createReporterRouteInternalError({ reporter }) : reportRouteInternalError;
+  const report: ReportRouteInternalError = reporter ? createReporterRouteInternalError({ reporter: {
+    record(input, options) {
+      const errorId = currentIncidents()?.get(input.error as object);
+      return errorId ? { errorId } : reporter.record(input, options);
+    },
+  } }) : reportRouteInternalError;
   return (error: unknown, req, res, next): void => {
     if (error instanceof RecordedResponseFailure) { next(error); return; }
     const type = parserType(error);

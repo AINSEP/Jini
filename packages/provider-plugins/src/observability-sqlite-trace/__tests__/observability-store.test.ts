@@ -434,6 +434,22 @@ it('projects model turns and named tools into a trace in start order with startu
   expect(await reader.readTraceSpans({ traceId, limit: 2 })).toEqual({ spans: result.spans.slice(0, 2), truncated: true });
 });
 
+it('gives a failed tool call the input it was recorded with, cut to fit, and no other step any', async () => {
+  const { store, reader } = open('full');
+  const traceId = 'run-inputs';
+  const call = (toolCallId: string, text: string, isError: boolean, startedAt: number) => store.recordAiTrace({ event: {
+    kind: 'tool_call', traceId, toolCallId, turnId: 'turn-1', name: toolCallId, input: { chars: text.length, text }, output: null,
+    isError, errorClass: isError ? 'execution' : null, startedAt, endedAt: startedAt + 1 } });
+  call('worked', '{"ok":true}', false, 100);
+  call('failed', '{"path":"a"}', true, 200);
+  call('long', 'x'.repeat(2_001), true, 300);
+
+  const { spans } = await reader.readTraceSpans({ traceId });
+  expect(spans.map(span => [span.name, span.input])).toEqual([
+    ['worked', undefined], ['failed', '{"path":"a"}'], ['long', `${'x'.repeat(2_000)}\u2026`],
+  ]);
+});
+
 it('reports total prompt input consistently for usage that credits cache separately or inside input', async () => {
   const { store, reader } = open();
   for (const [agentId, inputTokens] of [['claude', 13], ['codex', 29], ['opencode', 13]] as const) {
@@ -798,4 +814,83 @@ it('does not call a known family new when a saved release baseline predates mess
   expect(await createTraceObservabilityReader(source).readVersionComparison(query)).toMatchObject({
     baselineSavedAt: NOW, newErrors: [],
   });
+});
+
+it('scopes pages and jobs to the launch machine', async () => {
+  const { store, reader } = open(undefined, true);
+  for (const signal of signals) store.signals.record(signal);
+  await store.flush({});
+  using trace = openTestTraceDatabase(path);
+  await trace.db.query({ sql: "UPDATE launches SET computer_model = 'MacBookPro18,3'" });
+  expect.soft((await reader.readPagePaints({ since: 0, computerFamily: 'MacBookPro', arch: process.arch })).rows).toHaveLength(1);
+  expect.soft((await reader.readPagePaints({ since: 0, computerFamily: 'MacMini' })).rows).toEqual([]);
+  expect.soft((await reader.readJobs({ since: 0, arch: 'other' })).rows).toEqual([]);
+});
+
+it('reads crash machine details from the crashed launch', async () => {
+  const { store, reader } = open(undefined, true);
+  await store.flush({});
+  using trace = openTestTraceDatabase(path);
+  const launch = trace.sqlite.prepare('SELECT * FROM launches').get()!;
+  store.signals.record({ kind: 'process_crash', crashId: 'first', at: 1000, role: 'main',
+    launchId: String(launch.launch_id), appVersion: '1', reason: 'oom', exitCode: null });
+  expect((await reader.readCrashes({ since: 0, arch: process.arch })).rows).toMatchObject([{
+    arch: process.arch, os: process.platform, osVersion: launch.os_version, cpuModel: launch.cpu_model,
+    memoryBytes: launch.memory_bytes, nodeVersion: launch.node_version, electronVersion: launch.electron_version,
+  }]);
+});
+
+it('includes failed tools beyond the timeline limit when requested', async () => {
+  const { store, reader } = open();
+  const traceId = 'long-run';
+  for (const [index, isError] of [false, true].entries()) {
+    store.recordAiTrace({ event: { kind: 'tool_call', traceId, toolCallId: String(index), turnId: 'turn',
+      name: isError ? 'late' : 'early', input: null, output: null, isError,
+      errorClass: isError ? 'execution' : null, startedAt: index + 1, endedAt: index + 2 } });
+  }
+  expect(await reader.readTraceSpans({ traceId, limit: 1, includeFailedCalls: true })).toMatchObject({
+    spans: [{ name: 'early' }], truncated: true, failedCalls: [{ name: 'late', failed: true }],
+  });
+});
+
+it('protects a first incident after a flood while counting every repetition', async () => {
+  const { store, reader } = open();
+  for (let i = 1; i <= 2100; i++) {
+    store.recordError({ errorId: 'common-' + i, operation: 'sync', message: 'busy', occurredAt: i });
+  }
+  expect(store.recordError({ errorId: 'rare', operation: 'sync', message: 'read failed', occurredAt: 2101 })).toBe(true);
+  const groups = await reader.readErrorGroups({ since: 0 });
+  expect(groups.rows).toMatchObject([
+    { message: 'read failed', count: 1, firstSeenAt: 2101, lastSeenAt: 2101 },
+    { message: 'busy', count: 2100, firstSeenAt: 1, lastSeenAt: 2100 },
+  ]);
+  using trace = openTestTraceDatabase(path);
+  expect(trace.sqlite.prepare("SELECT error_id FROM errors WHERE error_id = 'common-1'").get()).toBeDefined();
+});
+
+it.each(['sync', 'tool.call'])('counts repeats after the queue fills and makes room for another %s failure', async operation => {
+  const { store, reader } = open();
+  for (let ts = 0; ts < 1920; ts++) store.recordResourceSample({ ts, role: 'daemon', pid: 1, rss: 1 });
+  for (let i = 1; i <= 150; i++) {
+    const errorId = 'ERR-111A-222B-333C-' + String(i).padStart(4, '0');
+    const message = operation === 'tool.call' ? 'Error ' + errorId + ': busy' : 'busy';
+    store.recordError({ errorId, operation, message, occurredAt: i });
+  }
+  expect.soft(store.recordError({ errorId: 'rare', operation, message: 'offline', occurredAt: 151 })).toBe(true);
+  const groups = await reader.readErrorGroups({ since: 0 });
+  expect(groups.rows).toMatchObject([
+    { message: 'offline', count: 1, firstSeenAt: 151, lastSeenAt: 151 },
+    { message: 'busy', count: 150, firstSeenAt: 1, lastSeenAt: 150 },
+  ]);
+});
+
+it('omits failed tool arguments at the default capture level', async () => {
+  const { store, reader } = open();
+  const traceId = 'default-tool-input';
+  store.recordAiTrace({ event: {
+    kind: 'tool_call', traceId, toolCallId: 'failed', turnId: 'turn-1', name: 'failed',
+    input: { chars: 7, text: 'example' }, output: null, isError: true, errorClass: 'execution',
+    startedAt: 100, endedAt: 101 } });
+  const { spans } = await reader.readTraceSpans({ traceId });
+  expect(spans.map(span => [span.name, span.input])).toEqual([['failed', undefined]]);
 });

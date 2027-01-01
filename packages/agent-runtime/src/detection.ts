@@ -1,3 +1,4 @@
+import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
 import { refreshCapabilities } from './detection-capabilities.js';
 import { inventoryAgent } from './detection-inventory.js';
 import { rememberLiveModels } from './models.js';
@@ -34,7 +35,7 @@ import type {
 } from './types.js';
 import type { AgentDiagnostic } from '@jini-ai/protocol';
 import { omitKeys } from '@jini-ai/core/records';
-import { completedDetections, DiscoveryProbeDenied, observeDetection, runDiscoveryStage, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
+import { probeRecorder, completedDetections, DiscoveryProbeDenied, observeDetection, runDiscoveryStage, type DiscoveryStage, type NativeDiscoveryPolicy } from './discovery-policy.js';
 import { inAgentScope, inDetectionTurn, type PreferredAgents } from './agent-turns.js';
 export { capabilityProbeFailureFor, ensureAgentCapabilities } from './detection-capabilities.js';
 export type { AuthOnlyDiscoveryOptions } from './auth.js';
@@ -168,7 +169,7 @@ function derivedReasoningOverride(
 function probeEnvForLaunch(
   { def, configuredEnv, launch, state, env }: { def: RuntimeAgentDef; configuredEnv: Record<string, string>; launch: ReturnType<typeof resolveAgentLaunch>; state: AgentRuntimeState; env: NodeJS.ProcessEnv },
 ): NodeJS.ProcessEnv {
-  const spawnEnv = spawnEnvForAgent({ agentId: def.id, baseEnv: { ...env, ...(def.env || {}) } }, { configuredEnv: configuredEnv, hooks: {} });
+  const spawnEnv = spawnEnvForAgent({ agentId: def.id, baseEnv: { ...env, ...def.env } }, { configuredEnv: configuredEnv, hooks: {} });
   return applyAgentLaunchEnv({ env: withProviderKeyAliases({ env: spawnEnv, keys: def.providerKeys }), launch: launch }, { appendPathDirs: userToolchainBinDirs({}, { state, env }) }
   );
 }
@@ -195,7 +196,9 @@ export type ProbedAgentModels = {
  */
 export async function probeAgentModels({ def }: { def: RuntimeAgentDef }, { configuredEnv = {}, amrProfileResolver = noopAmrProfileResolver, context, version, deps, force = false, state = defaultRuntimeState, env = process.env }: { state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnv?: Record<string, string>; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext; version?: string | null; deps?: ModelDiscoveryDeps; force?: boolean } = {}
 ): Promise<ProbedAgentModels> {
-  return inAgentScope({ agentId: def.id, work: () => probeModels({ def, configuredEnv, amrProfileResolver, state, env }, { context, version, deps, force }) });
+  const recorder = (deps ?? state.discoveryDeps)?.observability;
+  return probeRecorder.run(recorder, () => inAgentScope({ agentId: def.id,
+    work: () => probeModels({ def, configuredEnv, amrProfileResolver, state, env }, { context, version, deps, force }) }));
 }
 
 async function probeModels(
@@ -367,7 +370,7 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
     'resolveDefaultModel',
     'buildArgs',
     'isLostSessionError',
-    'readRunFailure',
+    'readRunFailure', 'readQuietFailure',
     'listModels',
     'fetchModels',
     'deriveReasoningOptions',
@@ -393,7 +396,7 @@ function safeProbe({ def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv
   // Auth-only observations depend on caller callbacks and must never populate the full inventory cache.
   const probeOnce = () => options.authOnly ? executeSafeProbe({ def, configuredEnv }, options) : cachedDetection({ def, configuredEnv }, options);
   // The turn is taken inside any host wrapper, so a wrapper that limits concurrency cannot stall it.
-  const work = () => inDetectionTurn({ agentId: def.id, work: probeOnce }, { preferred: options.preferred });
+  const work = () => inDetectionTurn({ agentId: def.id, work: () => probeRecorder.run(options.deps.observability, probeOnce) }, { preferred: options.preferred });
   // Wrap outside the cache so host decorations never enter the built-in inventory.
   return options.wrapProbeAgent ? runProbeWrapper({ def, run: work }, options.wrapProbeAgent) : work();
 }
@@ -451,10 +454,12 @@ async function refreshExpiredCatalog(
   options: DetectionOptions,
 ): Promise<DetectedAgent> {
   const now = options.deps.clock.now();
-  if (!agent.available || !agent.modelCatalog || Date.parse(agent.modelCatalog.expiresAt) > now) return agent;
+  if (!agent.available || !agent.modelCatalog) return agent;
+  const rejected = isOpenCodeAgent(def.id) && hasRejectedOffer(options.deps, agent.modelCatalog);
+  if (!rejected && Date.parse(agent.modelCatalog.expiresAt) > now) return agent;
   // Reuse the model-only probe with the detected version so the launch fingerprint stays stable.
   const result = await probeModels({ def, configuredEnv, amrProfileResolver: options.amrProfileResolver ?? noopAmrProfileResolver, state: options.state, env: options.env },
-    { context: options.context, version: agent.version, deps: options.deps, force: options.force });
+    { context: options.context, version: agent.version, deps: options.deps, force: rejected || options.force });
   return { ...agent, ...derivedReasoningOverride(def, result.models), models: result.models, modelsSource: result.source,
     modelCatalog: result.catalog, defaultModelResolution: result.defaultModelResolution };
 }
@@ -534,7 +539,7 @@ function rememberDetectedModelList(
   if (def.id === 'amr' && models.length === 0) return;
   const scope =
     def.id === 'amr'
-      ? amrProfileResolver.resolveProfile({ env: { ...env, ...(def.env || {}), ...configuredEnv } })
+      ? amrProfileResolver.resolveProfile({ env: { ...env, ...def.env, ...configuredEnv } })
       : null;
   rememberLiveModels({ agentId: def.id, models: models.filter((row) => row.identityKind !== 'routing-mode') }, { scope: scope, state });
 }
@@ -580,11 +585,19 @@ function detectionOptions({ state = defaultRuntimeState, env = process.env, forc
     ...(preferredAgentIds ? { preferred: { agentIds: preferredAgentIds, signal } } : {}) };
 }
 
+// Keep legacy inventory aliases out of live discovery and its shared catalog cache.
+function legacyInventory(agent: DetectedAgent): DetectedAgent {
+  if (!agent.available || agent.models.length || agent.modelCatalog?.freshness !== 'offline-fallback') return agent;
+  const fallback = agent.id === 'aider' ? 'sonnet' : undefined;
+  const id = agent.id === 'cursor-agent' ? 'auto' : fallback;
+  return id ? { ...agent, models: [{ id, label: id }] } : agent;
+}
+
 function legacyJobs(defs: RuntimeAgentDef[], { configuredEnvByAgent = {}, modelContextByAgent = {} }: DetectAgentsOptions, base: DetectionOptions) {
   return defs.map(async def => {
     const configuredEnv = configuredEnvByAgent[def.id] ?? {};
     const context = modelContextByAgent[def.id];
-    const agent = await safeProbe({ def, configuredEnv }, { ...base, context });
+    const agent = legacyInventory(await safeProbe({ def, configuredEnv }, { ...base, context }));
     // Auth-only scans report no model evidence and must not erase remembered picker models.
     if (base.authOnly) return agent;
     // Publish exactly the list shown to the picker so later selection validation sees it.
@@ -665,4 +678,11 @@ export async function* detectAgentsStream(required: { agentIds?: readonly string
   } finally {
     scan?.abort();
   }
+}
+
+function hasRejectedOffer(deps: ModelDiscoveryDeps, catalog: ModelCatalogSnapshot) {
+  for (const { rejectedOffers } of deps.cache.values()) {
+    if (rejectedOffers && catalog.models.some(row => (rejectedOffers.get(row.id) ?? 0) > deps.clock.now())) return true;
+  }
+  return false;
 }

@@ -28,6 +28,9 @@ test('list and get project host events without picking up writable fields or fai
   assert.equal(event.label, 'Draft');
   assert.equal(event.href, '/records/one');
   assert.equal(Object.hasOwn(event, 'etag'), false);
+  // This source publishes a point in time, so the result has no end or time zone at all.
+  assert.equal(Object.hasOwn(event, 'end'), false);
+  assert.equal(Object.hasOwn(event, 'timeZone'), false);
   assert.deepEqual(await get.withWorkspace(workspace).invoke({ input: { eventId: event.id, sourceId: event.sourceId, range } }), { event });
 });
 

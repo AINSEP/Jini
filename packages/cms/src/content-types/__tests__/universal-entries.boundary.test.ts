@@ -1,5 +1,5 @@
 import { expandManifest } from "../../../../../scripts/lib/exports-map.mjs";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { builtinModules, createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,8 +77,8 @@ function reachableBuiltins(entry: string, load: (path: string) => string, resolv
 
 function sourcePath(path: string): string {
   const stem = path.replace(/\.[cm]?js$/, "");
-  const candidates = [path, `${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, resolve(path, "index.ts")];
-  const found = candidates.find((candidate) => existsSync(candidate));
+  const candidates = [path, `${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, resolve(path, "index.ts"), `${path}.js`, resolve(path, "index.js")];
+  const found = candidates.find((candidate) => statSync(candidate, { throwIfNoEntry: false })?.isFile());
   if (!found) throw new Error(`Missing source for universal-entry edge: ${path}`);
   return found;
 }

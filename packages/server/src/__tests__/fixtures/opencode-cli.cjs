@@ -43,7 +43,7 @@ async function run() {
   if (command === 'models') return console.log(model);
   if (args.includes('--help')) return console.log('Options: --dangerously-skip-permissions');
   assert.equal(command, 'run');
-  assert.deepEqual(args, ['--format', 'json', '-m', model]);
+  assert.deepEqual(args, ['--format', 'json', '-m', model, '--print-logs']);
   assert.equal(process.env.OPENCODE_DISABLE_PROJECT_CONFIG, 'true');
   assert.equal(process.env.OPENCODE_PID, undefined);
   const config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT);

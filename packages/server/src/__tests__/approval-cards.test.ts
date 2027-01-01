@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { createAgentRuntimeBindings } from '@jini-ai/agent-runtime';
 import { DEFAULT_APPROVAL_CARDS, type ApprovalCardsSettings } from '@jini-ai/core/settings';
-import { DEFAULT_SURFACE_IDLE_TTL_MS } from '@jini-ai/daemon/surface-exchanges';
+import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
+import { createSurfaceExchangeStore, DEFAULT_SURFACE_IDLE_TTL_MS } from '@jini-ai/daemon/surface-exchanges';
 import { createSpawnPort } from '@jini-ai/node-adapters/process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APPROVAL_CARD_ANSWER_PATH, createApprovalCards } from '../approval-cards/index.js';
@@ -17,13 +18,13 @@ const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
 /** The test host's session: a header only its signed-in browser would hold. */
-const cards = (settings: () => ApprovalCardsSettings = () => DEFAULT_APPROVAL_CARDS) => createApprovalCards({
+const cards = (settings: () => ApprovalCardsSettings = () => DEFAULT_APPROVAL_CARDS, options: Parameters<typeof createApprovalCards>[1] = {}) => createApprovalCards({
   personForRun: () => ({ id: 'owner' }),
   resolvePerson: ({ headers }) => {
     const id = headers.get('x-test-session');
     return id ? { id } : undefined;
   },
-}, { readApprovalCards: settings });
+}, { ...options, readApprovalCards: settings });
 
 async function boot(config: Partial<CreateLocalNodeDaemonConfig<[], never>>): Promise<{ daemon: LocalNodeDaemon; dataDir: string }> {
   const dataDir = mkdtempSync(join(tmpdir(), 'approval-cards-'));
@@ -77,8 +78,8 @@ function answer(daemon: LocalNodeDaemon, card: Card, { session, decision = 'conf
   });
 }
 
-async function openRun(settings?: () => ApprovalCardsSettings) {
-  const { daemon } = await boot({ approvalCards: cards(settings), onRunStarted: () => {} });
+async function openRun(settings?: () => ApprovalCardsSettings, options?: Parameters<typeof createApprovalCards>[1]) {
+  const { daemon } = await boot({ approvalCards: cards(settings, options), onRunStarted: () => {} });
   const runId = await startRun(daemon);
   const ports = daemon.approvalPorts!;
   const context = { conversationId: 'chat', principalId: 'someone', turnId: runId, signal: new AbortController().signal };
@@ -90,6 +91,21 @@ async function openRun(settings?: () => ApprovalCardsSettings) {
 }
 
 describe('preset approval cards', () => {
+  it('opens and answers through the store supplied at boot', async () => {
+    const surfaceExchanges = createSurfaceExchangeStore({
+      clock: { nowMs: Date.now }, scheduler: createTimeoutScheduler({}),
+      idGenerator: { newId: () => 'abc-123' }, defaultChannel: 'mcp-ui',
+    });
+    const deliver = vi.spyOn(surfaceExchanges, 'deliver');
+    const { daemon, runId, remove } = await openRun(undefined, { surfaceExchanges });
+    const decision = remove();
+    const card = await nextCard(daemon, runId);
+    expect(card.exchangeId).toBe('abc-123');
+    expect((await answer(daemon, card, { session: 'owner' })).status).toBe(202);
+    await expect(decision).resolves.toEqual({ approved: true });
+    expect(deliver).toHaveBeenCalledOnce();
+  });
+
   it('holds a delete until the signed-in person it was raised for answers', async () => {
     const { daemon, runId, remove } = await openRun();
     const decision = remove();
@@ -272,4 +288,43 @@ describe('preset runs', () => {
       expect((await answer(daemon, card, { session: 'owner', decision })).status).toBe(202);
       await vi.waitFor(() => expect(JSON.parse(readFileSync(join(cwd, 'decision.json'), 'utf8'))).toMatchObject(expected), { timeout: 5000 });
     });
+});
+
+it('binds one answer to the original targets and never reuses it for a late call', async () => {
+  const { daemon, runId } = await openRun();
+  const signal = new AbortController().signal;
+  const remove = (index: number) => ({ mode: 'targets' as const, targets: [{
+    requestedPath: `notes-${index}.txt`, realPath: `notes-${index}.txt`, kind: 'file' as const, exists: true,
+    source: { kind: 'native' as const, tool: 'delete_file' },
+  }] });
+  const proposals = Array.from({ length: 12 }, (_, index) => remove(index));
+  const ask = (proposal: ReturnType<typeof remove>) => daemon.approvalPorts!.nativeDeleteApproval!.requestApproval(
+    proposal, { turnId: runId, signal, workspaceRoot: 'workspace' });
+  const waiting = proposals.map(ask);
+  const card = await nextCard(daemon, runId);
+  for (const proposal of proposals) expect(card.html).toContain(proposal.targets[0]!.realPath);
+  proposals[0]!.targets[0]!.realPath = 'changed.txt';
+  const late = ask(remove(12));
+  await answer(daemon, card, { session: 'owner' });
+  expect((await Promise.all(waiting)).map(result => result.approved)).toEqual([false, ...Array(11).fill(true)]);
+  const next = await nextCard(daemon, runId, 2);
+  expect(next.html).toContain('notes-12.txt');
+  await answer(daemon, next, { session: 'owner', decision: 'cancel' });
+  expect((await late).approved).toBe(false);
+});
+
+it('separates payees and action kinds while batching invoices for one payee', async () => {
+  const { daemon, runId } = await openRun();
+  const context = { conversationId: 'chat', principalId: 'owner', turnId: runId, signal: new AbortController().signal };
+  const ask = (toolName: string, payee: string, amount: number) => daemon.approvalPorts!.personalToolApproval!.approve(
+    { callId: String(amount), serverName: 'billing', toolName, input: { payee, amount } }, context);
+  const decisions = [ask('pay_invoice', 'invoice-payee-alpha', 21), ask('pay_invoice', 'invoice-payee-alpha', 22),
+    ask('pay_invoice', 'invoice-payee-beta', 23), ask('refund_payment', 'invoice-payee-alpha', 24)];
+  const cards = await Promise.all([1, 2, 3].map(count => nextCard(daemon, runId, count)));
+  expect(cards[0]!.html).toContain('invoice-payee-alpha');
+  expect(cards[0]!.html).not.toContain('invoice-payee-beta');
+  expect(cards[1]!.html).toContain('invoice-payee-beta');
+  expect(cards[2]!.toolName).toContain('refund');
+  for (const card of cards) await answer(daemon, card, { session: 'owner', decision: card === cards[0] ? 'confirm' : 'cancel' });
+  expect((await Promise.all(decisions)).map(result => result.approved)).toEqual([true, true, false, false]);
 });

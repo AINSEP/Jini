@@ -2,7 +2,8 @@
  * An agent holding its turn (see `agent-turns`) never waits for the place. */
 import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime/startup-timing';
 import { activeAgentId, agentHoldsTurn, agentMayStart, nextAgentTurn, noteAgentStarted, whenAgentTurnsChange } from './agent-turns.js';
-import { ProbeTimeout } from './core/model-discovery-shared.js';
+import type { ModelCacheEntry, ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
+import { ModelProbeError, ProbeTimeout } from './core/model-discovery-shared.js';
 
 /** `counted` says whether this probe took the place, and so has to give it back. */
 interface Waiter { agentId: string | undefined; enter: (counted: boolean) => void }
@@ -71,4 +72,45 @@ export async function withCatalogPlace<T>(
       place.admit();
     }
   }
+}
+
+type Diagnostic = ModelCatalogSnapshot['diagnostics'][number];
+const DIAGNOSTIC_MESSAGES: Record<Diagnostic['code'], string> = {
+  timeout: 'Model discovery timed out or was cancelled.',
+  'auth-missing': 'CLI credentials are unavailable.',
+  'unsupported-version': 'Native metadata discovery is unavailable for this version.',
+  'malformed-response': 'Native metadata contained no usable catalog.',
+  offline: 'Model discovery could not reach its source.',
+};
+function probeErrorCode(error: unknown) {
+  return error instanceof ModelProbeError ? error.code : 'offline';
+}
+export function diagnostic(error: unknown): Diagnostic {
+  // Never stringify vendor errors: stderr/HTTP bodies may include credentials or OAuth URLs.
+  const code = error instanceof ProbeTimeout ? 'timeout' : probeErrorCode(error);
+  return { code, message: DIAGNOSTIC_MESSAGES[code] };
+}
+
+function isUnexpired(snapshot: ModelCatalogSnapshot, now: number): boolean {
+  return Date.parse(snapshot.expiresAt) > now;
+}
+/** What a stale-while-revalidate caller may see: a recorded failure, else the last good catalog aged to `stale` once expired. */
+export function lastGoodSnapshot(cached: ModelCacheEntry, now: number): ModelCatalogSnapshot | undefined {
+  if (cached.failed) return cached.failed;
+  if (!cached.good) return undefined;
+  return { ...cached.good, freshness: isUnexpired(cached.good, now) ? cached.good.freshness : 'stale' };
+}
+/** A cached catalog that needs no refresh: the cooling-down failure, else an unexpired good catalog. */
+function settledAnswer(cached: ModelCacheEntry, now: number, { staleWhileRevalidate }: { staleWhileRevalidate: boolean }): ModelCatalogSnapshot | undefined {
+  if (cached.retryAt && cached.retryAt > now && cached.failed) return cached.failed;
+  if (staleWhileRevalidate || cached.failed || !cached.good) return undefined;
+  return isUnexpired(cached.good, now) ? cached.good : undefined;
+}
+/** Answer from the scope's cache entry, or undefined when a refresh must start. */
+export function cachedAnswer(
+  { cached, now }: { cached: ModelCacheEntry; now: number },
+  { force, staleWhileRevalidate }: { force: boolean; staleWhileRevalidate: boolean },
+): ModelCatalogSnapshot | Promise<ModelCatalogSnapshot> | undefined {
+  if (cached.pending) return (staleWhileRevalidate && lastGoodSnapshot(cached, now)) || cached.pending;
+  return force ? undefined : settledAnswer(cached, now, { staleWhileRevalidate });
 }

@@ -63,9 +63,9 @@ describe('createJsonEventStreamHandler (opencode 2.x)', () => {
       { type: 'retry', ...envelope, attempt: 'unknown' },
       { type: 'background_wait', ...envelope },
     ])).toEqual([
-      { type: 'status', label: 'Retrying', detail: 'Attempt 2' },
+      { type: 'status', label: 'Retrying', sessionId: 'ses_2x', detail: 'Attempt 2 — provider detail' },
       { type: 'status', label: 'Waiting for background work', detail: '1 pending' },
-      { type: 'status', label: 'Retrying' },
+      { type: 'status', label: 'Retrying', sessionId: 'ses_2x', detail: 'provider detail' },
       { type: 'status', label: 'Waiting for background work' },
     ]);
   });
@@ -93,4 +93,16 @@ describe('createJsonEventStreamHandler (opencode 2.x)', () => {
       { type: 'error', message: 'model unavailable' },
     ]);
   });
+});
+
+it('keeps the retry session and redacted provider reason across a stream disconnect', () => {
+  const events = feed([
+    { type: 'retry', ...envelope, attempt: 1, error: { data: { message: 'provider overloaded Authorization: Bearer abcdefghijklmnopqrstuvwxyz' } } },
+    { type: 'retry', attempt: 2 },
+    { type: 'error', error: { name: 'APIError', data: { message: 'stream disconnected before completion' } } },
+  ]);
+  expect.soft(events[0]).toMatchObject({ sessionId: envelope.sessionID });
+  expect.soft(events[1]).toMatchObject({ sessionId: envelope.sessionID, detail: expect.stringContaining('provider overloaded') });
+  expect.soft(events[2]).toMatchObject({ type: 'error', code: 'STREAM_DISCONNECTED', message: expect.stringContaining('provider overloaded') });
+  expect(JSON.stringify(events)).not.toContain('abcdefghijklmnopqrstuvwxyz');
 });

@@ -1,5 +1,7 @@
+import { recoverOnClose } from './model-recovery.js';
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
+import { watchDiagnostics } from './model-diagnostics.js';
 import { observeRunOutput } from './run-output.js';
 import { UNREADY_HOOK_MESSAGE } from './native-delete-process.js';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
@@ -24,7 +26,8 @@ import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailu
   ContinuationOptions, ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
 
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
-  readonly warm?: import('./live-chat/session.js').LiveTurn | undefined;
+  readonly modelRecovery?: import('./model-recovery.js').ModelRecovery | undefined;
+  readonly warm?: import('./live-chat/wire.js').LiveTurn | undefined;
   readonly scratchSession?: boolean | undefined;
   /** The CLI session handle this run resumes; absent on a fresh run. */
   readonly resumeSessionId?: string | null | undefined;
@@ -72,6 +75,9 @@ export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
 }
 
 export interface ChildRunSignals {
+  exhausted?: boolean;
+  missing?: boolean;
+  activity?: boolean;
   cancelRequested: boolean;
   // Gap 5 (session resume) — the last session/thread id a 'status' event reported, threaded into
   // finish()'s sessionRef below. `streamFormat === 'plain'` defs have no structured parser and
@@ -204,7 +210,10 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   const streamHandler = createChildStreamHandler({ ctx: withFirstEventTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt, lostSession });
   const stderr = lostSession.observeStderr(createRawChannelListener({ runId, lifecycle, journal: ctx.journal, enqueueEmit, channel: 'stderr' }));
   const unsubscribeCancel = registerChildLifecycle({ ctx, signals, stderr });
+  const stopWatching = watchDiagnostics(ctx, signals, ctx.startingModel,
+    ctx.childEnv && ctx.def.readQuietFailure ? { env: ctx.childEnv, read: ctx.def.readQuietFailure } : undefined);
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {
+    stopWatching();
     input.markClosed();
     stderr.flush();
     return finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
@@ -257,7 +266,7 @@ function observeUnresolvedToolCalls({ ctx }: { ctx: WireChildLifecycleContext },
     await lifecycle.settleEmits?.({ runId }).catch(error => {
       reportPostCloseFailure({ onCleanupFailure: ctx.onCleanupFailure, context: { runId, phase: 'tool-cancellation', pid: child.pid, error } });
     });
-    for (const toolUseId of [...unresolvedToolCalls]) {
+    for (const toolUseId of Array.from(unresolvedToolCalls)) {
       if (!unresolvedToolCalls.has(toolUseId)) continue;
       await lifecycle.emit({ runId, input: { event: 'agent', data: {
         type: 'tool_result', toolUseId, content: 'Tool execution cancelled.', isError: true,
@@ -319,10 +328,10 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   if (signals.cancelRequested) await tools.cancelUnresolvedToolCalls();
   const subscribedTools = await tools.toolSubscription;
   if (subscribedTools?.kind === 'ok') subscribedTools.unsubscribe();
-  unsubscribeCancel();
   // Both of the next two steps are guarded: neither a failed cleanup nor a rejecting host
   // classifier may prevent the terminal transition below — see each helper's own doc.
   await cleanupStagedFilesSafely(ctx);
+  if (await recoverOnClose(signals, bridge.bridgeUnavailable ? undefined : ctx.modelRecovery, output, unsubscribeCancel)) return;
   const closed = await closedStatus({ ctx, signals, bridge, code, signal });
   const status = await output.settle({ status: closed.status },
     { terminalReason: signals.terminalReason, explain: () => readRunFailure({ ctx, signals, since: startedAt }) });
@@ -332,15 +341,14 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
   // A live turn can seed the ID before the stream filter sees any frames. Its scratch home
   // cannot back a later resume, so keep the ID out of the terminal checkpoint as well.
-  const sessionRef = ctx.scratchSession ? undefined : signals.capturedSessionId;
-  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(sessionRef, signals.terminalReason, status));
+  await finishTerminal(ctx, signals, status, code, signal, resumable);
 }
 
 /** How the child's exit reads, before the run's output is weighed. */
 async function closedStatus({ ctx, signals, bridge, code, signal }: {
   ctx: WireChildLifecycleContext; signals: ChildRunSignals; bridge: ChildBridgeState; code: number | null; signal: NodeJS.Signals | null;
 }, _options = {}) {
-  const status = bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal });
+  const status = signals.exhausted || signals.missing || bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal });
   const unready = await reportUnreadyDeleteHook({ ctx, status });
   return { status: unready ? 'failed' as const : status, unready };
 }
@@ -380,4 +388,11 @@ async function resolveChildResumable(
         sideEffects: { userVisibleOutputSeen: signals.userVisibleOutputSeen, toolCallSeen: signals.toolCallSeen },
       } })
     : false;
+}
+
+function finishTerminal(ctx: WireChildLifecycleContext, signals: ChildRunSignals,
+  status: NonNullable<Parameters<typeof childFinishOptions>[2]>, code: number | null, signal: NodeJS.Signals | null, resumable: boolean) {
+  const { lifecycle, runId } = ctx;
+  const sessionRef = ctx.scratchSession ? undefined : signals.capturedSessionId;
+  return lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(sessionRef, signals.terminalReason, status));
 }

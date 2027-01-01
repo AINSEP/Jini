@@ -329,3 +329,6 @@ export interface McpHttpRequestRequiredArgs {
   readonly url: string; readonly method: "POST" | "DELETE"; readonly headers: Readonly<Record<string, string>>;
 }
 export interface McpHttpRequestOptions { readonly body?: string | undefined; readonly signal?: AbortSignal | undefined }
+
+/** Only client features explicitly supplied by the host are advertised. */
+export type McpClientCapabilities = Readonly<Record<string, unknown>>;

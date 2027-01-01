@@ -11,7 +11,7 @@ function csvCell(value: SheetValue): string {
   // Spreadsheet applications can interpret formula-shaped text when a CSV is opened.
   // Account for Unicode formatting characters and full-width markers as well.
   const safe = typeof value === "string" && /^[\s\p{Cf}]*[=+\-@＝＋－＠\t\r\n]/u.test(raw) ? "'" + raw : raw;
-  return /[",\r\n]/.test(safe) ? '"' + safe.replaceAll('"', '""') + '"' : safe;
+  return /[",;|\t\r\n]/.test(safe) ? '"' + safe.replaceAll('"', '""') + '"' : safe;
 }
 
 export function csvRecord(columns: string[], row?: SheetRow): string {

@@ -1,3 +1,4 @@
+import { NewsletterConflictError } from "./errors.js";
 import type { Kysely } from "kysely";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import { decodeListCursor, pageFromOverfetch, type ListPage } from "@jini-ai/core/list-page";
@@ -104,14 +105,21 @@ export class SqlNewsletterCampaignRepo implements NewsletterCampaignRepoPort {
 
   async saveCampaignRow(campaign: CampaignRecord): Promise<void> {
     const row = toCampaignRow(campaign);
-    await this.kernel.run((db) =>
-      db
-        .withTables<CampaignTableViews>()
-        .insertInto(this.tables.campaigns)
-        .values(row)
-        .onConflict((oc) => oc.column("id").doUpdateSet(updatableCampaignColumns(row)))
-        .execute()
+    // Draft edits advance the editorial version. Status transitions and initial re-saves retain it.
+    const expectedVersion = campaign.status === "draft" && campaign.version > 1 ? campaign.version - 1 : campaign.version;
+    const table = this.tables.campaigns;
+    const saved = await this.kernel.run((db) =>
+      db.withTables<CampaignTableViews>().insertInto(table).values(row)
+        .onConflict((oc) => oc.column("id").doUpdateSet(updatableCampaignColumns(row))
+          .where(`${table}.workspace_id`, "=", campaign.workspaceId)
+          .where(`${table}.version`, "=", expectedVersion))
+        .returning("id").executeTakeFirst()
     );
+    if (saved) return;
+    const current = await this.kernel.run(db => db.withTables<CampaignTableViews>().selectFrom(table)
+      .select("version").where("workspace_id", "=", campaign.workspaceId).where("id", "=", campaign.id).executeTakeFirst());
+    throw new NewsletterConflictError({ message: "campaign was modified concurrently",
+      entity: "campaign", id: campaign.id, expectedVersion, actualVersion: current?.version ?? 0 });
   }
 
   async appendRevision(revision: CampaignRevision): Promise<void> {

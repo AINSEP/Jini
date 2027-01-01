@@ -1,3 +1,4 @@
+import { logExpiry } from "./log-age.js";
 import { Buffer } from "node:buffer";
 import {
   appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, unlinkSync,
@@ -17,6 +18,7 @@ export {
   createLogBuffer, type DecodedLogLine, type LogBuffer, type LogBufferOptions, type LogDecoder, type LogEntry, type LogInput,
   type LogRedactor, type SubscribableLogBuffer,
 } from "./log-buffer.js";
+export { createSqliteLogStore } from './sqlite-logs.js';
 export { readStructuredLogRecord } from "./structured-log-record.js";
 
 const DEFAULT_MAX_BYTES = 5_000_000;
@@ -30,6 +32,8 @@ export interface LogFileOptions {
   readonly maxBytes?: number;
   /** Number of files including the active file. Defaults to 3. */
   readonly keepFiles?: number;
+  /** On write, prune entire files last modified at least this many milliseconds ago. */
+  readonly maxAgeMs?: number;
   /** Replaces the default masking of a record's time, source, message and ids. */
   readonly redact?: LogRedactor;
 }
@@ -112,12 +116,13 @@ function prepareLog(filePath: string, keepFiles: number): { size: number; partia
 
 function createLogFileCapture(
   { filePath }: { filePath: string },
-  { maxBytes = DEFAULT_MAX_BYTES, keepFiles = DEFAULT_KEEP_FILES, redact }: LogFileOptions = {},
+  { maxBytes = DEFAULT_MAX_BYTES, keepFiles = DEFAULT_KEEP_FILES, maxAgeMs, redact }: LogFileOptions = {},
 ) {
   const mask = redact ? (text: string) => redact({ text }) : redactLogText;
   validateLogLimit("maxBytes", maxBytes);
   validateLogLimit("keepFiles", keepFiles);
   const activePath = resolve(filePath);
+  const prune = logExpiry(activePath, keepFiles, maxAgeMs);
   let state: ReturnType<typeof prepareLog> | undefined;
   let healthy = true;
   let cuts = 0;
@@ -125,6 +130,7 @@ function createLogFileCapture(
   function writeLine({ line, bytes }: EncodedLogEntry): boolean {
     if (!healthy) return false;
     try {
+      if (prune()) state = undefined;
       state ??= prepareLog(activePath, keepFiles);
       // A restart after a torn write must start the next record on its own line.
       if (state.partialLine || state.size + bytes > maxBytes) {
@@ -280,12 +286,13 @@ async function syncIncidentDirectories(directory: string, firstCreated: string |
 /** Creates an acknowledged, rotating JSONL writer. Give each path a single sink. */
 export function createDurableIncidentFileSink(
   { filePath }: { filePath: string },
-  { maxBytes = DEFAULT_MAX_BYTES, keepFiles = DEFAULT_KEEP_FILES }: LogFileOptions = {},
+  { maxBytes = DEFAULT_MAX_BYTES, keepFiles = DEFAULT_KEEP_FILES, maxAgeMs }: LogFileOptions = {},
 ): DurableIncidentFileSink {
   validateLogLimit("maxBytes", maxBytes);
   validateLogLimit("keepFiles", keepFiles);
   const activePath = resolve(filePath);
   const directory = dirname(activePath);
+  const prune = logExpiry(activePath, keepFiles, maxAgeMs);
   let state: ReturnType<typeof prepareLog> | undefined;
   let queue = Promise.resolve();
   let failed: IncidentWriteError | undefined;
@@ -296,6 +303,7 @@ export function createDurableIncidentFileSink(
     if (entry.bytes > maxBytes) throw new IncidentWriteError("record-too-large");
     try {
       const firstCreated = await mkdir(directory, { recursive: true, mode: 0o700 });
+      if (prune()) state = undefined;
       state ??= prepareLog(activePath, keepFiles);
       // Separate a partial record left by a previous failure from the next acknowledged record.
       if (state.partialLine || state.size + entry.bytes > maxBytes) {

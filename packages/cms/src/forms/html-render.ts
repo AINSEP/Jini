@@ -130,7 +130,8 @@ function inputValueAttributes(field: FieldDescriptor, kind: RenderKind): string 
 function renderControl(markup: FieldMarkup): string {
   const { field, kind, id, base, required, extra } = markup;
   if (kind.control === "select") return renderSelect(markup);
-  if (kind.control === "textarea") return `<textarea${attr("id", id)}${base}${required}${extra}>${escapeFormHtml({ value: String(field.default ?? "") })}</textarea>`;
+  // HTML parsing consumes one initial newline in textarea content.
+  if (kind.control === "textarea") return `<textarea${attr("id", id)}${base}${required}${extra}>${escapeFormHtml({ value: String(field.default ?? "").replace(/^(?=[\r\n])/, "\n") })}</textarea>`;
   return `<input${attr("type", kind.htmlType)}${attr("id", id)}${base}${field.type === "toggle" ? ' role="switch"' : ""}${required}${inputValueAttributes(field, kind)}${extra}>`;
 }
 /** One registry control rendered with label/legend, help/error associations and escaped defaults. */

@@ -473,6 +473,12 @@ function ComposerWorkdirPopover({ base, draft, position, onDraftChange, onConfir
           data-testid="composer-workdir-panel"
           role="dialog"
           aria-label={t('Working directory')}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+          }}
           style={position}
         >
           <input
@@ -486,11 +492,6 @@ function ComposerWorkdirPopover({ base, draft, position, onDraftChange, onConfir
               if (e.key === 'Enter') {
                 e.preventDefault();
                 onConfirm();
-                return;
-              }
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                onClose();
               }
             }}
             placeholder={t('Working directory path')}

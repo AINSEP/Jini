@@ -61,10 +61,12 @@ export interface AcpSessionController {
  * `send` are optional and carry sensible defaults.
  */
 export interface AttachAcpSessionOptions {
+  agentId?: string;
   live?: {
     state: {
       resume?: { sessionId: string | null; durableSessionId: string | null; nextId: number; activeModel: string | null };
     };
+    readonly traceparent?: string;
     onTurnEnd(sessionId: string | null): void;
   };
   /** Host-authorized parity: bypass native permission requests; disable silence watchdog. */
@@ -213,6 +215,7 @@ export interface AcpSessionEffects {
   runStartedAt: number;
   modelUnavailableErrorCode?: 'AMR_MODEL_UNAVAILABLE' | undefined;
   accountFailureClassifier: AccountFailureClassifier;
+  agentId?: string | undefined;
   model?: string | null | undefined;
   effort?: string | undefined;
   onSessionInit?: (() => void) | undefined;

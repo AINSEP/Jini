@@ -210,3 +210,18 @@ test("without a process port the handlers bind to the real process", () => {
   }
   for (const event of events) expect(emitter.listenerCount(event)).toBe(before.get(event)!.length);
 });
+
+test("SIGTERM signals an unsuccessful store close even without a persistent logger", async () => {
+  const proc = new FakeProcess();
+  const failure = new Error("close failed");
+  const errors: unknown[] = [];
+  closeStoreOnShutdown({
+    store: postgresStore(async () => { throw failure; }),
+    onShutdown: () => {}, logger: recordingLogger([], errors),
+  }, { proc });
+  const exited = proc.exited();
+  proc.emit("SIGTERM");
+  await exited;
+  expect(errors).toEqual([failure]);
+  expect(proc.exits).toEqual([1]);
+});

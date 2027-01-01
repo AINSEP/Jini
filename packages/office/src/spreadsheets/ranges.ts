@@ -269,6 +269,8 @@ async function arrange(content: WorkbookContent, patch: Extract<SheetPatch, { op
 type Calculate = (document: SheetDocument) => Promise<SheetDocument>;
 
 export interface WorkbookPatchOptions {
+  /** A trusted native editor may change protection rules but may not overwrite protected content. */
+  allowProtectionChanges?: boolean | undefined;
   sheetLimits?: SheetLimits | undefined;
   calculate?: Calculate | undefined;
   /** Keep the edit and replace deleted references with #REF! in surviving formulas. */
@@ -288,7 +290,7 @@ export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch,
   const options = typeof optional === 'function' ? { calculate: optional } : optional;
   const protection = savedSheetProtection(content.workbook.grid);
   // Stage protected edits even in-place so a refusal cannot leave part of a write applied.
-  if (protection.size) return protectedPatch({ content, patch, options, protection });
+  if (protection.size || (patch.op === 'sheet.capture' && options.allowProtectionChanges)) return protectedPatch({ content, patch, options, protection });
   const next = options.inPlace ? content : structuredClone(content);
   return checkedWorkbookPatch(next, patch, options);
 }
@@ -327,7 +329,7 @@ async function protectedPatch({ content, patch, options, protection }: {
 }) {
   let checked = false;
   const check = (draft: WorkbookContent) => {
-    enforceSheetProtection({ before: content, after: draft, patch, protection });
+    enforceSheetProtection({ before: content, after: draft, patch, protection, allowProtectionChanges: options.allowProtectionChanges });
     checked = true;
   };
   const draft = structuredClone(content);

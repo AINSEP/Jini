@@ -1,3 +1,4 @@
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import type { Logger } from "@jini-ai/core/primitives";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -181,6 +182,7 @@ export interface PluginRuntimeCoreRequired<TEvent = unknown, TOptions = unknown>
   readonly activationRepo: PluginActivationRepoPort;
   readonly sources: readonly PluginRuntimeSource[];
   readonly pluginSourcePolicy: PluginSourcePolicyPort;
+  readonly observability?: Pick<ObservabilityPort, "activeTraceparent">;
   readonly tier2CallRunner: Tier2CallRunner;
   readonly pluginSdkBinding: PluginSdkBinding;
   readonly hostBinding: PluginRuntimeHostBinding;

@@ -280,3 +280,30 @@ describe('the swappable engine port', () => {
     expect(index.search({ terms: ['zebra', 'zebra'] }).map(hit => [hit.id, hit.matchedTerms])).toEqual([[0, ['zebra']], [1, ['zebra']]]);
   });
 });
+
+it('drops a weak description-only word behind an exact two-word tool match', () => {
+  const rows = [
+    { id: 'export_ledger', description: 'Export ledger' },
+    { id: 'print_invoice', description: 'Print the invoice after a successful export' },
+  ];
+  expect(ids(rows, 'export ledger')).toEqual(['export_ledger']);
+  expect(ids(rows, 'export')).toContain('print_invoice');
+});
+
+it('filters incidental one-word hits when both terms match a tool purpose', () => {
+  const rows = [
+    { id: 'download_accounts', purpose: 'Export ledger', description: 'Export ledger' },
+    { id: 'print_invoice', description: 'Print the invoice after a successful export' },
+  ];
+  expect(ids(rows, 'export ledger')).toEqual(['download_accounts']);
+});
+
+it('keeps standalone field matches while pruning incidental prose behind a complete match', () => {
+  const rows = [
+    { id: 'export_ledger', description: 'Export ledger' },
+    { id: 'transfer', description: 'Export' },
+    { id: 'print_invoice', description: 'Print the invoice after a successful export' },
+  ];
+  expect(ids(rows, 'export ledger')).toEqual(['export_ledger', 'transfer']);
+  expect(ids(rows, 'export outage')).toContain('print_invoice');
+});

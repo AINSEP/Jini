@@ -1,16 +1,15 @@
+import { createScreenSetting } from "./screen-setting.js";
+import { runDemo, runA2uiDemo, startA2uiActionRelay } from './demo-runs.js';
 import { createAnthropicProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-anthropic';
 import { createAzureProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-azure';
 import { createGoogleProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-google';
 import { createOllamaProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-ollama';
 import { createOpenAiProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-openai';
-import { driveA2uiDemoRun } from './a2ui-demo-run.js';
 import { existsSync, mkdirSync, writeSync } from 'node:fs';
-import { readFile, rm } from 'node:fs/promises';
-import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { dirname, extname, join, resolve } from 'node:path';
-import { parseRendererToAgentMessage, type RendererToAgentMessage } from '@jini-ai/protocol/a2ui';
+import { dirname, join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { createAgentExecutor } from '@jini-ai/daemon';
 import { createAtomicWriterPort, createFileLockPort } from '@jini-ai/node-adapters/fs';
@@ -35,7 +34,6 @@ import { createApprovalCards } from '@jini-ai/server/approval-cards';
 import { createPlaygroundSignIn, PLAYGROUND_OWNER, PLAYGROUND_SIGN_IN_PATH } from './approval-sign-in.js';
 import { CHAT_CAPABILITIES } from '@jini-ai/chat/core';
 import { PAGE_CAPABILITIES } from '@jini-ai/agentic';
-import type { RunAgentPayload } from '@jini-ai/protocol';
 import type { OAuthCallbackListener } from '@jini-ai/provider-plugins/xai/oauth-port';
 import { xaiRoutes } from '@jini-ai/provider-plugins/xai/routes';
 import { hostOAuthPort } from './xai-oauth-port.js';
@@ -97,10 +95,6 @@ const PROJECTS = new Set(['starter-site', 'bug-hunt']);
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const dataDir = resolve(repoRoot, '.jini/playground');
 const uploadDir = resolve(dataDir, 'uploads');
-
-function delay(milliseconds: number): Promise<void> {
-  return new Promise((resolveDelay) => setTimeout(resolveDelay, milliseconds));
-}
 
 const MCPUI_LAB_RESOURCE_URI = 'ui://mcpui-lab/counter-widget';
 const MCPUI_LAB_RESOURCE_MIME_TYPE = 'text/html;profile=mcp-app';
@@ -165,60 +159,6 @@ const showMcpUiWidgetTool: ToolRegistration = {
   },
 };
 
-async function runDemo(
-  runId: string,
-  prompt: string,
-  project: string,
-  lifecycle: Parameters<NonNullable<Parameters<typeof createLocalNodeDaemon>[0]['onRunStarted']>>[0]['lifecycle'],
-): Promise<void> {
-  let canceled = false;
-  lifecycle.onCancelRequested({ runId, listener: () => {
-    canceled = true;
-  } });
-
-  const emitAgent = (data: RunAgentPayload) => lifecycle.emit({ runId, input: { event: 'agent', data } });
-  const stopIfCanceled = async (): Promise<boolean> => {
-    if (!canceled) return false;
-    await lifecycle.finish({ runId, status: 'cancelled', code: null, signal: null, resumable: false });
-    return true;
-  };
-
-  await emitAgent({ type: 'status', label: 'Inspecting workspace', detail: `examples/sample-projects/${project}` });
-  await delay(260);
-  if (await stopIfCanceled()) return;
-
-  await emitAgent({ type: 'tool_use', id: `${runId}-inspect`, name: 'workspace.inspect', input: { project } });
-  await delay(320);
-  if (await stopIfCanceled()) return;
-
-  const inspectedFiles =
-    project === 'starter-site'
-      ? ['index.html', 'styles.css', 'app.js', 'README.md']
-      : ['src/cart.js', 'test/cart.test.js', 'README.md'];
-  await emitAgent({
-    type: 'tool_result',
-    toolUseId: `${runId}-inspect`,
-    content: `Found ${inspectedFiles.length} files: ${inspectedFiles.join(', ')}`,
-    isError: false,
-  });
-
-  const response = [
-    `I inspected **${project}** through the Jini daemon and received your request:\n\n> ${prompt.trim()}\n\n`,
-    project === 'bug-hunt'
-      ? 'The sample has an intentional cart-total defect and a focused Node test that exposes it. A good first live-agent task is: **“run the tests, explain the failure, and fix only the bug.”**'
-      : 'This is a zero-dependency browser project. A good first live-agent task is: **“add a filter for completed items while preserving the existing visual style.”**',
-    '\n\nThis response used a durable run, replayable SSE events, and the shared `@jini-ai/chat/react` renderer.',
-  ];
-
-  for (const chunk of response) {
-    await delay(220);
-    if (await stopIfCanceled()) return;
-    await emitAgent({ type: 'text_delta', delta: chunk });
-  }
-  await emitAgent({ type: 'usage', usage: { input_tokens: 34, output_tokens: 118 }, durationMs: 1_230 });
-  await lifecycle.finish({ runId, status: 'succeeded', code: 0, signal: null, resumable: false });
-}
-
 /**
  * Resolves the `jini-mcp` bridge injected into MCP-capable agent runs, reporting a missing build
  * as a startup warning rather than a boot failure: the demo agent and every non-MCP runtime run
@@ -241,124 +181,6 @@ function resolvePlaygroundMcpBridge(): JiniMcpBridgeInjection | undefined {
     return undefined;
   }
   return resolution.injection;
-}
-
-// ---------------------------------------------------------------------------------------------
-// A2UI Lab demo: a real agent-driven surface (createSurface -> updateComponents -> updateDataModel)
-// streamed through the same RunLifecycle every other playground demo uses, plus a real renderer ->
-// agent `action` round trip when the fixture's button is clicked. See `A2uiLab.tsx` for the
-// browser-side interpreter/renderer this drives, and `3f2370766^:packages/a2ui/source-map.md` for
-// what this port of the spec does and does not implement.
-// ---------------------------------------------------------------------------------------------
-
-/**
- * One resolver queue per in-flight A2UI run, fed by `startA2uiActionRelay` below and drained by
- * `waitForA2uiAction`. A queue (not a single slot) so more than one click queued up faster than
- * the demo consumes them is never silently dropped — `deliverA2uiAction` always hands the message
- * to the *oldest* still-waiting call.
- */
-const a2uiActionQueues = new Map<string, Array<(message: RendererToAgentMessage) => void>>();
-
-function registerA2uiActionWaiter(runId: string, resolve: (message: RendererToAgentMessage) => void): void {
-  const queue = a2uiActionQueues.get(runId) ?? [];
-  queue.push(resolve);
-  a2uiActionQueues.set(runId, queue);
-}
-
-/** @returns `true` if a waiting call actually received this message, `false` if nothing was waiting (e.g. a stray/late POST after the demo already finished). */
-function deliverA2uiAction(runId: string, message: RendererToAgentMessage): boolean {
-  const queue = a2uiActionQueues.get(runId);
-  const resolveNext = queue?.shift();
-  if (!resolveNext) return false;
-  resolveNext(message);
-  return true;
-}
-
-function clearA2uiActionWaiters(runId: string): void {
-  a2uiActionQueues.delete(runId);
-}
-
-/**
- * Waits for the next renderer -> agent action on `runId`, or `null` if `isCanceled` flips true
- * first. Polls the cancellation flag on a short interval rather than a proper cancelable-promise
- * primitive — a deliberate, documented simplification for a lab demo, not production run-control
- * code (`@jini-ai/daemon`'s own `RunLifecycle` has no "cancel a pending await" primitive to hook into
- * here; building one was out of scope for this task).
- */
-function waitForA2uiAction(runId: string, isCanceled: () => boolean): Promise<RendererToAgentMessage | null> {
-  return new Promise((settle) => {
-    let done = false;
-    const pollTimer = setInterval(() => {
-      if (!done && isCanceled()) {
-        done = true;
-        clearInterval(pollTimer);
-        settle(null);
-      }
-    }, 200);
-    registerA2uiActionWaiter(runId, (message) => {
-      if (done) return;
-      done = true;
-      clearInterval(pollTimer);
-      settle(message);
-    });
-  });
-}
-
-async function runA2uiDemo(
-  runId: string,
-  lifecycle: Parameters<NonNullable<Parameters<typeof createLocalNodeDaemon>[0]['onRunStarted']>>[0]['lifecycle'],
-): Promise<void> {
-  await driveA2uiDemoRun({ runId, lifecycle, ports: { delay, now: Date.now, waitForAction: waitForA2uiAction, clearActionWaiters: clearA2uiActionWaiters } });
-}
-
-/**
- * A small, dedicated `POST /a2ui-action` relay for the A2UI Lab's browser -> daemon round trip —
- * deliberately its own `node:http` server on its own port, not a second route added to the
- * daemon's already-listening Express `Server`. Node's `http.Server` fires *every* registered
- * 'request' listener for *every* request (unlike a DOM event, there is no stopPropagation), so
- * adding a second listener to intercept just this one path would still leave Express's own
- * listener trying to handle (and 404, after this listener already wrote a response) the exact
- * same request — `ERR_HTTP_HEADERS_SENT` territory. A separate server sidesteps that entirely;
- * `vite.config.ts` proxies `/a2ui-action` to it so the browser still only ever talks to one origin.
- */
-function startA2uiActionRelay(port: number): HttpServer {
-  const server = createHttpServer((req, res) => {
-    if (req.method !== 'POST' || req.url !== '/a2ui-action') {
-      res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'not found' }));
-      return;
-    }
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
-      let body: { runId?: unknown; message?: unknown };
-      try {
-        body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { runId?: unknown; message?: unknown };
-      } catch {
-        res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'malformed JSON body' }));
-        return;
-      }
-      if (typeof body.runId !== 'string' || body.runId.length === 0) {
-        res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'runId is required' }));
-        return;
-      }
-      // Real spec-conformance enforcement, not a rubber stamp: an envelope that fails
-      // `@jini-ai/agentic/a2ui`'s own renderer -> agent schema (missing version, malformed action shape, ...)
-      // is refused here at the network boundary, before it can ever reach `runA2uiDemo`.
-      const parsed = parseRendererToAgentMessage({ raw: body.message });
-      if (!parsed.ok) {
-        res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: parsed.reason }));
-        return;
-      }
-      const delivered = deliverA2uiAction(body.runId, parsed.message);
-      if (!delivered) {
-        res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'no A2UI run is currently waiting for an action on this runId' }));
-        return;
-      }
-      res.writeHead(202, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true }));
-    });
-  });
-  server.listen(port, '127.0.0.1');
-  return server;
 }
 
 async function main(): Promise<void> {
@@ -407,6 +229,7 @@ async function main(): Promise<void> {
    * Agent-driven frontend control. The playground allows every capability outright because it is a
    * demo on loopback; a real product supplies a policy that consults its own roles.
    */
+  const screens = createScreenSetting({ dataDir });
   const frontendControl = createFrontendControl({
     setTimer: nodeSessionTimer,
     // The lab binds a DOM driver without a host file resolver.
@@ -452,7 +275,7 @@ async function main(): Promise<void> {
       env,
       resolveWorkspaceRoot: ({ request: { resourceRef } }) =>
         PROJECTS.has(resourceRef) ? resolve(repoRoot, 'examples/sample-projects', resourceRef) : undefined,
-      toolRegistrations: [...frontendControl.toolRegistrations, showMcpUiWidgetTool],
+      toolRegistrations: [...frontendControl.toolRegistrations, showMcpUiWidgetTool, screens.tool],
       httpExtensions: [
         (app) => {
           app.get(PLAYGROUND_SIGN_IN_PATH, (request, response) => {
@@ -473,6 +296,7 @@ async function main(): Promise<void> {
           // `sandbox="allow-scripts allow-same-origin"` safe to use on the embedding iframe
           // Deliberately NOT added to `vite.config.ts`'s `/api` proxy —
           // proxying it would put it on the Vite origin instead, defeating the whole point.
+          app.get("/api/playground/screens", (_request, response) => { response.set("Cache-Control", "no-store").json(screens.read()); });
           app.get(MCPUI_LAB_VIEW_ROUTE, (_request, response) => {
             // Read fresh per-request (not cached at startup) so rebuilding the View during a
             // live session — `pnpm build:mcpui-view` — shows up on the next iframe load without
@@ -518,8 +342,20 @@ async function main(): Promise<void> {
         // `JINI_ALLOWED_ORIGINS` above already names the Vite dev origin the browser sends.
         // The upload reads the raw request bytes, so its list is mounted without the parsed body (`rawBody`); the cleanup reads JSON.
         (app, { routeHost }) => {
-          mountRoutes({ app, routes: attachmentUploadRoutes({ deps: { store: attachmentStore }, host: routeHost }) }, { rawBody: true });
-          mountRoutes({ app, routes: attachmentCleanupRoutes({ deps: { store: attachmentStore }, host: routeHost }) });
+          const deps = { store: attachmentStore, resolveOwnerId: () => PLAYGROUND_OWNER.id };
+          mountRoutes({ app, routes: attachmentUploadRoutes({ deps, host: routeHost }) }, { rawBody: true });
+          mountRoutes({ app, routes: attachmentCleanupRoutes({ deps, host: routeHost }) });
+          // Return only references already held by the composer, never a list of other drafts.
+          app.post('/api/playground/pending-attachments', async (request, response) => {
+            const refs: unknown = request.body?.refs;
+            if (!Array.isArray(refs)) {
+              response.status(400).json({ message: 'Expected attachment references' });
+              return;
+            }
+            const pending = await attachmentStore.listPendingForOwner({ ownerId: PLAYGROUND_OWNER.id });
+            const available = new Set(pending.map(item => item.ref));
+            response.json(refs.filter(ref => available.has(ref)));
+          });
         },
         (app, { routeHost }) =>
           mountRoutes({ app, routes: xaiRoutes({ deps: { oauth: hostOAuthPort, baseUrlGuard: { validate: validateBaseUrl }, now: () => Date.now(), dataDir, listenerRef: xaiListenerRef }, host: routeHost }) }),

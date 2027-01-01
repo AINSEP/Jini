@@ -3,13 +3,14 @@ import type { runAnthropicToolTurn } from './anthropic-messages.js';
 import type { runOpenAiToolTurn } from './openai-chat.js';
 import type { runAzureToolTurn } from './azure-chat.js';
 import type { runGoogleToolTurn } from './google-messages.js';
-import type { ProviderSchemaFallback, ProviderProtocol } from './provider-tool-policy.js';
+import type { ProviderSchemaFallback, ProviderEndpoint, ProviderProtocol } from './provider-tool-policy.js';
 
-export type { ProviderToolSnapshotOptions, ProviderSchemaFallback, ProviderProtocol } from './provider-tool-policy.js';
+export type { ProviderToolSnapshotOptions, ProviderSchemaFallback, ProviderEndpoint, ProviderProtocol } from './provider-tool-policy.js';
 /** Existing adapters remain assignable; refresh-aware loops consume the optional projection hook. */
 export interface ProviderTurnAdapters {
   readonly anthropic: typeof runAnthropicToolTurn;
   readonly openai: typeof runOpenAiToolTurn;
+  readonly "openai-responses"?: typeof runOpenAiToolTurn;
   readonly azure: typeof runAzureToolTurn;
   readonly google: typeof runGoogleToolTurn;
 }
@@ -82,8 +83,8 @@ export interface ProviderToolRefusal { readonly text: string }
 /** May audit the denied attempt; throws/rejections propagate and never authorize execution. */
 export type ProviderUnexposedToolCallHandler = (call: ProviderUnexposedToolCall) =>
   ProviderToolRefusal | undefined | Promise<ProviderToolRefusal | undefined>;
-export interface ProviderToolTurnInput {
-  readonly protocol: ProviderProtocol;
+export interface ProviderToolTurnInput<P extends ProviderEndpoint = ProviderProtocol> {
+  readonly protocol: P;
   readonly adapters: ProviderTurnAdapters;
   readonly apiKey: string;
   /** `anthropic`/`openai`/`google`: a model id. `azure`: the deployment name, not a raw model id — see `AzureTurnOptions.model`'s own doc. */

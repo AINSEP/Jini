@@ -70,6 +70,7 @@ export const shippedToolIds: readonly string[] = [
   'deck.set_style',
   'deck.undo',
   'deck.update_slide',
+  'doc.delete',
   'doc.insert_image',
   'doc_create',
   'doc_duplicate',

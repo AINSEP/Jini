@@ -92,6 +92,8 @@ export interface ClientConfig {
   /** LazyAdapter entries and any future browser kinds; unknown kinds wait for their slot. */
   plugins?: readonly RawContribution[];
   scripts?: readonly DeclaredScript[];
+  /** Declared tracker sources must wait even in an opt-out region. */
+  trackerSources?: readonly string[];
   maxAgeDays?: number; cookieDomain?: string;
 }
 /** What #jini-consent-config holds: the config plus the evidence mode the host chose. */

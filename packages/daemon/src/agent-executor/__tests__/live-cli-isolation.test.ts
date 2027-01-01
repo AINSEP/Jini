@@ -18,7 +18,7 @@ const targets = [
   { agentId: 'reasonix', envKey: 'REASONIX_HOME' },
 ] as const;
 
-function liveTransportFixture(home: string, cliIsolation: 'app' | 'inherit-user') {
+function liveTransportFixture(home: string, cliIsolation: 'app' | 'inherit-user', activeTraceparent?: () => string) {
   const child = Object.assign(new EventEmitter(), {
     pid: 101, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
   });
@@ -48,7 +48,7 @@ function liveTransportFixture(home: string, cliIsolation: 'app' | 'inherit-user'
     }),
   });
   const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: { HOME: home } },
-    { ...(cliIsolation === 'app' ? { cliIsolation } : {}), liveChats: {} });
+    { ...(cliIsolation === 'app' ? { cliIsolation } : {}), liveChats: {}, ...(activeTraceparent ? { processRecorder: { activeTraceparent } } : {}) });
   return { lifecycle, executor, child, launches, attachAcpSession, attachPiRpcSession };
 }
 
@@ -92,6 +92,32 @@ it.each(targets.flatMap(target => (['app', 'inherit-user'] as const).map(cliIsol
       if (agentId === 'amp') expect(launch.args).toContain('--stream-json-input');
       if (agentId === 'pi') expect(attachPiRpcSession.mock.calls.map(p => Boolean(p[1]?.live))).toEqual([true, true]);
       if (agentId === 'reasonix') expect(attachAcpSession.mock.calls.map(p => Boolean(p[1]?.live))).toEqual([true, true]);
+    } finally {
+      await executor.closeLiveChats?.({ shutdown: true });
+      await cleanupAppWorkspace(launches[0]?.cwd);
+      await rm(home, { force: true, recursive: true });
+    }
+  },
+);
+
+it.each([{ live: false, digits: ['5'] }, { live: true, digits: ['3', '4'] }])(
+  'propagates the parent according to actual reuse (live $live)', async ({ live, digits }) => {
+    const home = await mkdtemp(join(tmpdir(), 'live-parent-'));
+    let parent = '00-' + '1'.repeat(32) + '-' + '2'.repeat(16) + '-01';
+    const { executor, child, launches, lifecycle, attachAcpSession } = liveTransportFixture(home, 'app', () => parent);
+    const agentId = 'reasonix';
+    try {
+      for (const digit of digits) {
+        parent = '00-' + digit.repeat(32) + '-' + '2'.repeat(16) + '-01';
+        const { run } = await lifecycle.start({ contextRef: 'trace' }, { agentId });
+        await executor.run({ runId: run.id, agentId, cwd: home, prompt: 'hello' },
+          live ? { liveChat: { workspaceId: 'w', principalId: 'owner', chatId: 'chat' } } : {});
+        if (!live) child.emit('close', 0, null);
+        await lifecycle.waitForTerminal({ runId: run.id });
+        if (live) expect.soft(attachAcpSession.mock.calls.at(-1)![1]).toMatchObject({ live: { traceparent: parent } });
+      }
+      expect(launches).toHaveLength(1);
+      expect(launches[0]!.env!.TRACEPARENT).toBe(live ? undefined : parent);
     } finally {
       await executor.closeLiveChats?.({ shutdown: true });
       await cleanupAppWorkspace(launches[0]?.cwd);

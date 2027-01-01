@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { activeAgentId, inAgentScope, nextAgentTurn, noteAgentStarted, whenAgentTurnsChange } from './agent-turns.js';
 import { activeDiscoveryStage, DiscoveryProbeDenied, inDiscoveryStage } from './discovery-policy.js';
 import { pauseProbeClocks } from './probe-clock.js';
@@ -70,6 +71,8 @@ export function scheduleProbeProcess<T>(
   options: { priority?: Priority; signal?: AbortSignal | undefined } = {},
 ): Promise<T> {
   const scope = activeDiscoveryStage();
+  // Preserve the submitting request's active trace across the shared process slot.
+  work = AsyncLocalStorage.bind(work);
   // A queue slot can be released by a different scan; use the submitting call's context.
   if (!scope) return schedule({ work: () => inDiscoveryStage(undefined, work) }, options);
   return schedule({ work: () => inDiscoveryStage(scope, () => {

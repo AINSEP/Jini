@@ -1,3 +1,4 @@
+import { withPrivateCause } from '@jini-ai/core/redaction';
 import { decodeToolGapEntry } from '../../../core/tool-gaps.js';
 import type { LegacyConversation, LegacySnapshot, Pad, TranscriptMessage } from './sqlite-types.js';
 
@@ -61,7 +62,9 @@ export function encodeConversationJson({ value, failureMessage }: {
   try {
     const json = JSON.stringify(value);
     if (json !== undefined) return json;
-  } catch { /* Report without a raw serialization error or source value. */ }
+  } catch (cause) { /* Report without a raw serialization error or source value. */
+    throw withPrivateCause({ error: new Error(failureMessage), cause });
+  }
   throw new Error(failureMessage);
 }
 
@@ -70,5 +73,8 @@ export function decodeConversationJson<Value>({ json, kind }: {
   json: string; kind: 'message' | 'audit entry';
 }, _optional: Pad = {}): Value {
   try { return JSON.parse(json) as Value; }
-  catch { throw new Error(`Stored conversation ${kind} could not be read. Restore the conversation database before trying again.`); }
+  catch (cause) {
+    const error = new Error(`Stored conversation ${kind} could not be read. Restore the conversation database before trying again.`);
+    throw withPrivateCause({ error, cause });
+  }
 }

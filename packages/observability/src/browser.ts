@@ -1,9 +1,12 @@
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
+import { isLoopbackHostname } from '@jini-ai/core/net';
 import type { FinishedOperation, ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome, RequestTrackingOptions, AgentRunTrackingInput, AgentRunTrackingOptions, AgentRunTrackingOutcome, DbQueryTrackingInput, DbQueryTrackingOutcome, OutboundCallTrackingInput, OutboundCallTrackingOutcome } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
-import { redactSecrets } from '@jini-ai/core/redaction';
+import { errorChain, redactSecrets } from '@jini-ai/core/redaction';
 import type { BrowserActivity, BrowserActivityStep } from './browser-activity.js';
 import { browserAttributes } from './browser-attributes.js';
 import { browserErrorOf, type BrowserError } from './browser-error.js';
+import { errorProperty } from './local-error.js';
 import { errorType, redactLabel } from './otel.js';
 
 import { browserObservabilityBatchBytes, browserObservabilityBatchSize } from '@jini-ai/core/contracts/observability';
@@ -11,7 +14,7 @@ import { browserObservabilityBatchBytes, browserObservabilityBatchSize } from '@
 export { browserObservabilityBatchBytes, browserObservabilityBatchSize };
 const queueCapacity = browserObservabilityBatchSize * 4;
 type Payload = { json: string; bytes: number };
-type QueuedEvent = { priority: boolean; payload?: Payload; ready?: Promise<void> };
+type QueuedEvent = { priority: boolean; errorKey?: string; payload?: Payload; ready?: Promise<void> };
 
 /** The part of the page the port watches, so queued events leave before the page goes away. */
 export interface BrowserPage {
@@ -28,21 +31,41 @@ export type BrowserObservabilityEvent =
   | { type: 'operation'; input: OperationTrackingInput; outcome: OperationTrackingOutcome; timing: BrowserTiming }
   | { type: 'request'; input: RequestTrackingInput; outcome: RequestTrackingOutcome; requestId?: string; timing: BrowserTiming }
   | { type: 'db'; input: DbQueryTrackingInput; outcome: Omit<DbQueryTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
-  | { type: 'outbound'; input: OutboundCallTrackingInput; spanContext?: string; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
+  | { type: 'outbound'; input: OutboundCallTrackingInput; spanContext?: string; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string; reason?: string }; timing: BrowserTiming }
   | { type: 'agent'; input: AgentRunTrackingInput; options: Pick<AgentRunTrackingOptions, 'traceparent' | 'agentName'>; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'finished'; input: Pick<FinishedOperation, 'kind' | 'name' | 'attributes' | 'traceparent'>; outcome: Pick<FinishedOperation, 'outcome' | 'failed'>; timing: BrowserTiming }
   | { type: 'error'; error: BrowserError; activity?: readonly BrowserActivityStep[]; context: Omit<ErrorReport['context'], 'exactSecrets'> }
   | { type: 'metric'; input: MetricInput; options: MetricOptions }
   | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
 
+function outboundFailed({ statusCode, error }: { statusCode?: number | undefined; error?: string }): boolean {
+  return error !== undefined || (statusCode ?? 0) >= 400;
+}
+
 function priorityEvent(event: BrowserObservabilityEvent): boolean {
   switch (event.type) {
     case 'error': return event.context.level !== 'warning';
     case 'finished':
     case 'operation': return event.outcome.failed;
-    case 'agent': return event.outcome.status === 'failed';
+    case 'agent': return ['failed', 'interrupted'].includes(event.outcome.status);
+    case 'request': return event.outcome.failed === true || event.outcome.statusCode >= 500;
+    case 'db': return event.outcome.error !== undefined;
+    case 'outbound': return outboundFailed(event.outcome);
     default: return false;
   }
+}
+
+/** Prefer losing a repeat to losing the only report of a different failure. */
+function evictionIndex(queue: QueuedEvent[], incoming: QueuedEvent): number {
+  const seen = new Set([incoming.errorKey]);
+  let oldest = 0;
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const key = queue[i]!.errorKey;
+    if (key === undefined) continue;
+    if (seen.has(key)) oldest = i;
+    seen.add(key);
+  }
+  return oldest;
 }
 
 /** Maintain FIFO within each priority. A routine event cannot displace a failure. */
@@ -56,7 +79,7 @@ function insertEvent(queue: QueuedEvent[], item: QueuedEvent): 'inserted' | 'evi
     // Drop the oldest, not the newest event when capacity is exhausted, preserving queued events in order:
     // the newest ones describe what is happening now.
     if (firstRoutine === queue.length) {
-      queue.shift();
+      queue.splice(evictionIndex(queue, item), 1);
       firstRoutine--;
     } else {
       queue.splice(firstRoutine, 1);
@@ -88,9 +111,13 @@ function createBrowserDelivery(path: string, send: typeof fetch, ready: (event: 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: Promise<void> | undefined;
   let dropped = 0;
+  let announced = 0;
   async function post({ body, count }: { body: string; count: number }, extra: Pick<RequestInit, 'keepalive'> = {}): Promise<void> {
     try {
-      const response = await send(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body, credentials: 'same-origin', mode: 'same-origin', ...extra });
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      if (dropped > announced) headers['x-jini-observability-dropped'] = String(dropped - announced);
+      announced = dropped;
+      const response = await send(path, { method: 'POST', headers, body, credentials: 'same-origin', mode: 'same-origin', ...extra });
       if (!response.ok) dropped += count;
     } catch {
       dropped += count;
@@ -143,7 +170,10 @@ function createBrowserDelivery(path: string, send: typeof fetch, ready: (event: 
   }
   function enqueue(event: BrowserObservabilityEvent): boolean {
     const wait = ready(event);
-    const item: QueuedEvent = { priority: priorityEvent(event) };
+    const item: QueuedEvent = {
+      priority: priorityEvent(event),
+      ...(event.type === 'error' ? { errorKey: JSON.stringify([event.context.operation, event.error]) } : {}),
+    };
     if (wait === undefined) {
       const payload = serialize(event);
       if (!fits(payload)) { dropped++; return false; }
@@ -181,9 +211,33 @@ function safeLabel(text: string, exactSecrets: readonly string[]): string {
   return redactLabel({ text: redactSecrets({ input: text }, { exactSecrets }) }).slice(0, 256);
 }
 
-function browserOutboundOrigin(url: string): string {
-  try { return new URL(url, globalThis.location?.href).origin; }
-  catch { return 'unknown'; /* Malformed input must never cross the wire as raw text. */ }
+function outboundTarget(url: string, secrets: readonly string[]) {
+  let target: URL;
+  try { target = new URL(url, globalThis.location?.href); }
+  catch { return { origin: 'unknown', hostname: 'unknown' }; /* Malformed input must never cross the wire as raw text. */ }
+  // The IP mask is not a valid authority. Preserve loopback without publishing an address.
+  if ((target.username || target.password) && isLoopbackHostname({ hostname: target.hostname })) target.hostname = 'localhost';
+  const { origin, hostname, protocol } = target;
+  const local = (protocol === 'http:' || protocol === 'https:') && isLoopbackHostname({ hostname })
+    && !secrets.some(secret => secret.length > 0 && origin.includes(secret));
+  return local ? { origin, hostname } : { origin: safeLabel(origin, secrets), hostname: safeLabel(hostname, secrets) };
+}
+
+function outboundFailure(hostname: string, status: number | undefined, error: unknown) {
+  if (status !== undefined && status >= 400) return { error: hostname + ': HTTP ' + status };
+  if (error === undefined) return {};
+  const transport = transportReason(error);
+  if (transport) return { error: hostname + ': ' + transport };
+  const kind = errorType({ error });
+  const reason = /^(TypeError|TimeoutError|AbortError|NetworkError|ECONNRESET|ETIMEDOUT|ENOTFOUND)$/.test(kind) ? kind : 'Unclassified outbound call error';
+  return { error: hostname + ': ' + reason };
+}
+
+// Browser errors can echo the entire request. Send only a known diagnostic, never its suffix.
+function networkReason(error: unknown): string | undefined {
+  const message = errorProperty(error, 'message');
+  if (typeof message !== 'string') return undefined;
+  return /^(Failed to fetch|Load failed|Network request failed|NetworkError|Connection refused|Connection reset|Request timed out|The operation was aborted|fetch failed)\b/i.exec(message)?.[1];
 }
 
 function browserError({ error, context }: ErrorReport, secrets: readonly string[],
@@ -239,11 +293,11 @@ function requestTracker(enqueue: (event: BrowserObservabilityEvent) => boolean, 
     const elapsed = startTiming();
     return {
       ...(requestId ? { requestId } : {}),
-      end: ({ statusCode, routePattern }) => {
+      end: ({ statusCode, routePattern, failed }) => {
         // Retain the route pattern and omit the original URL, which can contain user data.
         activity?.record({ kind: 'request', label: routePattern });
         const route = label(routePattern.split(/[?#]/, 1)[0]!);
-        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
+        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route, ...(failed && { failed }) }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
       },
     };
   };
@@ -329,9 +383,12 @@ export function createBrowserObservabilityPort(
     return {
       run: work => outboundScope.run(scope, work),
       end: ({ statusCode, error }) => {
-        enqueue({ type: 'outbound', input: { method: label(method), url: label(browserOutboundOrigin(url)) },
+        const reason = networkReason(error);
+        const { origin, hostname } = outboundTarget(url, exactSecrets);
+        enqueue({ type: 'outbound', input: { method: label(method), url: origin },
           ...scope, outcome: {
-          ...(statusCode === undefined ? {} : { statusCode }), ...errorOutcome(error),
+          ...(statusCode === undefined ? {} : { statusCode }), ...outboundFailure(hostname, statusCode, error),
+          ...(reason && { reason: label(reason) }),
         }, timing: elapsed() });
       },
     };
@@ -354,4 +411,19 @@ export function createBrowserObservabilityPort(
       enqueue({ type: 'metric', input: { name: label(name), value }, options: { ...(kind ? { kind } : {}), ...(unit ? { unit: label(unit) } : {}), attributes: attrs(attributes) } });
     },
   };
+}
+
+function transportReason(failure: unknown) {
+  for (const { error } of errorChain({ error: failure })) {
+    if (!error || typeof error !== 'object') continue;
+    const evidence = readTrackerValue({ read: () => {
+      const code = Reflect.get(error, 'code');
+      if (code === 'ECONNREFUSED') return 'refused';
+      if (code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT' || Reflect.get(error, 'name') === 'TimeoutError') return 'timed out';
+      return undefined;
+    } });
+    /* Unreadable properties supply no transport evidence. */
+    if (evidence) return evidence;
+  }
+  return undefined;
 }

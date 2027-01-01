@@ -22,7 +22,7 @@ const claudeAgentDef = getAgentDef({ id: 'claude' })!;
 // These fixtures make no claim about real CLI isolation capability.
 // Owner 2026-10-27: an owner-picked folder outside the site is readable, never natively writable.
 describe('executor read-only extra directories', () => {
-  it.each(['claude', 'codex', 'site-ancestor'] as const)('%s', async scenario => {
+  it.each(['claude', 'codex', 'site-ancestor', 'stored'] as const)('%s', async scenario => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'executor-read-only-')));
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
@@ -41,11 +41,12 @@ describe('executor read-only extra directories', () => {
       const spawnChild = vi.fn((_command: string, args: readonly string[]) => { argsSeen.push([...args]); throw new Error('stop after policy capture'); });
       const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
       const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin', HOME: base }, runtime: runtimeFixture({ spawn: spawnChild as unknown as typeof spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel, resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
-          launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: vi.fn(async () => scenario !== 'codex') }) }, { readAgentBehavior: readWaivedDeleteCard });
+          launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: vi.fn(async () => scenario !== 'codex') }) }, { readAgentBehavior: readWaivedDeleteCard,
+          readFolderGrants: async ({ filesystemRoot }) => scenario === 'stored' && filesystemRoot === site ? [picked] : [] });
       const { run } = await lifecycle.start({ contextRef: 'read-only-test' });
       const result = executor.run({ runId: run.id, agentId: def.id, cwd: site, prompt: 'hello' }, {
         filesystemRoot: site, nativeToolAccess: true, nativeCapabilities: { userMcp: scenario === 'codex' }, permissionMode: 'bypass', cliParity: true,
-        readOnlyExtraDirs: [scenario === 'site-ancestor' ? join(base, 'sites') : picked],
+        readOnlyExtraDirs: scenario === 'stored' ? [] : [scenario === 'site-ancestor' ? join(base, 'sites') : picked],
       });
       if (scenario === 'site-ancestor') {
         await expect(result).rejects.toMatchObject({ code: 'FILESYSTEM_POLICY_INVALID' });

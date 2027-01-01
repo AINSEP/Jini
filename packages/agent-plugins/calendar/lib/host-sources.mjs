@@ -34,7 +34,8 @@ function externalTiming({ start, end, allDay, timeZone: zone }) {
   check(allDay === (start.length === 10));
   // Some sources publish a point in time, with no duration.
   if (end !== undefined) span({ start, end });
-  return { start, end, allDay, timeZone: zone === undefined ? undefined : timeZone(zone) };
+  // Leave absent fields out: a host that checks tool results as strict JSON rejects `undefined`.
+  return { start, ...(end !== undefined && { end }), allDay, ...(zone !== undefined && { timeZone: timeZone(zone) }) };
 }
 
 function projectHostEvent(row, source) {

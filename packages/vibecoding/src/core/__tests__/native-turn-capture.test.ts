@@ -107,3 +107,24 @@ it('previews immutable path provenance and undo without closing the turn', () =>
   expect(snapshot.receipt.changes.find(change => change.id === 'edited')).toEqual({ id: 'edited', before: 'before', after: 'after' });
   expect(capture.finish({ source: later })).toEqual(capture.preview().receipt);
 });
+
+it('never returns a deletion for an approved unverified creation', () => {
+  const { capture, source } = captureTurn();
+  const original = capture.finish({ source });
+  const receipt = { ...original, changes: original.changes.map(change => ({ ...change, unverified: true as const })) };
+  const current = new Map(Object.entries(source.files));
+  expect(planTurnUndo({ receipt, current, approvedUnverifiedPaths: ['edit.txt', 'created.txt'] }))
+    .toMatchObject({ status: 'blocked', conflicts: ['created.txt'] });
+});
+
+it('lets the host restore or block unverified edits with current content checks', () => {
+  const { capture, source } = captureTurn();
+  const original = capture.finish({ source });
+  const receipt = { ...original, changes: [{ id: 'edit.txt', before: 'old', after: 'new', unverified: true as const }] };
+  const current = new Map(Object.entries(source.files));
+  expect(planTurnUndo({ receipt, current }).status).toBe('confirm');
+  expect(planTurnUndo({ receipt, current, unverifiedPolicy: 'block' }).status).toBe('blocked');
+  expect(planTurnUndo({ receipt, current, unverifiedPolicy: 'restore' }).status).toBe('ready');
+  current.set('edit.txt', 'other');
+  expect(planTurnUndo({ receipt, current, unverifiedPolicy: 'restore' }).status).toBe('blocked');
+});

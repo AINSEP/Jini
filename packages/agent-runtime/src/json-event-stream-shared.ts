@@ -14,9 +14,8 @@ import type { CodexStreamState } from './defs/codex/event-stream.js';
 import type { CursorStreamState } from './defs/cursor-agent/event-stream.js';
 import type { OpenCodeStreamState } from './defs/opencode/event-stream.js';
 
-export type JsonObject = Record<string, unknown>;
-export type StreamEvent = Record<string, unknown>;
-export type StreamEventHandler = (event: StreamEvent) => void;
+import type { JsonObject, StreamEvent, StreamEventHandler } from './stream-event-types.js';
+export type { JsonObject, StreamEvent, StreamEventHandler } from './stream-event-types.js';
 
 export type ParserState = {
   antigravity: AntigravityStreamState;

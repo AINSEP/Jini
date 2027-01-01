@@ -186,3 +186,41 @@ it.each([false, true])('W5 forwards launch-scoped discovery context and declared
   expect(spawnEnvs).toEqual([cliParity ? { DECLARED: 'override' } : { ENABLE_TOOL_SEARCH: 'false', DECLARED: 'override' }]);
   expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
 });
+
+it.each([{ reasoning: 'high' }, { disallowedTools: ['Write'] }])('keeps CLI default when discovery lacks a pick with %o', async policy => {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const agent = def();
+  agent.resolveDefaultModel = async () => ({ status: 'unresolved', reason: 'No default' });
+  const args: string[][] = [];
+  agent.buildArgs = (_, { options = {} } = {}) => [
+    ...(options.model ? ['--model', options.model] : []),
+    ...(options.reasoning ? ['--effort', options.reasoning] : []),
+    ...(options.disallowedTools ?? []),
+  ];
+  const spawn = ((_command: string, argv: readonly string[]) => {
+    args.push([...argv]);
+    throw new Error('Stop at spawn');
+  }) as unknown as typeof nodeSpawn;
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn }),
+    agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch,
+      ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
+  const { run } = await lifecycle.start({ contextRef: 'fixture' });
+  await expect(executor.run({ runId: run.id, agentId: agent.id, cwd: process.cwd(), prompt: 'hello' }, policy))
+    .rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+  expect(args).toEqual(['reasoning' in policy ? ['--effort', 'high'] : ['Write']]);
+});
+
+it.each(['resume', 'unsupported effort'] as const)('keeps the refusal for %s without a model pick', async scenario => {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const agent = def();
+  agent.discoverModels = async ({ context }) => ({ ...(await fixtureModelDiscovery.discoverModels({ context })),
+    models: [{ id: 'cli-pinned', label: 'Pinned', identityKind: 'concrete', reasoning: [{ id: 'low', label: 'Low' }] }] });
+  if (scenario === 'resume') agent.resolveDefaultModel = async () => ({ status: 'unresolved', reason: 'Session metadata missing' });
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({}),
+    agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch,
+      ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
+  const { run } = await lifecycle.start({ contextRef: 'fixture' });
+  await expect(executor.run({ runId: run.id, agentId: agent.id, cwd: process.cwd(), prompt: 'hello' },
+    { reasoning: 'high', ...(scenario === 'resume' ? { resumeSessionId: 'prior' } : {}) }))
+    .rejects.toMatchObject({ code: 'AGENT_MODEL_UNRESOLVED', ...(scenario === 'resume' ? {} : { message: expect.stringContaining("Unknown effort 'high'") }) });
+});

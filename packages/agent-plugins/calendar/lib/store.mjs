@@ -1,8 +1,27 @@
+import { Temporal } from './dist/temporal.mjs';
+import { workspaceFreeBusy, workspaceOccurrences, workspaceSlots } from './availability.mjs';
 import { importEvents } from './import-events.mjs';
 import { bounds, dayBounds, overlaps } from './range.mjs';
 import { getOccurrence } from './recurrence.mjs';
 import { normalizeEvent } from './schemas.mjs';
 import { CalendarRefusal, check } from './validate.mjs';
+
+// The host store supplies Temporal. Portable tools can still run from an installed plugin archive.
+const clock = {
+  midnight(day, zone) {
+    return Temporal.PlainDate.from(day).toZonedDateTime(zone).epochMilliseconds;
+  },
+  wallCandidates(local, zone) {
+    const wall = Temporal.PlainDateTime.from(local);
+    const first = wall.toZonedDateTime(zone, { disambiguation: 'earlier' });
+    // A gap shifts the clock reading. A fold contributes only its first instant.
+    return first.toPlainDateTime().equals(wall) ? [first.epochMilliseconds] : [];
+  },
+};
+
+function query(store, { start, end, timeZone = 'UTC', signal }) {
+  return { store, range: bounds({ start, end, timeZone }), signal, clock };
+}
 
 function current(rows, { id, etag }) {
   const event = rows.get(id);
@@ -92,6 +111,18 @@ export function bindCalendarStore({ rows, nowMs = Date.now, newId = () => global
 
     async removeException(input) {
       return changeException(input);
+    },
+
+    async listOccurrences(input) {
+      return workspaceOccurrences(query(store, input));
+    },
+
+    async freeBusy(input) {
+      return workspaceFreeBusy(query(store, input));
+    },
+
+    async findTime(input) {
+      return workspaceSlots(query(store, input), input);
     },
 
     async listByRange({ signal, ...input }) {

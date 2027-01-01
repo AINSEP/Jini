@@ -7,7 +7,9 @@ const empty = { type: 'object', additionalProperties: false } as const;
 const string = { type: 'string' } as const;
 const removeInput = { ...empty, required: ['id'], properties: { id: { ...string, minLength: 1 } } } as const;
 const settings = { ...empty, properties: { theme: string, mode: { enum: ['light', 'dark', 'system'] },
-  font: string, rememberThemeOverrides: { type: 'boolean' }, resetThemeOverrides: { type: 'boolean' }, accent: { type: ['string', 'null'] } } } as const;
+  font: string, rememberThemeOverrides: { type: 'boolean' }, resetThemeOverrides: { type: 'boolean' }, schemeAccents: { ...empty, required: ['light', 'dark'], properties: { light: string, dark: string } }, accent: { oneOf: [
+    { type: ['string', 'null'] }, { ...empty, required: ['light', 'dark'], properties: { light: string, dark: string } },
+  ] } } } as const;
 const tokenPatch = { ...empty, required: ['themeId', 'tokens'], properties: {
   themeId: string, mode: { enum: ['light', 'dark'] },
   tokens: { oneOf: [{ type: 'object', additionalProperties: { type: ['string', 'null'] } }, { type: 'null' }] },
@@ -61,7 +63,7 @@ function appearanceSettingsTools(appearance: AppearanceService): ToolDefinition[
         'Set theme, color mode, font or accent. Set rememberThemeOverrides to toggle separate font and accent overrides, or resetThemeOverrides to reset them for the selected theme.\n' +
         'Use when: The user wants to switch themes, change between light/dark/system mode, pick an allowed font, set or reset the accent color, or tweak tokens such as --shell-opacity, --shell-radius or --r-control.\n' +
         'Don\'t use when: You need to see available theme IDs first — use appearance.get instead. To install new CSS or a theme package, use appearance.import; to download the active theme, use appearance.export.\n' +
-        'Arguments: Optional theme (a built-in or imported theme id from appearance.get), mode (light, dark or system), font (theme or an allowed host font choice id) and accent (hex color such as #c6de4a, or null to reset). rememberThemeOverrides (boolean) controls whether font and accent follow the theme. resetThemeOverrides (true) restores both theme defaults; omit font and accent when resetting. For a token patch, send only themeId, mode (light or dark), and tokens (CSS values keyed by --token; use null for a token to reset it). To reset the theme’s tokens in both modes, send themeId, mode and reset: true.\n' +
+        'Arguments: Optional theme (a built-in or imported theme id from appearance.get), mode (light, dark or system), font (theme or an allowed host font choice id) and accent (hex color such as #c6de4a, a pair of light and dark hex colors, or null to reset). rememberThemeOverrides (boolean) controls whether font and accent follow the theme. resetThemeOverrides (true) restores both theme defaults; omit font and accent when resetting. For a token patch, send only themeId, mode (light or dark), and tokens (CSS values keyed by --token; use null for a token to reset it). To reset the theme’s tokens in both modes, send themeId, mode and reset: true.\n' +
         'Returns: Updated AppearanceState including saved tokenOverrides. Editing tokens keeps the active theme and display mode.\n' +
         'Side effects: Persists the updated install-local appearance settings to appearance.json. Does not import or delete themes.\n' +
         'Fails when: Throws ToolInputError with code package-invalid (invalid input shape), theme-not-found (unknown theme id), mode-invalid (invalid mode), css-invalid (invalid token names or values, or the token budget is exceeded), font-not-available (disallowed font id) or accent-invalid (invalid hex color); aborts or storage write errors propagate.',

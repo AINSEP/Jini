@@ -13,7 +13,11 @@ interface ListModelsProbeResult {
   kind?: string;
   detail?: string;
   status?: number;
-  models?: ReadonlyArray<{ id: string }>;
+  models?: ReadonlyArray<{ id: string; kind?: string | null }>;
+}
+
+function chatOption({ kind }: { id: string; kind?: string | null }): boolean {
+  return kind == null || kind === "unknown" || kind === "text";
 }
 
 /** The host's outbound model-list probe, with its own guarded transport (DNS + dispatcher seams) bound in. */
@@ -48,7 +52,7 @@ async function fetchListModelsResponse(
   const message = missingKey ? deps.noServerKeyMessage : result.detail;
   return {
     ok: result.ok,
-    models: (result.models ?? []).map((model) => model.id),
+    models: (result.models ?? []).filter(chatOption).map((model) => model.id),
     ...(message ? { message } : {}),
     // With no key at all there is no key the provider refused.
     ...(result.ok || missingKey || result.status === undefined ? {} : { providerStatus: result.status }),

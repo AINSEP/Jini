@@ -12,6 +12,12 @@ it('publishes every isolated extraction entry with its browser or universal clas
     expect(manifest.typesVersions['*'][entry.slice(2)]).toEqual(merge.typesVersions['*'][entry.slice(2)]);
   }
   expect(manifest.exports['./browser/page-actions']).toBeUndefined();
+  expect(manifest.dependencies['@jini-ai/db']).toBe('workspace:^');
+  expect(manifest.devDependencies).not.toHaveProperty('@jini-ai/db');
+  expect(manifest.jini.optionalPeerEntries).not.toHaveProperty('@jini-ai/db');
+  expect(manifest.peerDependenciesMeta).not.toHaveProperty('@jini-ai/db');
+  expect(manifest.devDependencies['@jini-ai/db']).toBeUndefined();
+  expect(manifest.jini.optionalPeerEntries['@jini-ai/db']).toBeUndefined();
   const expectedPeers = {
     'kysely': '^0.29.6',
     'react': '^18.3.0 || ^19.0.0',
@@ -26,6 +32,10 @@ it('publishes every isolated extraction entry with its browser or universal clas
     '@radix-ui/react-select': '^2.3.7',
     '@radix-ui/react-slot': '^1.3.3',
     '@jini-ai/ui': '^0.7.12',
+    // Drawn screens load Open UI only from their own opt-in entry.
+    '@openuidev/react-ui': '0.20.6',
+    '@openuidev/react-lang': '1.3.1',
+    '@openuidev/react-components': '0.0.8',
   };
   expect(manifest.peerDependencies).toEqual(expectedPeers);
   expect(manifest.peerDependenciesMeta).toEqual(

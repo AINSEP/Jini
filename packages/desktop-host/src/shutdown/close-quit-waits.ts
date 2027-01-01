@@ -35,6 +35,8 @@ interface WaitableWindow {
 }
 
 interface CloseQuitWaitsOptional {
+  confirmClose?: ((required: { window: WaitableWindow }) => boolean) | undefined;
+  confirmQuit?: (() => boolean) | undefined;
   /** Save what one window holds. The window stays open until this settles or the deadline passes. */
   beforeClose?: ((required: { window: WaitableWindow }) => Promise<void>) | undefined;
   /** Stop services and finish writes. Runs after every window's `beforeClose`. */
@@ -125,7 +127,7 @@ function onClose({ waits, window, state, event }: { waits: Waits; window: Waitab
     return;
   }
   event.preventDefault();
-  if (state.closing) return;
+  if (state.closing || (waits.options.confirmClose && waits.options.confirmClose({ window }) !== true)) return;
   state.closing = true;
   void save({ waits, window, state }).then(() => {
     state.closing = false;
@@ -136,7 +138,7 @@ function onClose({ waits, window, state, event }: { waits: Waits; window: Waitab
 }
 
 function watch({ waits, window }: { waits: Waits; window: WaitableWindow }): void {
-  if (!waits.options.beforeClose) return;
+  if (!waits.options.beforeClose && !waits.options.confirmClose) return;
   const state: WindowState = { saving: undefined, closing: false, released: false, abandon: undefined };
   waits.windows.set(window, state);
   window.onClose({ listener: (event) => onClose({ waits, window, state, event }) });
@@ -158,6 +160,24 @@ async function drain({ waits }: { waits: Waits }): Promise<void> {
   waits.required.quit();
 }
 
+function confirmedQuit(waits: Waits): boolean {
+  if (waits.installing) return true;
+  const { confirmQuit, confirmClose } = waits.options;
+  if (confirmQuit) return confirmQuit() === true;
+  if (!confirmClose) return true;
+  for (const [window, state] of waits.windows) {
+    if (state.closing || window.isDestroyed() || window.isCrashed()) continue;
+    if (confirmClose({ window }) !== true) return false;
+  }
+  return true;
+}
+
+function nothingPending(waits: Waits): boolean {
+  if (waits.options.beforeQuit) return false;
+  if (waits.installing) return true;
+  return !waits.options.confirmQuit && waits.windows.size === 0;
+}
+
 /** @complexity O(1) per close; O(n) open windows per quit. */
 function createCloseQuitWaits(required: { quit: () => void }, optional: CloseQuitWaitsOptional = {}): CloseQuitWaits {
   const waits: Waits = { required, options: optional, windows: new Map(), phase: "idle", installing: false };
@@ -165,11 +185,12 @@ function createCloseQuitWaits(required: { quit: () => void }, optional: CloseQui
     watch: ({ window }) => watch({ waits, window }),
     onUpdateInstalling: () => { waits.installing = true; },
     onBeforeQuit({ event }) {
-      const nothingToDrain = !waits.options.beforeQuit && (waits.installing || waits.windows.size === 0);
+      const nothingToDrain = nothingPending(waits);
       const action = decideBeforeQuit({ phase: waits.phase, nothingToDrain });
       if (action === "proceed") return;
       event.preventDefault();
       if (action === "hold") return;
+      if (!confirmedQuit(waits)) return;
       waits.phase = "draining";
       void drain({ waits });
     },

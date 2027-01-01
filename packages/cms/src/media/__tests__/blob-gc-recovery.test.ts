@@ -76,3 +76,12 @@ test("interruption after bytes are removed can replay the still-pending journal 
     { unlinked: ["abcd"], skipped: [], failed: [] });
   assert.deepEqual(await f.deps.journalRepo.list({ workspaceId: "ws-1" }), []);
 });
+
+test("a damaged tombstone date cannot establish that the grace period elapsed", async () => {
+  const f = await fixture();
+  const damaged = { ...f.row, tombstonedAt: "unreadable" };
+  await f.deps.blobRepo.save(damaged);
+  assert.equal((await runBlobGcDeletePass(f)).deleted, false);
+  assert.deepEqual(await f.deps.blobRepo.findByHash(f.input), damaged);
+  assert.deepEqual(await f.deps.journalRepo.list({ workspaceId: "ws-1" }), []);
+});

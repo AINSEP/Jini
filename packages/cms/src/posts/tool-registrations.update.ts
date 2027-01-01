@@ -21,7 +21,7 @@ function executePostToolUpdate({ routeDeps, ctx, id, merged, patch, featuredMedi
   routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0]; id: string; merged: { title: string; slug: string; bodyJson: JsonObject; status: PostStatus };
   patch: ReturnType<typeof parseUpdatePatch>; featuredMediaId: Awaited<ReturnType<typeof resolveFeaturedImageInput>>; basisVersion: ReturnType<typeof parseExpectedVersion>;
 }) {
-  const { publishAt, author, showAuthor, featured, templateChoice } = patch;
+  const { publishedAt, publishAt, author, showAuthor, featured, templateChoice } = patch;
   // `captureInverse` above always runs first (per `core/commands`'s own contract) and
   // either throws or sets `merged` — see the declarations above.
   return updatePost({
@@ -51,7 +51,7 @@ function executePostToolUpdate({ routeDeps, ctx, id, merged, patch, featuredMedi
       slug: merged.slug,
       bodyJson: merged.bodyJson,
       status: merged.status,
-      ...withoutUndefined({ source: { publishAt, featuredMediaId, author, showAuthor, featured, expectedVersion: basisVersion, templateChoice } }),
+      ...withoutUndefined({ source: { publishedAt, publishAt, featuredMediaId, author, showAuthor, featured, expectedVersion: basisVersion, templateChoice } }),
       ...assistantPostAttribution({ principalId: ctx.principal.id }),
       analyticsSource: "assistant",
       // See content_post_create's identical delegatedBy* comment just above.
@@ -125,7 +125,7 @@ async function executePostToolUpdateCommand({ routeDeps, ctx, id, kind, patch, f
         }
         assertHtmlBodyUnchanged({ id, existing, bodyJson: merged.bodyJson, isDeepStrictEqual: routeDeps.isDeepStrictEqual, contentPostReadToolId: routeDeps.contentPostReadToolId });
         priorPost = existing;
-        return updateInverse({ existing, templateChoice: patch.templateChoice, featured: patch.featured });
+        return updateInverse({ existing, publishedAt: patch.publishedAt, templateChoice: patch.templateChoice, featured: patch.featured });
       },
       execute: () => executePostToolUpdate({ routeDeps, ctx, id, merged, patch, featuredMediaId, basisVersion }),
       captureEntityVersion: ({ result }) => result.post.version,

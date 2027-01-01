@@ -27,6 +27,7 @@ test('root and default dispatcher use installed dependencies; web entry needs op
     cpSync(join(coreRoot, 'package.json'), join(installedCore, 'package.json'));
     const require = createRequire(import.meta.url);
     symlinkSync(dirname(require.resolve('undici/package.json')), join(fixture, 'node_modules/undici'), 'dir');
+    symlinkSync(join(packageRoot, 'node_modules/sms-segments-calculator'), join(fixture, 'node_modules/sms-segments-calculator'), 'junction');
     const result = execFileSync(process.execPath, ['--input-type=module', '-e', `
       const root = await import('@jini-ai/platform');
       const leaf = await import('@jini-ai/platform/asset-cache');

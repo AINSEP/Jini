@@ -5,7 +5,7 @@ import { admitTelemetryAttributes, createTelemetryAttributeDiagnostic, isTelemet
 import type { ObservabilitySignal } from '@jini-ai/core/contracts/observability-module';
 import { isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import type { ResourceSampleRecord, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
-import { isIdentityAttribute, isTracePseudonym, mask } from './redaction.js';
+import { isIdentityAttribute, isTracePseudonym, mask, shortened } from './redaction.js';
 
 const attributeLogger = createConsoleLogger({ prefix: '[observability]' });
 
@@ -112,16 +112,17 @@ type AttributePolicy = { alias: (value: string) => string; maskName: (name: stri
 
 function attributes(input: OperationAttributes | undefined, protect: ProtectId, policy: AttributePolicy): OperationAttributes | undefined {
   if (input === undefined) return undefined;
-  const admitted = admitTelemetryAttributes(input, { ...policy, mask: text => text });
-  // Only well-known identity fields participate in non-conversation joins.
   const result: Record<string, OperationAttributes[string]> = Object.create(null);
+  const onDrop = (name: string) => { shortened.add(result); policy.onDrop(name); };
+  const admitted = admitTelemetryAttributes(input, { ...policy, onDrop, mask: text => text });
+  // Only well-known identity fields participate in non-conversation joins.
   for (const [name, value] of Object.entries(admitted)) {
     if (!isIdentityAttribute(name) || typeof value !== 'string' || isTracePseudonym(value)) {
       result[name] = value;
     } else if (isOpaqueId(value)) {
       result[name] = protect(name, value);
     } else {
-      policy.onDrop(name);
+      onDrop(name);
     }
   }
   return result;

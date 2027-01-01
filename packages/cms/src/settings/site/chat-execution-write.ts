@@ -87,7 +87,9 @@ async function bindChatSelection({ deps, resulting, snapshot, validateRuntimeSel
   await inventory.listAssistantAgents({}, { waitForProbe: true });
   const agents = await inventory.listDetectedAssistantAgents();
   // Check the resulting selection together: a new model must also support the saved effort.
-  const refusal = validateRuntimeSelection({ agents, agentId, modelId: modelId as string, effort: effort as string });
+  // The saved model belongs to the saved agent; under another agent the same id is a new pick.
+  const saved = snapshot[0] === agentId ? { savedModelId: snapshot[1] as string } : {};
+  const refusal = validateRuntimeSelection({ agents, agentId, modelId: modelId as string, effort: effort as string }, saved);
   if (refusal) throw new ToolInputError({ message: refusal });
   return JSON.stringify({ previous: snapshot, selection: { agentId, modelId, effort },
     resolvedDefaultModel: resolvedDefaultModel({ agents, agentId, modelId }) });

@@ -50,9 +50,11 @@ export function activateInert({ doc, allowed, ran }: { doc: Document; allowed: C
   // One category guard handles legacy tags and CMS templates, including unlabelled resources.
   doc.querySelectorAll<HTMLElement>('script[type="text/plain"],iframe[data-src],template[data-jini-consent-resource]').forEach(node => {
     const content = (node as HTMLTemplateElement).content;
-    const category = (content ? node.dataset.category : node.dataset.consentCategory) as Optional;
-    if (!OPTIONAL.includes(category) || !allowed[category]) return;
-    ran.add(category);
+    // A regional default is not a visitor decision for a pasted resource.
+    if (content && doc.documentElement.dataset.consent === 'pending') return;
+    const categories = (content ? node.dataset.category?.split(' ') : [node.dataset.consentCategory]) as Optional[] | undefined;
+    if (!categories?.every(c => OPTIONAL.includes(c) && allowed[c])) return;
+    categories.forEach(c => ran.add(c));
     if (node.tagName === 'IFRAME') {
       (node as HTMLIFrameElement).src = node.dataset.src!;
       node.removeAttribute('data-src');

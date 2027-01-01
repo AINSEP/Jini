@@ -1,3 +1,4 @@
+import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
 import { asObject } from './json.js';
 import { ACP_AUTH_REQUIRED_ERROR_CODE, unsupportedAcpProtocolVersionMessage } from './constants.js';
 import { accountFailureDetails } from './account-failure.js';
@@ -41,12 +42,13 @@ export function handleRpcError({
   if (isUnexpectedInternalError({ state, obj, error })) {
     return;
   }
+  if (reportMissingOffer(state, effects, obj, rpcErr)) return;
   const details = rpcErrorData({ raw: obj });
   const promoted = promotedOpenCodeSessionErrorPayload({ data: details, fallbackMessage: rpcErr });
   if (promoted) { effects.failWithPayload(promoted); return; }
   // Model controls use the authentication code even when the message is simply a sign-in request.
   // Other phases also have peers that reuse that server-error number for unrelated failures.
-  if (error?.code === ACP_AUTH_REQUIRED_ERROR_CODE && (awaitingModelSelectionReply({ state, obj }) || /auth/i.test(rpcErr))) {
+  if (error?.code === ACP_AUTH_REQUIRED_ERROR_CODE && authenticationReply(state, obj, rpcErr)) {
     failAuthRequired({ effects, rpcErr });
     return;
   }
@@ -103,6 +105,7 @@ function isSameModel(captured: string, model: string): boolean {
 
 function continueAfterModelRefusal({ state, effects, unsupported }: { state: AcpSessionState; effects: AcpSessionEffects; unsupported: boolean }): void {
   state.setModelRequestId = null;
+  if (isOpenCodeAgent(effects.agentId)) return effects.fail('OpenCode did not accept the selected model. Pick a model to continue.');
   if (unsupported) warnUnsupportedModel({ state, effects });
   else effects.send({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
     detail: 'The agent did not apply the chosen model. Continuing with its current model.' } });
@@ -247,8 +250,7 @@ export function triggerSetModelIfNeeded({
   if (!state.sessionId || !effects.model || effects.model === 'default') return false;
   if (state.activeModel === effects.model) return false;
   if (!state.modelConfigId && !legacyModelsAdvertised) {
-    warnUnsupportedModel({ state, effects });
-    return false;
+    return unsupportedSelection(state, effects);
   }
   state.setModelRequestId = state.nextId;
   state.expectedId = state.nextId;
@@ -432,4 +434,30 @@ export function routeResultById({
   if (awaitingModelSelectionReply({ state, obj })) {
     handleModelSetAck({ state, effects, result });
   }
+}
+
+function reportMissingOffer(state: AcpSessionState, effects: AcpSessionEffects, obj: UnknownRecord, message: string) {
+  if (!isOpenCodeAgent(effects.agentId) || !effects.model) return false;
+  // Both replies invalidate the offer. Only a model-control refusal precedes the prompt.
+  const control = isRejectedModelReply({ state, obj, effects });
+  if (!control && (state.promptRequestId === null || obj.id !== state.promptRequestId)) return false;
+  const match = /^(?:json-rpc id \d+: )?(?:(?:internal )?error: )?model not found: (\S+)$/i.exec(message);
+  if (match?.[1] !== effects.model) return false;
+  effects.fail('OpenCode model not found: ' + effects.model, {
+    details: { kind: 'opencode_missing_model', model: effects.model, beforePrompt: control }, retryable: false,
+  });
+  return true;
+}
+
+function authenticationReply(state: AcpSessionState, obj: UnknownRecord, rpcErr: string) {
+  return awaitingModelSelectionReply({ state, obj }) || /auth/i.test(rpcErr);
+}
+
+function unsupportedSelection(state: AcpSessionState, effects: AcpSessionEffects) {
+  if (isOpenCodeAgent(effects.agentId)) {
+    effects.fail('OpenCode cannot apply the selected model. Pick a model to continue.');
+    return true;
+  }
+  warnUnsupportedModel({ state, effects });
+  return false;
 }

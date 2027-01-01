@@ -1474,6 +1474,9 @@ export const CHAT_PANE_STYLES = `
   white-space: normal;
   word-break: break-all;
 }
+/* In a composer with room, the model name may run as wide as the model list it opens (260px),
+   past the shared 180px, so the chosen model can be read. A narrow bar still shrinks it. */
+.jini-chat-pane .jini-composer-footer-trailing .jini-runtime-dropup-trigger__label { max-width: 260px; }
 .jini-runtime-trigger__chevron { flex: none; }
 /* The effort label is short; the model label is the one that gives way on a narrow bar. */
 .jini-runtime-dropup-trigger--effort { flex: none; }

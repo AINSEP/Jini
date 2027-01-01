@@ -1,9 +1,15 @@
+import { verifiedObjects } from "../verified-objects.js";
 import * as fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { openFileTreeProject } from './filesystem.js';
+
+vi.mock('node:fs/promises', async importOriginal => {
+  const actual = await importOriginal<typeof fs>();
+  return { ...actual, open: vi.fn(actual.open) };
+});
 
 const roots: string[] = [];
 afterEach(async () => { for (const root of roots.splice(0)) await fs.rm(root, { recursive: true, force: true }); });
@@ -160,4 +166,44 @@ test.skipIf(process.platform === 'win32')('an asset with an unwritable name is r
   ]);
   expect((await reopened.target.listParts()).map(({ id }) => id)).toEqual(['assets/photo.jpg', 'index.ts']);
   expect([...await fs.readFile(join(input.root, 'assets/shot 10:30.png'))]).toEqual([...IMAGE]);
+});
+
+test('capture and byte reads reuse verified unchanged objects and notice replacement', async () => {
+  const { input, project, revisionId } = await fixture();
+  const photo = join(input.stateDir, 'objects', createHash('sha256').update(IMAGE).digest('hex'));
+  const request = { revisionId, relativePath: 'assets/photo.jpg' };
+  await project.capture();
+  const open = vi.mocked(fs.open).mockClear();
+  try {
+    await project.capture();
+    (await project.readBytes(request)).fill(0);
+    expect(await project.readBytes(request)).toEqual(IMAGE);
+    expect(open.mock.calls.filter(([path]) => path === photo)).toHaveLength(0);
+    await fs.writeFile(photo, new Uint8Array(IMAGE.byteLength));
+    await expect(project.readBytes(request)).rejects.toMatchObject({ code: 'CORRUPT' });
+  } finally { open.mockClear(); }
+});
+
+test('concurrent reads count a verified object once in the tree budget', async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'verified-objects-'));
+  roots.push(root);
+  const read = verifiedObjects({ maxFiles: 2, maxFileBytes: 1, maxTreeBytes: 2,
+    maxDepth: 1, maxChanges: 2, validationTimeoutMs: 1000 });
+  const digest = ({ bytes }: { bytes: Uint8Array }) => createHash('sha256').update(bytes).digest('hex');
+  async function object(value: number) {
+    const bytes = Uint8Array.of(value);
+    const hash = digest({ bytes });
+    const path = join(root, hash);
+    await fs.writeFile(path, bytes);
+    return () => read(path, { path, size: 1, hash }, digest);
+  }
+  const first = await object(1);
+  const second = await object(2);
+  await Promise.all([first(), first()]);
+  await second();
+  const open = vi.mocked(fs.open).mockClear();
+  try {
+    expect(await first()).toEqual(Uint8Array.of(1));
+    expect(open).not.toHaveBeenCalled();
+  } finally { open.mockClear(); }
 });

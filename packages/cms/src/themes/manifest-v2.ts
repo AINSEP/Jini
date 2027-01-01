@@ -104,6 +104,7 @@ const V2_FIELD_SUPPORT: ReadonlyMap<string, "loader" | "metadata" | "unsupported
   ["tokens", "unsupported"],
   ["fonts", "loader"],
   ["fontStylesheets", "loader"],
+  ["allowedVendorFolders", "metadata"],
   ["renderer", "unsupported"],
   ["partials", "unsupported"],
   ["regions", "loader"],
@@ -119,6 +120,16 @@ const V2_FIELD_SUPPORT: ReadonlyMap<string, "loader" | "metadata" | "unsupported
   ["templateFor", "loader"],
   ["publishedPages", "loader"],
 ]);
+
+function isVendorFolder(name: unknown): boolean {
+  if (typeof name !== "string" || !name.trim()) return false;
+  return name !== "." && name !== ".." && !name.includes("\0") && !/[\\/]/.test(name);
+}
+
+function vendorFolderIssues(value: unknown): ThemeValidationIssue[] {
+  if (value === undefined || (Array.isArray(value) && value.every(isVendorFolder))) return [];
+  return [{ ruleId: "v2-allowed-vendor-folders", message: "theme.json: allowedVendorFolders must be an array of individual folder names" }];
+}
 
 const V2_BESPOKE_UNIMPLEMENTED: ReadonlySet<string> = new Set(["tokens", "partials", "renderer"]);
 
@@ -160,7 +171,9 @@ function checkUnimplementedFieldSweep({ raw }: { raw: Record<string, unknown> })
   const issues: ThemeValidationIssue[] = [];
   for (const key of Object.keys(raw)) {
     // Unknown keys and flagged fields already have their own specific rule id above.
-    if (!V2_FIELD_SUPPORT.has(key) || V2_FIELD_SUPPORT.get(key) === "loader" || V2_FIELD_SUPPORT.get(key) === "metadata" || (V2_BESPOKE_UNIMPLEMENTED.has(key) && raw[key] !== undefined)) continue;
+    const support = V2_FIELD_SUPPORT.get(key);
+    const bespoke = V2_BESPOKE_UNIMPLEMENTED.has(key) && raw[key] !== undefined;
+    if (!V2_FIELD_SUPPORT.has(key) || support === "loader" || support === "metadata" || bespoke) continue;
     issues.push({
       ruleId: `v2-${key}-unimplemented`,
       message: `theme.json: ${key} is not yet read by the runtime loader (theme.ts) — this declaration will be silently ignored`,
@@ -190,6 +203,7 @@ export function validateManifestV2(
   issues.push(...checkNonemptyString({ value: raw.name, ruleId: "v2-name", message: "theme.json: name must be a non-empty string" }));
   issues.push(...checkVersionField({ value: raw.version }));
   issues.push(...checkTier({ value: raw.tier }));
+  issues.push(...vendorFolderIssues(raw.allowedVendorFolders));
   issues.push(...checkFontStylesheets({ value: raw.fontStylesheets }));
   // The runtime parser owns this contract too: schema acceptance must never hide loader rejection.
   try {

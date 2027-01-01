@@ -21,7 +21,50 @@ const QUIET_MS = 100;
 type CreateStatements = () => readonly Statement[];
 export type QueuedWrite = ((db: SqliteTraceDatabase, owners: TraceOwners) => Promise<(() => void) | void>) & {
   readonly isolated?: true;
+  readonly occurrence?: { key: string; id: string; first: number; last: number; count: number };
+
 };
+
+// Keep individual receipts through a burst. Beyond one batch, only combine pending
+// occurrences, never a row already handed to SQLite or a privacy rewrite.
+function coalesce(pending: readonly QueuedWrite[], next: QueuedWrite, threshold = BATCH_SIZE): boolean {
+  const incoming = next.occurrence;
+  if (!incoming || pending.length < threshold) return false;
+  let matches = 0;
+  for (const write of pending) {
+    const group = write.occurrence;
+    if (!group || group.key !== incoming.key || group.id === incoming.id) continue;
+    matches += 1;
+    if (matches >= threshold) {
+      group.first = Math.min(group.first, incoming.first);
+      group.last = Math.max(group.last, incoming.last);
+      group.count++;
+      return true;
+    }
+  }
+  return false;
+}
+
+// At capacity a new kind can take a repeat's slot, preserving both the first
+// receipt and the number of writes that an earlier flush is waiting for.
+function replaceRepeat(pending: QueuedWrite[], incoming: QueuedWrite): boolean {
+  if (!incoming.occurrence || pending.some(item => item.occurrence?.key === incoming.occurrence?.key)) return false;
+  const first = new Map<string, NonNullable<QueuedWrite['occurrence']>>();
+  for (const [index, write] of pending.entries()) {
+    const repeat = write.occurrence;
+    if (!repeat) continue;
+    const group = first.get(repeat.key);
+    if (!group) first.set(repeat.key, repeat);
+    if (group && group.id !== repeat.id) {
+      group.count += repeat.count;
+      group.first = Math.min(group.first, repeat.first);
+      group.last = Math.max(group.last, repeat.last);
+      pending[index] = incoming;
+      return true;
+    }
+  }
+  return false;
+}
 
 function statements(create: CreateStatements): QueuedWrite {
   return async db => { for (const statement of create()) await db.run(statement); };
@@ -141,6 +184,10 @@ function createFlushBarrier() {
         waiter.resolve();
       }
     },
+    release() {
+      for (const waiter of waiters.values()) waiter.resolve();
+      waiters.clear();
+    },
     flush() {
       if (completed === admitted) return Promise.resolve();
       const waiter = waiters.get(admitted) ?? createFlushWaiter();
@@ -228,22 +275,27 @@ function takeBatch(pending: QueuedWrite[], size: number): QueuedWrite[] {
   return pending.splice(0, boundary < 0 ? size : Math.max(1, boundary));
 }
 
-export function createWriteQueue(options: WriterOptions) {
+function createBatchWriter(options: WriterOptions, isClosing: () => boolean) {
   const pending: QueuedWrite[] = [];
+  const incidents = new WeakSet<QueuedWrite>();
   const barrier = createFlushBarrier();
   const link = sharedConnection(options.connect);
-  let using: Promise<void> = Promise.resolve();
-  let active: Promise<void> | undefined;
-  let closing: Promise<void> | undefined;
+  let pressure: SqliteTraceFailure | undefined;
   let inFlight = 0;
+  const stats = { dropped: 0, refused: 0, cutShort: 0, failedToSave: 0, lastSavedAt: null as number | null };
   const losses: LossCounter = { dropped: 0, persisted: 0 };
-  const quiet = createIdleCheckpoint(() => {
-    const db = link.current();
-    // Close waits for it, as for `use`, without retaining earlier results.
-    if (db) using = Promise.allSettled([using, checkpoint(options, db)]).then(() => {});
-  });
+  function deferBatch(batch: QueuedWrite[], cause: unknown) {
+    // Routine samples alone remain expendable under pressure. Preserve a whole incident batch.
+    if (!batch.some(write => incidents.has(write))) return false;
+    const failure = cause instanceof SqliteTraceFailure ? cause : new SqliteTraceFailure('batch', cause);
+    if (failure.kind !== 'busy_locked' && failure.kind !== 'disk_full') return false;
+    pending.unshift(...batch.splice(0));
+    if (!pressure) options.report({ error: failure });
+    pressure = failure;
+    return true;
+  }
 
-  async function writeBatch() {
+  async function writeBatch(onSaved: (count: number) => void) {
     // Measured before the batch leaves the queue.
     const budgetMs = sliceMs(pending.length);
     const batch = takeBatch(pending, barrier.batchSize());
@@ -253,50 +305,122 @@ export function createWriteQueue(options: WriterOptions) {
       const opened = link.current() ?? await link.open();
       const written = await options.serialize(() => commitQueued(opened, batch, losses, budgetMs));
       committed = true;
+      if (written) stats.lastSavedAt = Date.now();
+      pressure = undefined;
       // What did not fit the slice goes back to the front, still in order.
       pending.unshift(...batch.splice(written));
-      quiet.saved(written);
+      onSaved(written);
       await options.afterCommit(opened);
     } catch (cause) {
+      if (!committed && !isClosing() && deferBatch(batch, cause)) return;
+      pressure = undefined;
       // Records that were committed must never be written again.
       const lost = await lostRecords(options, { opened: committed ? undefined : link.current(), batch, cause });
       // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
       losses.dropped += lost;
+      if (!committed) countLost(cause, lost, batch.length);
     } finally {
       inFlight = 0;
       barrier.complete(batch.length);
     }
   }
 
+  function countLost(cause: unknown, lost: number, count: number) {
+    if (refusesOneRecord(cause)) stats.refused += lost;
+    else stats.failedToSave += lost;
+    if (lost < count) stats.lastSavedAt = Date.now();
+  }
+
+  function admit(create: QueuedWrite, incident: boolean): boolean | undefined {
+    const closing = isClosing();
+    const limit = incident ? CAPACITY : CAPACITY - INCIDENT_RESERVE;
+    // A record offered after shutdown started is as lost as one refused under load.
+    // Include in-flight writes so opening a slow database cannot bypass backpressure.
+    if (closing || pending.length + inFlight >= limit) {
+      if (!closing && replaceRepeat(pending, create)) {
+        stats.cutShort++;
+        return true;
+      }
+      // A full queue still loses the individual receipt. Retain the observation
+      // on a pending row of the same kind, even after another kind took its slot.
+      if (!closing) coalesce(pending, create, 1);
+      losses.dropped += 1;
+      stats.dropped += 1;
+      return false;
+    }
+    if (coalesce(pending, create)) {
+      stats.cutShort++;
+      // The group was counted, but no receipt exists for this particular ID.
+      return false;
+    }
+    if (incident) incidents.add(create);
+    return undefined;
+  }
+
+  return { pending, link, stats, losses, barrier, writeBatch, admit, pressure: () => pressure };
+}
+
+export function createWriteQueue(options: WriterOptions) {
+  let using: Promise<void> = Promise.resolve();
+  let active: Promise<void> | undefined;
+  let closing: Promise<void> | undefined;
+  let retry: NodeJS.Timeout | undefined;
+  const { pending, link, stats, losses, barrier, writeBatch, admit, pressure } =
+    createBatchWriter(options, () => closing !== undefined);
+  const quiet = createIdleCheckpoint(() => {
+    const db = link.current();
+    // Close waits for it, as for `use`, without retaining earlier results.
+    if (db) using = Promise.allSettled([using, checkpoint(options, db)]).then(() => {});
+  });
+
   async function drain() {
     while (pending.length !== 0) {
       // Yield between batches even with a synchronous host driver.
       await setImmediate();
-      await writeBatch();
+      await writeBatch(quiet.saved);
+      if (pressure() && !closing) {
+        // A flush reports the end of this attempt. Keep the records charged against capacity.
+        retry = setTimeout(resume, 250);
+        retry.unref();
+        active = undefined;
+        barrier.release();
+        return;
+      }
     }
     active = undefined;
     if (!closing) quiet.idle();
   }
 
+  function resume() {
+    clearTimeout(retry);
+    retry = undefined;
+    if (pending.length) active ??= drain();
+  }
+
+  function flush() {
+    if (retry) resume();
+    return barrier.flush();
+  }
+
   function enqueue(create: QueuedWrite, incident = false): boolean {
-    const limit = incident ? CAPACITY : CAPACITY - INCIDENT_RESERVE;
-    // A record offered after shutdown started is as lost as one refused under load.
-    // Include in-flight writes so opening a slow database cannot bypass backpressure.
-    if (closing || pending.length + inFlight >= limit) {
-      losses.dropped += 1;
-      return false;
-    }
+    const decision = admit(create, incident);
+    if (decision !== undefined) return decision;
     pending.push(create);
     barrier.admit();
     quiet.busy();
-    active ??= drain();
+    if (!retry) active ??= drain();
     return true;
   }
 
   /** Runs `work` on the writer's own connection, after everything already queued and between batches. */
   function use<T>(work: (db: SqliteTraceDatabase) => Promise<T>, clearHistory = false): Promise<T> {
     if (closing) return Promise.reject(new Error('The trace is closed.'));
-    const result = barrier.flush().then(link.open)
+    const result = flush().then(() => {
+      // Never let a clear overtake records waiting for a retry.
+      const failure = pressure();
+      if (failure) throw failure;
+      return link.open();
+    })
       .then(opened => options.serialize(() => useConnection(opened, work, losses, clearHistory)));
     // Close waits for it, so the connection is never closed under it.
     // Retaining the result would chain every prior read onto it.
@@ -309,12 +433,16 @@ export function createWriteQueue(options: WriterOptions) {
     write: (create: () => Statement, incident = false) => enqueue(statements(() => [create()]), incident),
     writeGroup: (create: CreateStatements, incident = false) => enqueue(statements(create), incident),
     writeRecord: enqueue,
+    recordingStats: () => ({ ...stats }),
+    countCut: () => { stats.cutShort += 1; },
+    countRefused: () => { stats.refused += 1; losses.dropped += 1; },
     droppedWrites: () => losses.dropped,
     countLost: (count = 1) => { losses.dropped += count; },
     opened: link.opened,
-    flush: barrier.flush,
+    flush,
     close: () => {
       quiet.busy();
+      resume();
       return closing ??= Promise.resolve(active).then(() => using)
         .then(() => closeConnection(options, { link, unsaved: losses.dropped - losses.persisted }));
     },

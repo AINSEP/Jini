@@ -76,6 +76,8 @@ export interface ConvertMediaVideoRequired {
   input: { workspaceId: string; mediaId: string; createdByPrincipal: string };
 }
 export interface ConvertMediaVideoOptional {
+  /** FFmpeg H.264 encoder name, overriding the host default for this conversion. */
+  videoEncoder?: string | undefined;
   signal?: AbortSignal | undefined;
   /** Refuse originals larger than this (default 2 GiB). */
   maxInputBytes?: number | undefined;
@@ -164,14 +166,14 @@ async function storeConvertedCopy(
  */
 export async function convertMediaVideo(
   required: ConvertMediaVideoRequired,
-  { signal, maxInputBytes = VIDEO_TRANSCODE_MAX_INPUT_BYTES, maxOutputBytes = maxInputBytes }: ConvertMediaVideoOptional = {},
+  { videoEncoder, signal, maxInputBytes = VIDEO_TRANSCODE_MAX_INPUT_BYTES, maxOutputBytes = maxInputBytes }: ConvertMediaVideoOptional = {},
 ): Promise<{ originalId: string; convertedId: string; media: MediaRecord }> {
   const { deps, input } = required;
   const fail = failureFactory(deps);
   throwIfCanceled({ signal, fail });
   const original = await readOriginalVideo({ deps, input, maxInputBytes, fail });
   throwIfCanceled({ signal, fail });
-  const result = await deps.transcoder.transcode({ input: original.bytes, target: "mp4-h264-aac-faststart" }, { signal, maxOutputBytes });
+  const result = await deps.transcoder.transcode({ input: original.bytes, target: "mp4-h264-aac-faststart" }, { signal, maxOutputBytes, ...(videoEncoder === undefined ? {} : { videoEncoder }) });
   // An abort that lands while the transcoder finishes must still leave nothing behind.
   throwIfCanceled({ signal, fail });
   if (!result.ok) throw fail(result.reason, result.message);
@@ -187,7 +189,7 @@ export async function convertMediaVideo(
 export async function convertStagedMediaVideo({ deps, input, staged }: {
   deps: UploadMediaDeps & Pick<ConvertMediaVideoDeps, "linkDerivedMedia" | "randomHex"> & { transcoder: StagedMediaTranscoderPort };
   input: ConvertMediaVideoRequired["input"]; staged: StagedMediaFile;
-}, { signal, maxInputBytes = VIDEO_TRANSCODE_MAX_INPUT_BYTES, maxOutputBytes = maxInputBytes }: ConvertMediaVideoOptional = {}): Promise<{ originalId: string; convertedId: string; media: MediaRecord }> {
+}, { videoEncoder, signal, maxInputBytes = VIDEO_TRANSCODE_MAX_INPUT_BYTES, maxOutputBytes = maxInputBytes }: ConvertMediaVideoOptional = {}): Promise<{ originalId: string; convertedId: string; media: MediaRecord }> {
   const fail = failureFactory(deps);
   throwIfCanceled({ signal, fail });
   const { media: original } = await findOriginalBlob({ deps, input, fail });
@@ -202,7 +204,7 @@ export async function convertStagedMediaVideo({ deps, input, staged }: {
         alt: original.alt, caption: original.caption, credit: original.credit, createdByPrincipal: input.createdByPrincipal,
       } }, { maxUploadBytes: maxOutputBytes, signal }),
     }, { signal });
-  } }, { signal, maxOutputBytes });
+  } }, { signal, maxOutputBytes, ...(videoEncoder === undefined ? {} : { videoEncoder }) });
   if (!result.ok) throw fail(result.reason, result.message);
   return { originalId: original.id, convertedId: result.value.id, media: result.value };
 }

@@ -1,7 +1,8 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, test } from 'vitest';
 import { installFeatures } from '../../client/features.js';
-import { cookieListHtml } from '../cookie-list.js';
+import { pageConsentFindings } from '../hold-trackers.js';
+import { cookieList, cookieListHtml } from '../cookie-list.js';
 
 const updatedAt = Date.UTC(2026, 0, 2, 23, 30);
 const rows = (html: string) => [...new JSDOM(html).window.document.querySelectorAll('tbody tr')]
@@ -42,4 +43,13 @@ describe('cookieListHtml', () => {
     installFeatures({ api: api as never, doc, config: { banner: 'off' } as never, reload: () => {} });
     expect([...doc.querySelectorAll('time')].map(node => node.textContent)).toEqual([new Date(updatedAt).toLocaleDateString(), 'as authored']);
   });
+});
+
+test('structured services group observed hosts by purpose and omit removed services', () => {
+  const html = '<script src="//connect.facebook.net/pixel.js"></script><img src="//facebook.com/tr"><script src="//bat.bing.com/bat.js"></script>';
+  const findings = pageConsentFindings({ html }, { choices: { 'bat.bing.com': { choice: 'remove' } } });
+  expect(cookieList({ findings: [...findings, ...findings] })).toEqual([
+    expect.objectContaining({ category: 'necessary', purpose: expect.stringContaining('jini_choices') }),
+    { vendor: 'Meta', category: 'marketing', purpose: 'Measure campaign conversions', hosts: ['connect.facebook.net', 'facebook.com'] },
+  ]);
 });

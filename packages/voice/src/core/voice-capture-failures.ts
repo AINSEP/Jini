@@ -28,7 +28,7 @@ export const VOICE_CAPTURE_FAILURES = {
   "speech-timed-out": "Speech recognition took too long. Try a shorter recording.",
 } as const;
 
-type VoiceCaptureFailureCode = keyof typeof VOICE_CAPTURE_FAILURES;
+export type VoiceCaptureFailureCode = keyof typeof VOICE_CAPTURE_FAILURES;
 
 export class VoiceCaptureError extends Error {
   constructor(readonly code: keyof typeof VOICE_CAPTURE_FAILURES, options: ErrorOptions = {}) {
@@ -54,8 +54,17 @@ export function voiceCaptureFailureCopy(error: unknown): string | undefined {
  * A speech failure that crossed a process boundary keeps only its message, so it is recognised by
  * the fixed sentence in it. Only the sentence from this table is returned, never the message.
  */
-export function bridgedSpeechFailureCopy(error: unknown): string | undefined {
+function bridgedSpeechFailureCode(error: unknown): VoiceCaptureFailureCode | undefined {
   if (!(error instanceof Error)) return undefined;
-  return Object.entries(VOICE_CAPTURE_FAILURES)
-    .find(([code, copy]) => code.startsWith("speech-") && error.message.includes(copy))?.[1];
+  return (Object.keys(VOICE_CAPTURE_FAILURES) as VoiceCaptureFailureCode[])
+    .find(code => code.startsWith("speech-") && error.message.includes(VOICE_CAPTURE_FAILURES[code]));
+}
+
+export function bridgedSpeechFailureCopy(error: unknown): string | undefined {
+  const code = bridgedSpeechFailureCode(error);
+  return code && VOICE_CAPTURE_FAILURES[code];
+}
+
+export function captureFailureCode(error: unknown): VoiceCaptureFailureCode | undefined {
+  return voiceCaptureFailureCode(error) ?? bridgedSpeechFailureCode(error);
 }

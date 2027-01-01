@@ -1,3 +1,7 @@
+import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+type ProcessRecorder = Partial<Pick<ObservabilityPort, 'recordFinished' | 'activeTraceparent' | 'reportError'>>;
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
+import { startProcessTrace } from '@jini-ai/platform/process';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type { ChildProcess } from 'node:child_process';
 import { createInterface, type Interface } from 'node:readline';
@@ -39,7 +43,7 @@ function outputTail(text: string): string {
 
 /** Bounded stderr tail: keeps only the last STDERR_TAIL_BYTES bytes, redacted when read. The rolling
  * buffer is larger, so masking sees whole words before the cut. */
-function createStderrTail(maskText: (required: { readonly text: string }) => string): { append: (chunk: Buffer | string) => void; text: () => string } {
+export function createStderrTail(maskText: (required: { readonly text: string }) => string): { append: (chunk: Buffer | string) => void; text: () => string } {
   let stderr = Buffer.alloc(0);
   let dropped = false;
   return {
@@ -84,6 +88,35 @@ function reapProbe({ timer, lines, child }: {
   }
 }
 
+function traceBridge(port: ProcessRecorder | undefined, env: Record<string, string>,
+  maskText: Parameters<typeof createStderrTail>[0]) {
+  const trace = startProcessTrace({ port, label: 'mcp' });
+  if (trace?.traceparent) env.TRACEPARENT = trace.traceparent;
+  let stoppedBy: 'self' | 'timeout' | 'host' = 'self';
+  let exited = false;
+  let started = false;
+  return {
+    watch(child: ChildProcess) {
+      if (!trace) return;
+      started = !!child.pid;
+      child.once('spawn', () => { started = true; });
+      child.once('exit', () => { exited = true; });
+      const tail = createStderrTail(maskText);
+      child.stderr?.on('data', tail.append);
+      child.once('close', (code, signal) => {
+        /* Omit unavailable diagnostics. */
+        const stderr = readTrackerValue({ read: () => tail.text() }) ?? '';
+        trace.finish({ started, code, signal, stoppedBy, stderr });
+      });
+    },
+    timeout() { stoppedBy = 'timeout'; },
+    cleanup(child: ChildProcess | undefined) {
+      if (!child) trace?.finish({ started: false, code: null, signal: null, stoppedBy });
+      if (child && !exited && stoppedBy === 'self' && started) stoppedBy = 'host';
+    },
+  };
+}
+
 /** Initialize a disposable bridge without a run credential; always reap it after the bounded probe.
  * Spawn/errors/exits/timeouts return diagnostics rather than rejecting. Stderr is redacted, then cut to
  * its last 2000 bytes. `maskText` runs first, to mask the host's own values; what it removes stays removed.
@@ -91,7 +124,8 @@ function reapProbe({ timer, lines, child }: {
  */
 export async function probeMcpBridge(
   { entry, spawn, hostEnv }: { readonly entry: McpBridgeProbeEntry; readonly spawn: ProcessSpawnPort; readonly hostEnv: Readonly<Record<string, string | undefined>> },
-  { baseEnv = buildAgentEnv({ hostEnv }), timeoutMs = 15_000, now = Date.now, maskText = ({ text }) => text }: {
+  { processRecorder, baseEnv = buildAgentEnv({ hostEnv }), timeoutMs = 15_000, now = Date.now, maskText = ({ text }) => text }: {
+    readonly processRecorder?: ProcessRecorder | undefined;
     readonly maskText?: (required: { readonly text: string }) => string;
     readonly baseEnv?: Readonly<Record<string, string>>;
     readonly timeoutMs?: number;
@@ -109,9 +143,11 @@ export async function probeMcpBridge(
   const result = (ok: boolean, exitCode: number | null = null, signal: string | null = null): McpBridgeProbeResult => ({
     ok, exitCode, signal, stderrTail: stderr.text(), elapsedMs: now() - startedAt,
   });
+  const trace = traceBridge(processRecorder, env, maskText);
   let outcome: McpBridgeProbeResult;
   try {
     child = spawn({ command: entry.command, args: entry.args }, { env, stdio: 'pipe' });
+    trace.watch(child);
     const bridge = child;
     lines = bridge.stdout ? createInterface({ input: bridge.stdout, crlfDelay: Infinity }) : undefined;
     const reader = lines;
@@ -120,7 +156,7 @@ export async function probeMcpBridge(
         stderr.append(`\n${errorMessageOf({ error: error })}`);
         resolve(result(false));
       };
-      timer = setTimeout(() => resolve(result(false)), timeoutMs);
+      timer = setTimeout(() => { trace.timeout(); resolve(result(false)); }, timeoutMs);
       bridge.once('error', fail);
       bridge.once('exit', (code, signal) => resolve(result(false, code, signal)));
       bridge.once('close', (code, signal) => resolve(result(false, code, signal)));
@@ -136,6 +172,7 @@ export async function probeMcpBridge(
     stderr.append(`\n${errorMessageOf({ error: error })}`);
     outcome = result(false);
   } finally {
+    trace.cleanup(child);
     reapProbe({ timer, lines, child });
   }
   return outcome;

@@ -18,13 +18,8 @@ import { selectAttempt, type RunKernel } from "./durable-run-queries.js";
 export type Deps = { kernel: RunKernel; isDaemonRunId: RunIdPolicy; redaction: AssistantReplyRedactionOptions };
 export type Accept = Parameters<DurableRunStore["accept"]>[0];
 
-export const RUN_INPUT_CONFLICT = "This reply ID already belongs to a different request. Send it again as a new message.";
-/** A reused reply id arrived with other input. `runId` is the run that keeps the id. */
-export class RunInputConflictError extends Error {
-  readonly code = "run_input_conflict";
-  readonly runId: string;
-  constructor({ runId }: { runId: string }) { super(RUN_INPUT_CONFLICT); this.runId = runId; }
-}
+import { RunInputConflictError } from "../../core/durable-runs/input-conflict.js";
+export { RunInputConflictError, RUN_INPUT_CONFLICT } from "../../core/durable-runs/input-conflict.js";
 
 function isAcceptedUserShape({ message }: { message: ChatMessage }, _optional = {}): boolean {
   if (!message || typeof message.id !== "string" || !message.id) return false;

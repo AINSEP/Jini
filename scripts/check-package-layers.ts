@@ -31,6 +31,8 @@ const layers: Readonly<Record<string, number>> = {
   integrations: 4, 'agent-plugins': 4, 'agent-harness': 4, devops: 4, chat: 4, plugins: 4, analytics: 4,
   // Connectors compose the MCP federation store (L4) through an optional peer, so they sit above it.
   connectors: 5,
+  // The bundled host wires the harness (L4) to its installed engine.
+  opencode: 5,
   // The search contribution entry composes agent-plugins (L4), so L5 is its lowest valid layer.
   ui: 5, admin: 5, search: 5,
   // Observe the existing chat and daemon ports (L4) without a reverse dependency.

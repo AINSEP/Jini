@@ -1,3 +1,4 @@
+import { bedrockCatalog, type FoundationList } from './bedrock-catalog.js';
 import type { Dispatcher } from 'undici-types';
 import { createProviderDeadline, providerStatusKind, providerNetworkErrorKind, extractParsedProviderErrorDetail } from './response-text.js';
 import { redactSecrets } from '@jini-ai/core';
@@ -19,14 +20,22 @@ import { redactSecrets } from '@jini-ai/core';
 
 import type { ConnectionTestProtocol, ProviderModelOption, ProviderModelsQuery, ProviderModelsResponse, DnsLookupAddress } from '@jini-ai/core/contracts/agents';
 import { defaultDnsLookup, validateBaseUrl, validateBaseUrlResolved } from './connection-guard.js';
-import { aihubmixCatalogUrl, aihubmixHeaders, parseAIHubMixCatalog } from './aihubmix.js';
+import { type AIHubMixCatalogType, aihubmixCatalogUrl, aihubmixHeaders, parseAIHubMixCatalog } from './aihubmix.js';
 import { appendVersionedApiPath } from './provider-url.js';
 import { googleProviderModelsUrl, normalizeGoogleModelId } from './google.js';
-import { providerRequest } from './provider-request.js';
+import { type ProviderTimingHook, providerRequest } from './provider-request.js';
 
 /** The core query plus this runtime's transport-only field (an undici dispatcher), which a universal contract cannot name. */
 export interface ProviderModelsInput extends ProviderModelsQuery {
+  /** Fired once per outbound request, before reading the response body. */
+  onTiming?: ProviderTimingHook;
+
+  /** Optional full-catalog projection before legacy chat filtering. */
+  projectPage?: (data: unknown) => ProviderModelOption[];
   requestInit?: { dispatcher?: Dispatcher | undefined };
+  aihubmixType?: AIHubMixCatalogType;
+  listFoundationModels?: FoundationList;
+  observability?: Parameters<typeof bedrockCatalog>[0]['observability'];
 }
 
 const PROVIDER_MODELS_TIMEOUT_MS = 12_000;
@@ -73,7 +82,8 @@ function uniqueModels(models: ProviderModelOption[]): ProviderModelOption[] {
 
 const NON_CHAT_MODEL_FRAGMENTS = ['embedding', 'moderation', 'rerank', 'whisper', 'tts', 'transcribe', 'speech', 'image', 'video', 'dall-e', 'stable-diffusion', 'flux'];
 
-function isOpenAiChatModelId(id: string): boolean {
+/** Whether an id's name says it chats. It only excludes, for listings that do not declare what a model does. */
+export function isOpenAiChatModelId(id: string): boolean {
   const normalized = id.trim().toLowerCase();
   if (!normalized) return false;
   if (
@@ -152,11 +162,11 @@ function pageCursorParam(protocol: ConnectionTestProtocol): string {
   return protocol === 'anthropic' ? 'after_id' : 'cursor';
 }
 
-function providerModelsUrl(protocol: ConnectionTestProtocol, baseUrl: string, apiKey: string): string {
+function providerModelsUrl(protocol: ConnectionTestProtocol, baseUrl: string, apiKey: string, type: AIHubMixCatalogType = 'llm'): string {
   if (protocol === 'aihubmix') {
     // AIHubMix exposes its chat catalogue on a dedicated endpoint
     // (GET /api/v1/models?type=llm), not the OpenAI /v1/models route.
-    return aihubmixCatalogUrl({ baseUrl: baseUrl, type: 'llm' });
+    return aihubmixCatalogUrl({ baseUrl, type });
   }
   if (protocol === 'openai' || protocol === 'senseaudio') {
     return appendVersionedApiPath({ baseUrl, suffix: '/models' });
@@ -203,14 +213,14 @@ function providerModelsHeaders(
 // fallback) keeps the if-chain exhaustive without an unreachable branch.
 type ModelListProtocol = 'aihubmix' | 'openai' | 'senseaudio' | 'anthropic' | 'google';
 
-function extractModels(protocol: ModelListProtocol, data: unknown): ProviderModelOption[] {
+function extractProviderModels(protocol: ModelListProtocol, data: unknown, type: AIHubMixCatalogType = 'llm'): ProviderModelOption[] {
   // SenseAudio's /v1/models response follows the OpenAI envelope
   // (`{ data: [{ id, ... }] }`), so the same extractor handles both.
   // Chat picker: drop media-generation rows. AIHubMix's `?type=llm` matches any
   // model whose `types` merely contains `llm`, so dual-tagged image models
   // (e.g. gpt-image-2 -> "image_generation,llm") would otherwise leak in. Those
   // belong to the dedicated image/video/audio pickers.
-  if (protocol === 'aihubmix') return parseAIHubMixCatalog({ data: data });
+  if (protocol === 'aihubmix') return parseAIHubMixCatalog({ data }, { type });
   if (protocol === 'openai' || protocol === 'senseaudio') return extractOpenAiModels(data);
   if (protocol === 'anthropic') return extractAnthropicModels(data);
   return extractGoogleModels(data);
@@ -247,7 +257,7 @@ export async function listProviderModels(requiredArgs: Pick<ProviderModelsInput,
 
   let url: string;
   try {
-    url = providerModelsUrl(input.protocol, input.baseUrl, input.apiKey);
+    url = providerModelsUrl(input.protocol, input.baseUrl, input.apiKey, input.aihubmixType);
   } catch (err) {
     return {
       ok: false,
@@ -316,13 +326,7 @@ async function modelCatalogPreflight(
     } };
   }
   if (input.protocol === 'bedrock') {
-    return { response: {
-      ok: true,
-      kind: 'success',
-      latencyMs: Date.now() - start,
-      models: BEDROCK_MODEL_OPTIONS,
-      detail: 'AWS Bedrock uses a static seed until AWS credential-backed discovery is available.',
-    } };
+    return { response: await bedrockCatalog(input, BEDROCK_MODEL_OPTIONS, start) };
   }
   if (missingKey) {
     return { response: missingApiKeyResponse(start) };
@@ -353,7 +357,7 @@ async function fetchCatalogPage(
 ): Promise<CatalogPageResult> {
   const response = await providerRequest(
     { url, init: { method: 'GET', headers: providerModelsHeaders(input.protocol, input.apiKey), signal }, pinnedAddress },
-    { fetchFn: input.fetchFn, requestInit: input.requestInit },
+    { fetchFn: input.fetchFn, requestInit: input.requestInit, onTiming: input.onTiming },
   );
   const latencyMs = Date.now() - start;
   const rawText = await response.text();
@@ -436,16 +440,18 @@ async function collectModelPages(
   { input, start, url, signal, pinnedAddress }: { input: ProviderModelsInput; start: number; url: string; signal: AbortSignal; pinnedAddress: DnsLookupAddress | undefined },
   _options = {},
 ): Promise<ProviderModelsResponse> {
+  const extractModels = (protocol: ModelListProtocol, data: unknown) =>
+    extractProviderModels(protocol, data, input.aihubmixType);
   const collected: ProviderModelOption[] = [];
   const cursors = new Set<string>();
-  for (let pageNumber = 0; pageNumber < 100; pageNumber += 1) {
+  while (cursors.size < 100) {
     const page = await fetchCatalogPage({ input, start, url, signal, pinnedAddress });
     if ('failure' in page) return page.failure;
     const { data, latencyMs } = page;
     // Safe: `url` above only resolves for the five protocols
     // `ModelListProtocol` covers (providerModelsUrl throws for every other
     // ConnectionTestProtocol, and azure/bedrock already returned above).
-    collected.push(...extractModels(input.protocol as ModelListProtocol, data));
+    collected.push(...(input.projectPage?.(data) ?? extractModels(input.protocol as ModelListProtocol, data)));
     const next = nextCatalogPage({ protocol: input.protocol, data, cursors, url, latencyMs });
     if (typeof next !== 'string') return next ?? completedCatalog({ collected, status: page.status, latencyMs });
     url = next;

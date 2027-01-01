@@ -111,7 +111,7 @@
    "TurnLock": "class:2e1b35f094",
    "assertOutsideTransaction": "function:e393ca0b9d",
    "autoIdColumnSql": "function:25c37b55b6",
-   "buildKernel": "function:71e4b83a68",
+   "buildKernel": "function:cec61487b5",
    "checkpointWal": "function:74f25a8a8e",
    "columnTypeSql": "function:8d513d9efd",
    "databaseFile": "function:f80375257a",
@@ -167,6 +167,7 @@
    "SqliteForeignKeyViolation": "interface:59fa9a6f9b",
    "SqliteKernel": "type:d1c327c5ff",
    "SqliteMigrationLedgerEntry": "interface:8ddf859be0",
+   "SqliteMissingParameterError": "class:19d60e2b37",
    "SqliteObservationOptions": "interface:f7a6a57681",
    "SqliteQuickCheckSource": "type:7d5b727e8c",
    "SqliteReadClient": "interface:7d1440fce4",
@@ -380,9 +381,9 @@
    "SecretsVaultDatabase": "interface:ce15e6861f",
    "SecretsVaultForeignKey": "interface:4b7c93bf10",
    "SecretsVaultTable": "interface:534649b73a",
-   "SqlSecretsVaultRepo": "class:0650a9beaa",
+   "SqlSecretsVaultRepo": "class:f227c501a5",
    "VAULT_PROVIDER_ID_PATTERN": "variable:542d11e105",
-   "createSecretsVaultMigrations": "function:f40a40588d",
+   "createSecretsVaultMigrations": "function:a04b734c6c",
    "secretsVaultMigrations": "variable:9ccff4758b"
   }
  },
@@ -402,7 +403,7 @@
    "InMemoryDbOpsAdapter": "class:119de4e44d",
    "InMemoryMigrationRunsRepo": "class:a9ae0a3994",
    "InMemoryRestorePointsRepo": "class:6561f1038b",
-   "InMemorySiteStatusRepo": "class:b8cb7b4a10"
+   "InMemorySiteStatusRepo": "class:d00efd4528"
   }
  },
  "./site/tool-registrations": {
@@ -414,10 +415,38 @@
    "databaseDerivedRisk": "variable:0504dbe11b"
   }
  },
+ "./sql-query": {
+  "types": "./dist/sql-query/index.d.ts",
+  "symbols": {
+   "SqliteReadQuery": "interface:6796e8931c",
+   "SqliteReadQueryOptions": "interface:71099a86aa",
+   "SqliteReadQueryResult": "interface:d25b02fea9",
+   "SqliteReadableTable": "interface:616175d365",
+   "createSqliteReadQuery": "function:f16e9b900f"
+  }
+ },
+ "./sql-write": {
+  "types": "./dist/sql-write/index.d.ts",
+  "symbols": {
+   "DatabaseConnectionLifecycle": "interface:267f4a27a4",
+   "DatabaseQuiescence": "interface:ab5e473454",
+   "SqliteChangeApproval": "interface:9e9699a7ad",
+   "SqliteChangeCard": "type:2c0bfc6a03",
+   "SqliteRestoreReceipt": "interface:68a08e9c42",
+   "SqliteRowSample": "interface:bd03ba2fc5",
+   "SqliteTableEffect": "interface:8704216daf",
+   "SqliteWriteCommands": "interface:e1c8e7f5ce",
+   "SqliteWriteEffect": "interface:72c3ca8ca4",
+   "SqliteWriteOptions": "interface:9d36b6105e",
+   "SqliteWriteReceipt": "interface:4903cb7467",
+   "createDatabaseQuiescence": "function:e4a34a778c",
+   "createSqliteWriteCommands": "function:9706ae1d5d"
+  }
+ },
  "./sqlite": {
   "types": "./dist/sqlite/index.d.ts",
   "symbols": {
-   "COMPACTION_MESSAGES": "variable:367bf94f32",
+   "COMPACTION_MESSAGES": "variable:2e9578dc86",
    "CheckedSqliteClient": "interface:17573e7ab1",
    "CopyCoordinator": "interface:da8247473d",
    "DATABASE_COPY_RETENTION": "variable:0881a47be9",
@@ -520,6 +549,20 @@
    "getDatabaseTransferAgentToolCatalog": "function:2884ea14c7",
    "getTimeline": "function:b7605e59d5",
    "listRestorePoints": "function:35fae70daa"
+  }
+ },
+ "./tools/sql-query": {
+  "types": "./dist/tools/sql-query.d.ts",
+  "symbols": {
+   "SQLITE_READ_QUERY_CHAT_INSTRUCTIONS": "variable:43a7d35c49",
+   "createSqliteReadQueryTools": "function:79888daf23"
+  }
+ },
+ "./tools/sql-write": {
+  "types": "./dist/tools/sql-write.d.ts",
+  "symbols": {
+   "SQLITE_WRITE_CHAT_INSTRUCTIONS": "variable:18b8198a1c",
+   "createSqliteWriteTools": "function:f8452d4901"
   }
  },
  "./transfer": {

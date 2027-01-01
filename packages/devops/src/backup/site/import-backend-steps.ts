@@ -223,6 +223,12 @@ export function siteImportView(required: { row: SiteImportRecord; setupBase: str
     newSiteId: row.newSiteId, newSiteName: row.newSiteName, state: row.status, status: row.status, createdAt: row.createdAt,
     ...(pending ? { setupUrl: required.setupBase + "/" + row.importId + "/owner" } : {}),
     adminUrl: row.adminUrl, error: row.error, warnings: row.warnings, credentialWarnings: row.credentialWarnings ?? [], hasEncryptedKeys: row.hasEncryptedKeys,
-    instructions: pending ? "Open setupUrl while signed in as the importing principal and choose a new owner password privately. The site is unavailable until setup completes." : "Open adminUrl when available. Imported extensions remain quarantined and need explicit review before activation.",
+    instructions: importInstructions(row.status),
   };
+}
+
+function importInstructions(status: SiteImportRecord['status']) {
+  if (status === "updated") return "The existing site was updated.";
+  if (status === "dropped") return "The staged import was discarded.";
+  return status === "needs-owner" ? "Open setupUrl while signed in as the importing principal and choose a new owner password privately. The site is unavailable until setup completes." : "Open adminUrl when available. Imported extensions remain quarantined and need explicit review before activation.";
 }

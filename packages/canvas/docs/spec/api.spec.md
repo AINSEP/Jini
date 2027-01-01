@@ -346,7 +346,10 @@ The default and maximum deadline is 15000 ms. It covers resolution, frame load, 
 Each result is UTF-8 XML with MIME `image/svg+xml` and the pinned viewport dimensions.
 The adapter reconstructs inert structural XHTML, text and computed layout, typography and solid
 paint inside an SVG `foreignObject`. It accepts bounded embedded PNG and JPEG images with verified
-signatures and dimensions. Clipping and scroll containers, embedded fonts, unsupported visible markup and artwork
+signatures and dimensions. The board and capture adapters accept an optional map of approved SVG and
+font bytes keyed by the authored reference. The browser decodes SVG images into bounded PNG pixels
+for the download. Font faces with a single embedded font source travel with the snapshot.
+Clipping and scroll containers, unresolved fonts, unsupported visible markup and artwork
 effects such as generated content, image backgrounds and transforms fail with
 `canvas.export.unsupported`. Blocked documents use `canvas.document.unsafe`.
 Serve the **Screen snapshot SVG** as a download for compatible browsers. The separate

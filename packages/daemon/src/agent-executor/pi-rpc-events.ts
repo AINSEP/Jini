@@ -13,7 +13,7 @@ import type { RunByteJournal } from '../continuation/journal.js';
 import type { TerminateChildTreeDeps, AgentCleanupFailureContext, ClassifyFailure,
   FailBeforeSpawn } from './contracts.js';
 
-type LiveRpc = NonNullable<import('./live-chat/session.js').LiveTurn['rpc']>;
+type LiveRpc = NonNullable<import('./live-chat/wire.js').LiveTurn['rpc']>;
 
 interface WirePiRpcLifecycleContext extends TerminateChildTreeDeps {
   readonly live?: LiveRpc | undefined;
@@ -192,7 +192,7 @@ export async function runPiRpcDispatch({ input, deps }: { readonly input: RunPiR
     });
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not attach pi-rpc session for agent "${input.agentId}": ${errorMessageOf({ error: err })}` },
+      Object.defineProperty({ runId: input.runId, code: 'AGENT_SPAWN_FAILED' as const, message: `AgentExecutor: could not attach pi-rpc session for agent "${input.agentId}": ${errorMessageOf({ error: err })}` }, 'cause', { value: err }),
     );
   }
 }

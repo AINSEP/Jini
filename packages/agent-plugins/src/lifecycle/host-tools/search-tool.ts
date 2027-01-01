@@ -116,7 +116,7 @@ function searchAgentPluginLocalDescription(names: HostSearchToolNames = {}): str
     "Returns: matches with plugin IDs, short descriptions, enabled status, and maturity when known, plus totalInstalled, totalMatches, and nextOffset (null on the last page).",
     "Side effects: Searches local packages only and leaves them as they are." +
       (names.setEnabled ? ` ${names.setEnabled} changes enabled status.` : "") +
-      " Offer to enable an off plugin. Maturity labels describe the plugin. Read its guidance before connecting or requesting credentials.",
+      " Offer to enable an off plugin. Maturity labels describe the plugin. Never offer to enable a plugin marked Soon, even when it is installed and off. Read its guidance before connecting or requesting credentials.",
     "Fails when: ToolInputError for invalid argument types or offsets, RangeError if a result exceeds the page byte budget, or the host denies permission or cannot read the catalog.",
   ].join("\n");
 }

@@ -174,7 +174,13 @@ export type ConfirmedAgentLaunchResolution = AgentLaunchResolution & { readonly 
 /** Phase 3b: launch-path resolution + binary-not-resolved guard. */
 export async function resolveLaunch({ input, deps }: { readonly input: { readonly runId: string; readonly def: RuntimeAgentDef; readonly resolvedEnv: Record<string, string> }; readonly deps: { readonly resolveAgentLaunch: AgentRuntimePort['launch']['resolve']; readonly failBeforeSpawn: FailBeforeSpawn } }
 ): Promise<ConfirmedAgentLaunchResolution> {
-  const launch = deps.resolveAgentLaunch({ def: input.def }, { configuredEnv: input.resolvedEnv });
+  let launch: AgentLaunchResolution;
+  try {
+    launch = deps.resolveAgentLaunch({ def: input.def }, { configuredEnv: input.resolvedEnv });
+  } catch (cause) {
+    return deps.failBeforeSpawn({ runId: input.runId, code: 'AGENT_BINARY_NOT_RESOLVED', cause,
+      message: 'AgentExecutor: could not resolve the agent executable.' });
+  }
   if (!launch.launchPath) {
     return deps.failBeforeSpawn(
       { runId: input.runId, code: 'AGENT_BINARY_NOT_RESOLVED', message: `AgentExecutor: could not resolve an executable for agent "${input.def.id}" (bin "${input.def.bin}")` },
