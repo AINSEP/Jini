@@ -11,7 +11,6 @@ import { errorCodeOf } from "@jini-ai/core/primitives/errors";
 import { spawn, type ChildProcess, type ChildProcessByStdio, type StdioOptions } from "node:child_process";
 import type { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
-import { isProcessZombie } from "./process/zombie.js";
 export { isProcessZombie };
 import { windowsPowerShell } from "./windows-system-tools.js";
 
@@ -21,7 +20,7 @@ import type { ProcessPrivateMemory, ProcessUsage } from "@jini-ai/core/contracts
 import { createCommandInvocation } from "./command.js";
 import { execFileBuffered } from "./shell.js";
 import { DARWIN_FOOTPRINT_SCRIPT, darwinFootprintReadings } from "./process-darwin-footprint.js";
-import { listPosixProcessSnapshots, listWindowsProcessSnapshots, parsePsUsage, parseCimUsage, processUsageCommand, processProbeOutput, parsePrivateWorkingSets, assertPrivateMemorySample } from "./process-probes.js";
+import { isProcessZombie, listPosixProcessSnapshots, listWindowsProcessSnapshots, parsePsUsage, parseCimUsage, processUsageCommand, processProbeOutput, parsePrivateWorkingSets, assertPrivateMemorySample } from "./process-probes.js";
 
 type ProcessStampShape = object;
 
