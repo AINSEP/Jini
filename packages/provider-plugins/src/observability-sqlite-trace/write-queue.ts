@@ -303,6 +303,16 @@ export function createWriteQueue(options: WriterOptions) {
     return true;
   }
 
+  function accountForLoss(size: number, lost: number, cause: unknown, committed: boolean) {
+    // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
+    losses.dropped += lost;
+    if (!committed) {
+      if (refusesOneRecord(cause)) stats.refused += lost;
+      else stats.failedToSave += lost;
+      if (lost < size) stats.lastSavedAt = Date.now();
+    }
+  }
+
   async function writeBatch() {
     // Measured before the batch leaves the queue.
     const budgetMs = sliceMs(pending.length);
@@ -324,13 +334,7 @@ export function createWriteQueue(options: WriterOptions) {
       pressure = undefined;
       // Records that were committed must never be written again.
       const lost = await lostRecords(options, { opened: committed ? undefined : link.current(), batch, cause });
-      // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
-      losses.dropped += lost;
-      if (!committed) {
-        if (refusesOneRecord(cause)) stats.refused += lost;
-        else stats.failedToSave += lost;
-        if (lost < batch.length) stats.lastSavedAt = Date.now();
-      }
+      accountForLoss(batch.length, lost, cause, committed);
     } finally {
       inFlight = 0;
       barrier.complete(batch.length);
@@ -366,21 +370,25 @@ export function createWriteQueue(options: WriterOptions) {
     return barrier.flush();
   }
 
+  function handleOverflow(create: QueuedWrite): boolean {
+    if (!closing && replaceRepeat(pending, create)) {
+      stats.cutShort++;
+      return true;
+    }
+    // A full queue still loses the individual receipt. Retain the observation
+    // on a pending row of the same kind, even after another kind took its slot.
+    if (!closing) coalesce(pending, create, 1);
+    losses.dropped += 1;
+    stats.dropped += 1;
+    return false;
+  }
+
   function enqueue(create: QueuedWrite, incident = false): boolean {
     const limit = incident ? CAPACITY : CAPACITY - INCIDENT_RESERVE;
     // A record offered after shutdown started is as lost as one refused under load.
     // Include in-flight writes so opening a slow database cannot bypass backpressure.
     if (closing || pending.length + inFlight >= limit) {
-      if (!closing && replaceRepeat(pending, create)) {
-        stats.cutShort++;
-        return true;
-      }
-      // A full queue still loses the individual receipt. Retain the observation
-      // on a pending row of the same kind, even after another kind took its slot.
-      if (!closing) coalesce(pending, create, 1);
-      losses.dropped += 1;
-      stats.dropped += 1;
-      return false;
+      return handleOverflow(create);
     }
     if (coalesce(pending, create)) {
       stats.cutShort++;
