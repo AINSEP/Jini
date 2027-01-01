@@ -51,3 +51,92 @@ it('reports unusable secure storage without a plaintext fallback', async () => {
   }
   expect((await opened.records.read())[0]?.value).toBe(value);
 });
+
+import { fork } from 'node:child_process';
+import { once } from 'node:events';
+import type { SavedApiKey } from '@jini-ai/core/provider-keys';
+
+interface State {
+  keys: SavedApiKey[];
+  chat: boolean;
+  cli: boolean;
+  prompts: number;
+  approvals: number;
+  localIntact: boolean;
+  status: string;
+}
+
+function app(home: string, appId: string) {
+  const child = fork(new URL('./computer-keys-process.ts', import.meta.url), [appId, home],
+    { execArgv: ['--import', 'tsx'], silent: true });
+  const output: string[] = [];
+  child.stdout?.on('data', data => output.push(String(data)));
+  child.stderr?.on('data', data => output.push(String(data)));
+  async function receive() {
+    const [state] = await once(child, 'message');
+    output.push(JSON.stringify(state));
+    expect(state.status).toBe('computer');
+    return state as State;
+  }
+  return {
+    ready: receive(),
+    async send(action: string, id?: string, scope?: string, approved = false) {
+      const response = receive();
+      child.send({ action, id, scope, approved });
+      return response;
+    },
+    close() {
+      child.kill();
+      expect(output.join('')).not.toMatch(/fake-private|9xyz/);
+    },
+  };
+}
+
+async function withApps(run: (a: ReturnType<typeof app>, b: ReturnType<typeof app>) => Promise<void>) {
+  const home = await folder();
+  const a = app(home, 'first');
+  const b = app(home, 'second');
+  try {
+    const initial = await Promise.all([a.ready, b.ready]);
+    expect(initial.map(s => s.keys.map(k => k.id))).toEqual([['local-first'], ['local-second']]);
+    await run(a, b);
+  } finally { a.close(); b.close(); }
+}
+
+it('serializes concurrent process writes and keeps each app’s uses independent', () => withApps(async (a, b) => {
+  await Promise.all([a.send('add'), b.send('add')]);
+  const [first, second] = await Promise.all([a.send('list'), b.send('list')]);
+  expect(first.keys).toHaveLength(3);
+  expect(second.keys).toHaveLength(3);
+  const offered = second.keys.find(row => row.shared && !row.uses.length)!;
+  expect(offered).toBeDefined();
+  expect(first.keys.find(row => row.id === offered.id)?.uses).toEqual(['chat', 'opencode']);
+  await b.send('enable', offered.id);
+  expect((await b.send('list')).keys.find(row => row.id === offered.id)?.uses).toEqual(['chat']);
+  expect((await a.send('list')).keys.find(row => row.id === offered.id)?.uses).toEqual(['chat', 'opencode']);
+}));
+
+it('asks scope and approves only deletion everywhere across processes', () => withApps(async (a, b) => {
+  const added = await a.send('add');
+  const id = added.keys.find(row => row.shared)!.id;
+  expect(added).toMatchObject({ chat: true, cli: true });
+  expect(await b.send('list')).toMatchObject({ chat: false, cli: false });
+  expect(await b.send('enable', id)).toMatchObject({ chat: true, cli: false });
+  expect(await b.send('remove', id, 'cancel')).toMatchObject({ chat: true, prompts: 1, approvals: 0 });
+  expect(await b.send('remove', id, 'here')).toMatchObject({ chat: false, cli: false, prompts: 2, approvals: 0 });
+  expect(await a.send('list')).toMatchObject({ chat: true, cli: true });
+  expect(await a.send('remove', id, 'everywhere')).toMatchObject({ chat: true, prompts: 1, approvals: 1 });
+  expect(await a.send('remove', id, 'everywhere', true)).toMatchObject({ chat: false, prompts: 2, approvals: 2 });
+  expect((await b.send('list')).keys.map(row => row.id)).toEqual(['local-second']);
+}));
+
+it('copies an existing key only by request without changing the original', () => withApps(async (a, b) => {
+  const copied = await a.send('share', 'local-first');
+  expect(copied.localIntact).toBe(true);
+  expect(copied.keys).toHaveLength(2);
+  const other = await b.send('list');
+  expect(other.keys).toHaveLength(2);
+  expect(other).toMatchObject({ chat: false, cli: false });
+  const offered = other.keys.find(row => row.shared)!;
+  expect(await b.send('enable', offered.id)).toMatchObject({ chat: true, cli: false });
+}));

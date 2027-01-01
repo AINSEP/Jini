@@ -12,6 +12,7 @@ import type { ProviderKeyTables } from './provider-keys.js';
  * Persist only changed fields in the original credential store. Never log the callback or rows.
  */
 export interface ProviderSecret {
+  shared?: boolean;
   id: string;
   providerId: string;
   baseUrl: string | null;
@@ -25,6 +26,8 @@ export interface ProviderSecret {
 }
 export interface SharedProviderKeyDeps {
   records: {
+    /** Present only for the desktop store. Scope comes from the person, never tool input. */
+    chooseRemoval?(key: SavedApiKey): Promise<'here' | 'everywhere' | 'cancel'>;
     read(): Promise<readonly ProviderSecret[]>;
     change(edit: (current: readonly ProviderSecret[]) => readonly ProviderSecret[]): Promise<void>;
   };
@@ -99,6 +102,11 @@ function available(deps: SharedProviderKeyDeps, row: ProviderSecret) {
   return preset ? ['chat', ...agents] : agents;
 }
 
+function assertSame(current: ProviderSecret, before: ProviderSecret) {
+  if (current.value !== before.value || current.providerId !== before.providerId
+    || current.baseUrl !== before.baseUrl || current.shared !== before.shared) throw new Error('Changed');
+}
+
 function priority(row: ProviderSecret, use: string) {
   return row.useOrder?.[use] ?? 0;
 }
@@ -121,7 +129,8 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
   function metadata(row: ProviderSecret): SavedApiKey {
     const { id, providerId, savedAt } = row;
     const preset = deps.providers.find(p => p.providerId === providerId);
-    return { id, providerId, savedAt, label: row.label ?? preset?.label ?? providerId,
+    return { id, providerId, savedAt, ...(records.chooseRemoval ? { shared: row.shared === true } : {}),
+      label: row.label ?? preset?.label ?? providerId,
       uses: [...row.uses], availableUses: available(deps, row) };
   }
   function update(id: string, edit: (row: ProviderSecret, rows: readonly ProviderSecret[]) => ProviderSecret) {
@@ -149,12 +158,31 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
       return toggle(row, use, enabled, rows);
     }),
     check: ({ id }) => safe(async () => await deps.check(find(await records.read(), id)) === true),
+    ...(records.chooseRemoval ? { share: ({ id }: { id: string }) => safe(() => records.change(rows => {
+      const row = find(rows, id);
+      if (row.shared) throw new Error('Already shared');
+      const preset = deps.providers.find(p => p.providerId === row.providerId);
+      const copy: ProviderSecret = {
+        ...row, id: randomUUID(), shared: true, baseUrl: row.baseUrl ?? preset?.baseUrl ?? null,
+        uses: [], useOrder: {},
+      };
+      return [...rows, copy];
+    })) } : {}),
     remove: ({ id }) => safe(async () => {
       const before = find(await records.read(), id);
-      if (!await deps.approveDelete(metadata(before))) return false;
+      const key = metadata(before);
+      const scope = before.shared ? await records.chooseRemoval?.(key) : 'everywhere';
+      if (scope === 'here') {
+        await update(id, current => {
+          assertSame(current, before);
+          return { ...current, uses: [], useOrder: {} };
+        });
+        return true;
+      }
+      if (scope !== 'everywhere' || !await deps.approveDelete(key)) return false;
       await records.change(rows => {
         const current = find(rows, id);
-        if (current.value !== before.value || current.providerId !== before.providerId) throw new Error('Changed');
+        assertSame(current, before);
         return rows.filter(row => row !== current);
       });
       return true;

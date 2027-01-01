@@ -76,6 +76,8 @@ export function isCatalogEnvName({ name }: { name: string }): boolean {
 
 /** App-scoped metadata. No hints, lengths or credential fields. */
 export interface SavedApiKey {
+  /** Absent on hosts using only app storage. */
+  shared?: boolean;
   id: string;
   providerId: string;
   label: string;
@@ -94,10 +96,12 @@ export interface ApiKeysPort {
   replace(input: ApiKeyReplace): Promise<void>;
   switchUse(input: ApiKeySwitch): Promise<void>;
   check(input: ApiKeyTarget): Promise<boolean>;
+  share?(input: ApiKeyTarget): Promise<void>;
   remove(input: ApiKeyTarget): Promise<boolean>;
 }
 
 /** Project explicitly at transport boundaries, including when a host returns a wider row. */
-export function apiKeyMetadata({ id, label, providerId, uses, availableUses, savedAt }: SavedApiKey): SavedApiKey {
-  return { id, label, providerId, uses: [...uses], availableUses: [...availableUses], savedAt };
+export function apiKeyMetadata({ id, label, providerId, uses, availableUses, savedAt, shared }: SavedApiKey): SavedApiKey {
+  return { id, label, providerId, uses: [...uses], availableUses: [...availableUses], savedAt,
+    ...(typeof shared === "boolean" ? { shared } : {}) };
 }
