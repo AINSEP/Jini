@@ -1,4 +1,4 @@
-import { providerKeyResult } from '@jini-ai/core/errors/catalog';
+import { ProviderKeyError, providerKeyResult } from '@jini-ai/core/errors/catalog';
 import { defineJsonRoute, ok, err } from '@jini-ai/core/contracts/server';
 import { apiKeyMetadata, type ApiKeysPort } from '@jini-ai/core/provider-keys';
 import { createApiError } from '@jini-ai/protocol';
@@ -48,7 +48,7 @@ export function apiKeyRoutes({ host, authorize }: {
         if (!context) return err({ error: createApiError({ code: 'UNAUTHENTICATED', message: 'Unauthorized' }) });
         const result = await providerKeyResult<unknown>(() => run(context, input));
         return result.ok ? ok({ value: result.value })
-          : err({ error: createApiError({ code: 'BAD_REQUEST', message: 'Provider key operation failed' }) });
+          : err({ error: createApiError({ code: 'BAD_REQUEST', message: new ProviderKeyError().message }) });
       },
     }, { requireSameOrigin: true, ports: {
       async authenticate({ request }) {
