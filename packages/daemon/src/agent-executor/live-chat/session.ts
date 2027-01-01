@@ -1,16 +1,15 @@
-import type { ChildProcess } from 'node:child_process';
 import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import type { LiveChatIdentity } from './identity.js';
 import type { ResolvedLiveChats } from './options.js';
 
 export type { Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
-import type { BoundLiveTurn as RuntimeBoundLiveTurn, Frame, RuntimeLiveChatWire, RuntimeLiveSession, RuntimeLiveSessionFactory, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
+import type { BoundLiveTurn as RuntimeBoundLiveTurn, Frame, RuntimeLiveSession, RuntimeLiveSessionFactory, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 
-type LivePlatform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
+import type { LivePlatform } from './wire.js';
+export type { LiveChatWire } from './wire.js';
 export type BoundLiveTurn = RuntimeBoundLiveTurn<LivePlatform>;
 export type LiveTurn = BoundLiveTurn['turn'];
-export type LiveChatWire = RuntimeLiveChatWire<LivePlatform>;
 export type LiveWirePorts = RuntimeLiveSessionPorts<LivePlatform>;
 type LiveSessionFactory = RuntimeLiveSessionFactory<LivePlatform>;
 

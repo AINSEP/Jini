@@ -1,6 +1,6 @@
 import type { LiveBinding } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { legacyWarmLaunchSlot } from '@jini-ai/core/contracts/agents/live-chat-session';
-import type { LiveChatWire } from '../agent-executor/live-chat/session.js';
+import type { LiveChatWire } from '../agent-executor/live-chat/wire.js';
 /** @file Everything `@jini-ai/daemon` needs from an agent runtime, stated as one port. The host binds it (usually
  * `createAgentRuntimeBindings` from `@jini-ai/agent-runtime`) and proves the match with `satisfies AgentRuntimePort`.
  * Vocabulary comes from `@jini-ai/core/contracts/agents`; the Node-typed session types are in `./agent-runtime-sessions.ts`.

@@ -1,6 +1,7 @@
+import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+type ProcessRecorder = Partial<Pick<ObservabilityPort, 'recordFinished' | 'activeTraceparent' | 'reportError'>>;
 import { readTrackerValue } from '@jini-ai/core/errors/idioms';
 import { startProcessTrace } from '@jini-ai/platform/process';
-import type { CreateAgentExecutorOptions } from './contracts.js';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type { ChildProcess } from 'node:child_process';
 import { createInterface, type Interface } from 'node:readline';
@@ -87,7 +88,7 @@ function reapProbe({ timer, lines, child }: {
   }
 }
 
-function traceBridge(port: CreateAgentExecutorOptions['processRecorder'], env: Record<string, string>,
+function traceBridge(port: ProcessRecorder | undefined, env: Record<string, string>,
   maskText: Parameters<typeof createStderrTail>[0]) {
   const trace = startProcessTrace({ port, label: 'mcp' });
   if (trace?.traceparent) env.TRACEPARENT = trace.traceparent;
@@ -124,7 +125,7 @@ function traceBridge(port: CreateAgentExecutorOptions['processRecorder'], env: R
 export async function probeMcpBridge(
   { entry, spawn, hostEnv }: { readonly entry: McpBridgeProbeEntry; readonly spawn: ProcessSpawnPort; readonly hostEnv: Readonly<Record<string, string | undefined>> },
   { processRecorder, baseEnv = buildAgentEnv({ hostEnv }), timeoutMs = 15_000, now = Date.now, maskText = ({ text }) => text }: {
-    readonly processRecorder?: CreateAgentExecutorOptions['processRecorder'];
+    readonly processRecorder?: ProcessRecorder | undefined;
     readonly maskText?: (required: { readonly text: string }) => string;
     readonly baseEnv?: Readonly<Record<string, string>>;
     readonly timeoutMs?: number;
