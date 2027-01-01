@@ -179,3 +179,20 @@ it('retains the selected preset label when persisting and never widens a custom 
   expect((await custom.port.list())[0]?.availableUses).toEqual(['chat']);
   expect(await custom.chatKey({ providerId: 'custom', baseUrl })).toBeUndefined();
 });
+
+it('uses the explicitly selected key even with an older CLI record and restores the previous key when disabled', async () => {
+  const { port, savedKeysFor } = setup([
+    ...legacyChatKeys({ providerId, baseUrl, apiKey: value, model: '', protocol: 'openai' }),
+    legacyCliKey({ id: 'cli', agentId: 'opencode', providerId, value: 'older', envName: provider.envName }),
+  ]);
+  const source = savedKeysFor({ providerId, baseUrl });
+  const launch = () => source({ providerId, agentId: 'opencode', names: [provider.envName] },
+    { signal: new AbortController().signal });
+  const select = (enabled: boolean) => port.switchUse({ id: 'chat/example', use: 'opencode', enabled });
+  expect(await launch()).toEqual({ EXAMPLE_API_KEY: 'older' });
+  await select(true);
+  expect(await launch()).toEqual({ EXAMPLE_API_KEY: value });
+  await select(false);
+  expect(await launch()).toEqual({ EXAMPLE_API_KEY: 'older' });
+  expect(await port.list()).toHaveLength(2);
+});

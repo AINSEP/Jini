@@ -20,6 +20,7 @@ export interface ProviderSecret {
   savedAt: string | null;
   envName?: string;
   sourceAgent?: string;
+  useOrder?: Readonly<Record<string, number>>;
   label?: string;
 }
 export interface SharedProviderKeyDeps {
@@ -98,11 +99,17 @@ function available(deps: SharedProviderKeyDeps, row: ProviderSecret) {
   return preset ? ['chat', ...agents] : agents;
 }
 
-function toggle(row: ProviderSecret, use: string, enabled: boolean) {
+function priority(row: ProviderSecret, use: string) {
+  return row.useOrder?.[use] ?? 0;
+}
+
+// A later explicit selection wins without modifying another record or its fallback uses.
+function toggle(row: ProviderSecret, use: string, enabled: boolean, rows: readonly ProviderSecret[]) {
   const uses = new Set(row.uses);
   if (enabled) uses.add(use);
   else uses.delete(use);
-  return { ...row, uses: [...uses] };
+  const order = rows.reduce((max, item) => Math.max(max, priority(item, use)), 0);
+  return { ...row, uses: [...uses], useOrder: { ...row.useOrder, [use]: order + 1 } };
 }
 
 export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
@@ -117,10 +124,10 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
     return { id, providerId, savedAt, label: row.label ?? preset?.label ?? providerId,
       uses: [...row.uses], availableUses: available(deps, row) };
   }
-  function update(id: string, edit: (row: ProviderSecret) => ProviderSecret) {
+  function update(id: string, edit: (row: ProviderSecret, rows: readonly ProviderSecret[]) => ProviderSecret) {
     return safe(() => records.change(rows => {
       const target = find(rows, id);
-      return rows.map(row => row === target ? edit(row) : row);
+      return rows.map(row => row === target ? edit(row, rows) : row);
     }));
   }
   const port: ApiKeysPort = {
@@ -137,9 +144,9 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
     replace: ({ id, value }) => update(id, row => ({
       ...row, value: credential(value), savedAt: new Date().toISOString(),
     })),
-    switchUse: ({ id, use, enabled }) => update(id, row => {
+    switchUse: ({ id, use, enabled }) => update(id, (row, rows) => {
       if (typeof enabled !== 'boolean' || !available(deps, row).includes(use)) throw new Error('Invalid');
-      return toggle(row, use, enabled);
+      return toggle(row, use, enabled, rows);
     }),
     check: ({ id }) => safe(async () => await deps.check(find(await records.read(), id)) === true),
     remove: ({ id }) => safe(async () => {
@@ -157,7 +164,8 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
     const preset = deps.providers.find(p => p.providerId === target.providerId);
     return (await records.read()).filter(row =>
       row.providerId === target.providerId && row.uses.includes(use)
-      && (row.baseUrl ?? preset?.baseUrl) === target.baseUrl);
+      && (row.baseUrl ?? preset?.baseUrl) === target.baseUrl)
+      .sort((a, b) => priority(a, use) - priority(b, use));
   }
 
   /** Only for the server dispatch path. Never serialize this result. */

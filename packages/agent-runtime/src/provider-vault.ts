@@ -14,13 +14,20 @@ interface Options {
 
 interface Entry { row: ProviderSecret; summary: VaultSummary; payload: VaultMeta }
 
+function useOrder(payload: VaultMeta): Record<string, number> {
+  const order = payload.useOrder;
+  if (!order || typeof order !== 'object' || Array.isArray(order)) return {};
+  return Object.fromEntries(Object.entries(order).flatMap(([use, rank]) =>
+    typeof rank === 'number' && Number.isSafeInteger(rank) ? [[use, rank]] : []));
+}
+
 function fromVault(summary: VaultSummary, payload: VaultMeta, options: Options): ProviderSecret {
   const baseUrl = typeof summary.meta.baseUrl === 'string' ? summary.meta.baseUrl : summary.binding ?? '';
   const providerId = summary.provider ?? options.providerForEndpoint?.(baseUrl) ?? 'custom';
   const uses = payload.uses === undefined ? ['chat'] : payload.uses;
   if (!Array.isArray(uses) || !uses.every(item => typeof item === 'string')) throw new Error('Invalid uses');
   return {
-    id: summary.id, providerId, baseUrl, value: String(payload.apiKey), uses,
+    id: summary.id, providerId, baseUrl, useOrder: useOrder(payload), value: String(payload.apiKey), uses,
     label: summary.label, savedAt: typeof payload.savedAt === 'string' ? payload.savedAt : summary.updatedAt,
   };
 }
@@ -38,7 +45,7 @@ async function readVault(options: Options) {
 }
 
 function sealedFields(row: ProviderSecret) {
-  return { apiKey: row.value, uses: [...row.uses], savedAt: row.savedAt };
+  return { useOrder: { ...row.useOrder }, apiKey: row.value, uses: [...row.uses], savedAt: row.savedAt };
 }
 
 async function writeVault(options: Options, entry: Entry, next?: ProviderSecret) {
