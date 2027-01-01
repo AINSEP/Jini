@@ -1,5 +1,6 @@
 import Database from "better-sqlite3";
 import { PGlite } from "@electric-sql/pglite";
+import { runMigrations } from "@jini-ai/db/migrate";
 import { sqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { openPgliteKernel } from "@jini-ai/db/kernel/pglite";
 import { secretsVaultMigrations, SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
@@ -279,18 +280,21 @@ describe.each(["sqlite", "postgres"] as const)("partial peer writes on %s", dial
       ? sqliteKernel<SecretsVaultDatabase>({ source: new Database(":memory:") })
       : openPgliteKernel<SecretsVaultDatabase>({ PGlite });
     try {
-      await secretsVaultMigrations[0].up(kernel);
+      await runMigrations(kernel, secretsVaultMigrations, { ledgerTable: "peer_migrations" });
       const { repo, deps } = setup(false, new SqlSecretsVaultRepo({ kernel }));
       const { id } = await createPublishContentPeer({ deps, input: INPUT });
       const target = { workspaceId: INPUT.workspaceId, id };
+      const put = vi.spyOn(repo.vault, "put");
       const find = repo.findById.bind(repo);
       vi.spyOn(repo, "findById").mockImplementationOnce(async input => {
         const snapshot = await find(input);
         await updatePublishContentPeer({ deps, input: { ...target, ...concurrent } });
+        put.mockClear();
         return snapshot;
       });
       const saved = await updatePublishContentPeer({ deps, input: { ...target, ...edit } });
       const expected = { label: "Renamed", baseUrl: "https://new.example", remoteWorkspaceId: "other" };
+      if ("label" in edit) expect(put).not.toHaveBeenCalled();
       expect.soft(saved).toMatchObject(expected);
       expect(await resolvePeerCredential({ deps, input: target })).toMatchObject({
         ...expected, apiKey: "apiKey" in edit ? edit.apiKey : INPUT.apiKey,

@@ -205,7 +205,7 @@ export async function updatePublishContentPeer(
     : requireBoundedField({ value: input.remoteWorkspaceId, field: "remoteWorkspaceId" });
   const now = nowIso({ clock: deps.clock });
   if (input.apiKey === undefined) {
-    const meta = input.baseUrl === undefined && input.remoteWorkspaceId === undefined ? current.meta
+    const meta = input.baseUrl === undefined && input.remoteWorkspaceId === undefined ? undefined
       : deps.repo.binding.parseMeta({ meta: { ...current.meta, baseUrl, remoteWorkspaceId } });
     await updatePeerMetadata(deps, { current, label, meta, updatedAt: now });
     return toPeerSummary({ record: { ...existing, label, baseUrl, remoteWorkspaceId, updatedAt: now } });
@@ -465,16 +465,17 @@ async function rethrowPeerWriteError(
 }
 
 async function updatePeerMetadata({ repo }: PublishContentPeerReadDeps, { current, label, meta, updatedAt }: {
-  current: VaultRecord; label: string; meta: VaultRecord["meta"]; updatedAt: string;
+  current: VaultRecord; label: string; meta: VaultRecord["meta"] | undefined; updatedAt: string;
 }): Promise<void> {
   const { workspaceId, id, revision } = current;
   try {
-    if (meta === current.meta && repo.vault.patchLabel) {
+    if (meta === undefined && repo.vault.patchLabel) {
       await repo.vault.patchLabel({ workspaceId, id, expectedRevision: revision, label, updatedAt });
     } else {
-      await repo.vault.put({ record: { ...current, label, meta, updatedAt, revision: revision + 1 }, expectedRevision: revision });
+      await repo.vault.put({ record: { ...current, label, meta: meta ?? current.meta, updatedAt, revision: revision + 1 }, expectedRevision: revision });
     }
   } catch (err) {
+    if (!(err instanceof VaultError) && !isUniqueViolation({ err })) throw err;
     await rethrowPeerWriteError({ repo }, { err, workspaceId, label, excludeId: id });
   }
 }
