@@ -47,7 +47,7 @@ export function repopulateFormRetryHtml(
     if (!field) continue;
     if (element.tagName === 'input') restoreInput(element, field);
     else if (element.tagName === 'select') restoreSelect(element, field);
-    else if (element.tagName === 'textarea') element.childNodes = [{ nodeName: '#text', value: String(field.default ?? ''), parentNode: element }];
+    else if (element.tagName === 'textarea') element.childNodes = [{ nodeName: '#text', value: String(field.default ?? '').replace(/^(?=[\r\n])/, '\n'), parentNode: element }];
     else { /* Named authored non-controls have no value to restore. */ }
   }
   return serialize(fragment);

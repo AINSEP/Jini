@@ -39,6 +39,11 @@ const FORM_FLASH_MAX_FIELDS = 20; // mirrors forms' own `MAX_FIELDS` (forms.ts) 
 const FORM_FLASH_MAX_FIELD_ID_LENGTH = 100;
 const FORM_FLASH_MAX_SLUG_LENGTH = 200;
 
+// Keep the existing UTF-16 budget, but never leave half an emoji at the cut.
+function preview(value: string): string {
+  return value.slice(0, FORM_FLASH_MAX_FIELD_VALUE_LENGTH).replace(/[\uD800-\uDBFF]$/, "");
+}
+
 /**
  * Serializes `payload` for the flash cookie, bounding it to fit. Each value is truncated to
  * {@link FORM_FLASH_MAX_FIELD_VALUE_LENGTH} first; if the result STILL exceeds
@@ -55,7 +60,7 @@ const FORM_FLASH_MAX_SLUG_LENGTH = 200;
  */
 export function encodeFormFlashCookieValue({ payload }: { payload: FormFlashPayload }, _optional = {}): string | undefined {
   const truncatedEntries = Object.entries(payload.values).map(
-    ([field, value]) => [field, value.slice(0, FORM_FLASH_MAX_FIELD_VALUE_LENGTH)] as const
+    ([field, value]) => [field, preview(value)] as const
   );
   for (let keep = truncatedEntries.length; keep > 0; keep--) {
     const json = JSON.stringify({ slug: payload.slug, values: Object.fromEntries(truncatedEntries.slice(0, keep)) });
@@ -85,7 +90,7 @@ function decodeFlashValues(rawValues: Record<string, unknown>): Record<string, s
   const values: Record<string, string> = {};
   for (const [field, value] of Object.entries(rawValues).slice(0, FORM_FLASH_MAX_FIELDS)) {
     if (typeof value === "string" && field) {
-      values[field.slice(0, FORM_FLASH_MAX_FIELD_ID_LENGTH)] = value.slice(0, FORM_FLASH_MAX_FIELD_VALUE_LENGTH);
+      values[field.slice(0, FORM_FLASH_MAX_FIELD_ID_LENGTH)] = preview(value);
     }
   }
   return values;

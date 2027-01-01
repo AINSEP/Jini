@@ -89,11 +89,23 @@ function buildFormFlashValues(fields: readonly FieldDescriptor[], body: Record<s
   return values;
 }
 
+// Express percent-encodes the codec output. Browsers count the encoded name/value
+// pair, so the JSON byte limit alone can lose every answer on a multilingual form.
+function browserDraft(codec: FormSubmitResultCodec, payload: { slug: string; values: Record<string, string> }): string | undefined {
+  const entries = Object.entries(payload.values);
+  while (entries.length) {
+    const json = codec.encodeFlashCookie({ slug: payload.slug, values: Object.fromEntries(entries) });
+    if (!json || codec.flashCookieName.length + 1 + encodeURIComponent(json).length <= 4096) return json;
+    entries.pop();
+  }
+  return undefined;
+}
+
 /** HttpOnly keeps draft text out of page JS; Lax supports the top-level redirect follow-up.
  * Secure follows the request so local HTTP works. An oversized codec result skips the cookie
  * while preserving the redirect. */
 function setFormFlashCookie(req: Request, res: Response, payload: { slug: string; values: Record<string, string> }, deps: CreateFormSubmitHandlerRequired): void {
-  const json = deps.resultCodec.encodeFlashCookie(payload);
+  const json = browserDraft(deps.resultCodec, payload);
   if (!json) return;
   res.cookie(deps.resultCodec.flashCookieName, json, {
     httpOnly: true, path: "/", maxAge: FORM_FLASH_COOKIE_MAX_AGE_SECONDS * 1000,
@@ -213,7 +225,7 @@ function sendSchemaRetry({ req, res, slug, error }: { req: Request; res: Respons
   const retry = formRetryFields({ fields: error.fields, answers: error.draft.answers }, error.draft);
   const html = error.html === undefined ? {} : { html: repopulateFormRetryHtml({ html: error.html, fields: retry.fields }) };
   const form = retryAttemptToken(renderHtmlForm({ slug, fields: retry.fields, action: `/forms/${encodeURIComponent(slug)}/submit`, hooks: { field: "data-field", form: "data-form", success: "data-success", error: "data-error" } }, { ...html, schemaHash: error.schemaHash }));
-  const retained = Object.entries(retry.retained).map(([name, value]) => `<dt>${escapeFormHtml({ value: name })}</dt><dd><pre>${escapeFormHtml({ value: typeof value === "string" ? value : JSON.stringify(value) })}</pre></dd>`).join("");
+  const retained = Object.entries(retry.retained).map(([name, value]) => `<dt>${escapeFormHtml({ value: name })}</dt><dd><pre>${escapeFormHtml({ value: typeof value === "string" ? value.replace(/^(?=[\r\n])/, "\n") : JSON.stringify(value) })}</pre></dd>`).join("");
   const retainedMarkup = retained ? `<h2>Previous answers to copy</h2><dl>${retained}</dl>` : "";
   const limitNotice = error.draft.truncated ? '<p>Some answers exceeded the safe review limit and were shortened or omitted.</p>' : '';
   res.status(409).type("html").send(`<!doctype html><meta charset="utf-8"><title>Review updated form</title><main><h1>Review updated form</h1><p role="alert">${escapeFormHtml({ value: FORM_SCHEMA_CHANGED_MESSAGE })}</p><p>Give consent again and select your files again before sending.</p>${form}${retainedMarkup}${limitNotice}</main>`);

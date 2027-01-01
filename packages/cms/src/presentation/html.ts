@@ -13,6 +13,7 @@
  * string a render path already produced.
  */
 
+import { parse, defaultTreeAdapter, type DefaultTreeAdapterMap } from "parse5";
 import { escapeHtml } from "@jini-ai/core/text";
 
 /** Matches one `<a …>` OPENING tag (never `</a>`, never a self-contained element) — the only part of
@@ -184,11 +185,14 @@ export function injectExtraHeadIntoStaticPage(
   { html, extraHead }: { html: string; extraHead: string | undefined }, options: { preserveThemeTitle?: boolean } = {},
 ): string {
   if (!extraHead) return html;
-  const withoutOwnTitle = extraHead.includes("<title>") ? removeThemeOwnTitleElement({ html }) : html;
+  const metadata = removeThemeOwnTitleElement({ html: extraHead });
+  const withoutOwnTitle = metadata !== extraHead ? removeThemeOwnTitleElement({ html }) : html;
   if (options.preserveThemeTitle && withoutOwnTitle !== html) {
-    return insertBeforeUncommentedTag({ html, tag: "head", markup: removeThemeOwnTitleElement({ html: extraHead }) });
+    return insertBeforeUncommentedTag({ html, tag: "head", markup: metadata });
   }
-  return insertBeforeUncommentedTag({ html: withoutOwnTitle, tag: "head", markup: extraHead });
+  const updated = insertBeforeUncommentedTag({ html: withoutOwnTitle, tag: "head", markup: extraHead });
+  // Removing the old title and inserting the replacement must succeed together.
+  return updated === withoutOwnTitle ? html : updated;
 }
 
 /**
@@ -204,6 +208,12 @@ export function injectExtraHeadIntoStaticPage(
  * real template.
  */
 export function insertBeforeUncommentedTag({ html, tag, markup }: { html: string; tag: "head" | "body"; markup: string }, _optional = {}): string {
+  const section = documentSection(html, tag);
+  const end = section?.sourceCodeLocation?.endTag?.startOffset;
+  if (end !== undefined) return html.slice(0, end) + markup + html.slice(end);
+  // An unfinished title consumes the remainder as text. Keep the legacy best-effort
+  // placement for that malformed template only, without treating script text as markup.
+  if (!section?.childNodes.some(isUnclosedTitle)) return html;
   const pattern = new RegExp(`</${tag}>`, "gi");
   for (let match = pattern.exec(html); match !== null; match = pattern.exec(html)) {
     if (isInsideHtmlComment({ html, index: match.index })) continue;
@@ -256,14 +266,20 @@ function isInsideHtmlComment({ html, index }: { html: string; index: number }, _
  * 1 or 2 for any real template.
  */
 function removeThemeOwnTitleElement({ html }: { html: string }, _optional = {}): string {
-  const openTag = /<title>/gi;
-  for (let open = openTag.exec(html); open !== null; open = openTag.exec(html)) {
-    if (isInsideHtmlComment({ html, index: open.index })) continue;
-    const closeTag = /<\/title>/gi;
-    closeTag.lastIndex = open.index + open[0].length;
-    const close = closeTag.exec(html);
-    if (close === null) return html;
-    return html.slice(0, open.index) + html.slice(close.index + close[0].length);
-  }
-  return html;
+  if (!/<title\b/i.test(html)) return html;
+  // Only the document head owns page metadata. An SVG title belongs to its drawing.
+  const head = documentSection(html, "head");
+  const location = head?.childNodes.find(node => node.nodeName === "title")?.sourceCodeLocation;
+  if (!location || !("endTag" in location) || !location.endTag) return html;
+  return html.slice(0, location.startOffset) + html.slice(location.endTag.endOffset);
+}
+
+function documentSection(html: string, tag: "head" | "body"): DefaultTreeAdapterMap["element"] | undefined {
+  const document = parse(html, { sourceCodeLocationInfo: true });
+  const root = document.childNodes.find(defaultTreeAdapter.isElementNode);
+  return root?.childNodes.filter(defaultTreeAdapter.isElementNode).find(node => node.tagName === tag);
+}
+
+function isUnclosedTitle(node: DefaultTreeAdapterMap["childNode"]): boolean {
+  return defaultTreeAdapter.isElementNode(node) && node.tagName === "title" && !node.sourceCodeLocation?.endTag;
 }
