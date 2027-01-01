@@ -1,6 +1,6 @@
-import { recoverOnClose, recordRejection, type ModelRecovery } from './opencode-recovery.js';
-import { watchOpenCode } from './opencode-diagnostics.js';
-import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
+import { recoverOnClose, recordRejection, type ModelRecovery } from './model-recovery.js';
+import { watchDiagnostics } from './model-diagnostics.js';
+import { verifiedOfferPolicy } from '@jini-ai/core/contracts/agents';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
@@ -106,7 +106,7 @@ function acpPermissionOptions({ onPermissionRequest, personalToolPermission }: W
 function acpSessionOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state: { descendantPids: number[] } }, _options = {}): Parameters<AgentRuntimePort['sessions']['attachAcp']>[1] {
   return {
     cwd: ctx.cwd,
-    ...(isOpenCodeAgent(ctx.agentId) ? { agentId: ctx.agentId } : {}),
+    ...(verifiedOfferPolicy(ctx.agentId) ? { agentId: ctx.agentId } : {}),
     ...(ctx.cliParity ? { cliParity: true, stageTimeoutMs: 0 } : {}),
     ...(ctx.permissionMode !== undefined ? { permissionMode: ctx.permissionMode } : {}),
     ...(ctx.model !== undefined ? { model: ctx.model } : {}),
@@ -131,7 +131,7 @@ function acpSessionOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state
  * success.
  */
 function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifecycleContext['attachAcpSession']> {
-  const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: isOpenCodeAgent(ctx.agentId) ? undefined : ctx.model }, { models: ctx.modelCatalog?.models });
+  const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: verifiedOfferPolicy(ctx.agentId) ? undefined : ctx.model }, { models: ctx.modelCatalog?.models });
   const { runId, agentId, child, lifecycle, journal, startupTrace } = ctx;
   if (startupTrace) {
     startupTrace({ name: 'stream.terminal-expected', phase: 'point' });
@@ -168,7 +168,7 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
   } });
 
 
-  const stopWatching = watchOpenCode(ctx, state, ctx.model, 'acp');
+  const stopWatching = watchDiagnostics(ctx, state, ctx.model, 'acp');
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {
     stopWatching();
     // Release a held final line or stderr tail onto the queue before the run's end is written.
@@ -285,7 +285,7 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
       return;
     }
     if (event === 'error') {
-      if (ctx.modelRecovery && recordRejection(state, payload, ctx.model)) return;
+      if (ctx.modelRecovery && recordRejection(state, payload, ctx)) return;
       if (state.exhausted) return;
       enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'error', data: translateAcpError({ payload }) } }));
     }

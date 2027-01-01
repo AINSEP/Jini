@@ -1,4 +1,4 @@
-import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
+import { verifiedOfferPolicy } from '@jini-ai/core/contracts/agents';
 import { createLaunchTempDirectory } from '@jini-ai/platform/process';
 import { promises as fsPromises } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -510,7 +510,8 @@ export async function prepareLaunchInvocation({ scope, prepared, baseArgs, child
   // quote-escaped. Both are no-ops off-Windows / for non-argv-bound defs.
   await guardWindowsCommandLineBudget({ input: { runId: input.runId, def, launchPath: launch.launchPath, args }, deps: { windowsCmdShimBudget: (required) => scope.agentRuntime.launch.windowsCmdShimBudget(required), windowsDirectExeBudget: (required) => scope.agentRuntime.launch.windowsDirectExeBudget(required), releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } });
 
-  const launchArgs = isOpenCodeAgent(def.id) ? [...args, '--print-logs'] : args;
+  const policy = verifiedOfferPolicy(def.id);
+  const launchArgs = policy ? [...args, ...policy.diagnosticArgs] : args;
   const invocation = await prepareRunCommand({ command: launch.launchPath, args: launchArgs, env: childEnv, runId: input.runId }, {
     createInvocation: scope.createCommandInvocation, release: releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn,
   });

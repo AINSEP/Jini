@@ -18,7 +18,7 @@ const pipes = new WeakMap<ChildProcess, Diagnostics>();
 
 // --print-logs binds even a sessionless stream error to the actual child.
 // Split off private diagnostics before the recorder, journal and raw events.
-export function captureOpenCode(child: ChildProcess, info: Diagnostics) {
+export function captureDiagnostics(child: ChildProcess, info: Diagnostics) {
   const source = child.stderr;
   if (!source) return;
   pipes.set(child, info);
@@ -94,7 +94,7 @@ function failQuota(ctx: Watch, signals: Signals, model: string, kind: Exhaustion
   if (!child.killed) child.kill();
 }
 
-export function watchOpenCode(ctx: Watch, signals: Signals, model: string | undefined, fallback?: Diagnostics | 'acp') {
+export function watchDiagnostics(ctx: Watch, signals: Signals, model: string | undefined, fallback?: Diagnostics | 'acp') {
   const { child, lifecycle, runId } = ctx;
   const acp = fallback === 'acp';
   const info = pipes.get(child) ?? (acp ? undefined : fallback);

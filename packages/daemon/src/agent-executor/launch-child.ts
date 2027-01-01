@@ -1,5 +1,5 @@
-import { captureOpenCode } from './opencode-diagnostics.js';
-import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
+import { captureDiagnostics } from './model-diagnostics.js';
+import { verifiedOfferPolicy } from '@jini-ai/core/contracts/agents';
 import { readTrackerValue } from '@jini-ai/core/errors/idioms';
 import { requestedTreeStop } from './event-cleanup.js';
 import { launchChild, startProcessTrace } from '@jini-ai/platform/process';
@@ -76,13 +76,13 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
     readonly cwd: string;
     readonly childEnv: NodeJS.ProcessEnv;
     readonly invocation: CommandInvocation;
-    readonly openCode?: RuntimeAgentDef | undefined;
+    readonly diagnostics?: RuntimeAgentDef | undefined;
   }; readonly deps: { readonly spawn: ProcessSpawnPort; readonly reusable?: boolean; readonly maskText?: Parameters<typeof createStderrTail>[0];
     readonly processRecorder?: CreateAgentExecutorOptions['processRecorder']; readonly processSupervisor?: CreateAgentExecutorOptions['processSupervisor'] } }
 ): SpawnAgentChildProcessResult {
   const trace = startProcessTrace({ port: deps.processRecorder, label: 'agent' }, { reusable: deps.reusable === true });
   const attach = (child: ChildProcess): SpawnAgentChildProcessResult => {
-    if (input.openCode) captureOpenCode(child, { env: input.childEnv, read: input.openCode.readQuietFailure });
+    if (input.diagnostics) captureDiagnostics(child, { env: input.childEnv, read: input.diagnostics.readQuietFailure });
     if (trace) observeAgentExit(child, trace, input.childEnv, deps.maskText);
     return { kind: 'ok', child };
   };
@@ -175,9 +175,9 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // Kept a synchronous call (no `await`) on purpose — see `spawnAgentChildProcess`'s own doc for
   // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
   // async, which is fine: no child exists yet on that path, so nothing is racing a listener.
-  const openCode = isOpenCodeAgent(input.agentId) ? staged.prepared.admitted.def : undefined;
+  const diagnostics = verifiedOfferPolicy(input.agentId) ? staged.prepared.admitted.def : undefined;
   const spawn = (command: CommandInvocation, env = childEnv, reusable = false) => measureChildSpawn({ trace: scope.startupTrace,
-    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv: env, invocation: command, openCode }, deps: {
+    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv: env, invocation: command, diagnostics }, deps: {
       ...bridgeProbeOptions(scope.lifecycle, input.runId),
       spawn: scope.runtime.spawn, reusable, processRecorder: scope.options.processRecorder, processSupervisor: scope.options.processSupervisor } }),
   });

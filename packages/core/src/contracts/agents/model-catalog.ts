@@ -224,3 +224,30 @@ export const OPENCODE_NO_FREE_MODEL = 'No free OpenCode model was found. Pick a 
 export function isOpenCodeAgent(id: string | undefined) {
   return id === 'opencode' || id === 'opencode-acp';
 }
+
+export interface LaunchModelDefaults {
+  /** Optional explicit model for OpenCode Default. Omission uses a live free offer. */
+  readonly openCodeDefaultModel?: string;
+}
+
+export interface ResumedModelOptions {
+  /** Authoritative starting model from the resumed OpenCode chat, when known. */
+  readonly resumedModelId?: string;
+  /** Set only when the recorded session model came from Default. */
+  readonly resumedModelWasDefault?: boolean;
+}
+
+const verifiedOffer = {
+  missingKind: 'opencode_missing_model',
+  diagnosticArgs: ['--print-logs'],
+  noOffer: OPENCODE_NO_FREE_MODEL,
+  hostDefault: (options: LaunchModelDefaults) => options.openCodeDefaultModel,
+  rejection: (model: string) => ({ rejectedOpenCodeModel: model }),
+  unavailable: (model: string, automatic: boolean) =>
+    'OpenCode model ' + model + ' is no longer available. ' + (automatic ? OPENCODE_NO_FREE_MODEL : 'Choose another model.'),
+} as const;
+
+/** Only transports sharing an offer catalog can refresh and retry a rejected automatic choice. */
+export function verifiedOfferPolicy(id: string | undefined) {
+  return isOpenCodeAgent(id) ? verifiedOffer : undefined;
+}

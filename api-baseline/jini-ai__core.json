@@ -625,6 +625,7 @@
    "DnsLookupAddress": "type:3822d631cf",
    "DnsLookupFn": "type:f2525f6416",
    "ExternalDriverPort": "interface:ee5da25f6d",
+   "LaunchModelDefaults": "interface:62d5cbe5a1",
    "LiveChatCapability": "interface:4eedd72adb",
    "LiveChatPeerTurns": "type:5ceb87a249",
    "LiveChatTransport": "type:2ac811166e",
@@ -653,6 +654,7 @@
    "ProviderToolTurnPort": "interface:0986ca39a3",
    "ProviderToolTurnResult": "interface:794cf99464",
    "ProviderTurnEventRecord": "interface:aab17ed56e",
+   "ResumedModelOptions": "interface:3987d43795",
    "RunConsentKey": "type:335db9d5b0",
    "RunContextSelection": "interface:c7e2d5827b",
    "RunPlan": "type:47862acb92",
@@ -684,7 +686,8 @@
    "personalMcpExplicitlyOff": "function:1f5d4772b1",
    "requestsAgentConfigHome": "function:52183c4e36",
    "resolveLiveChatCapability": "function:ed5942bef5",
-   "shortAgentVersion": "function:708b0a2d13"
+   "shortAgentVersion": "function:708b0a2d13",
+   "verifiedOfferPolicy": "function:81d258eb63"
   }
  },
  "./contracts/agents/inventory": {

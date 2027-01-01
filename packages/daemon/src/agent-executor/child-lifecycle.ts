@@ -1,7 +1,7 @@
-import { recoverOnClose } from './opencode-recovery.js';
+import { recoverOnClose } from './model-recovery.js';
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
-import { watchOpenCode } from './opencode-diagnostics.js';
+import { watchDiagnostics } from './model-diagnostics.js';
 import { observeRunOutput } from './run-output.js';
 import { UNREADY_HOOK_MESSAGE } from './native-delete-process.js';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
@@ -26,7 +26,7 @@ import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailu
   ContinuationOptions, ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
 
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
-  readonly modelRecovery?: import('./opencode-recovery.js').ModelRecovery | undefined;
+  readonly modelRecovery?: import('./model-recovery.js').ModelRecovery | undefined;
   readonly warm?: import('./live-chat/wire.js').LiveTurn | undefined;
   readonly scratchSession?: boolean | undefined;
   /** The CLI session handle this run resumes; absent on a fresh run. */
@@ -210,7 +210,7 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   const streamHandler = createChildStreamHandler({ ctx: withFirstEventTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt, lostSession });
   const stderr = lostSession.observeStderr(createRawChannelListener({ runId, lifecycle, journal: ctx.journal, enqueueEmit, channel: 'stderr' }));
   const unsubscribeCancel = registerChildLifecycle({ ctx, signals, stderr });
-  const stopWatching = watchOpenCode(ctx, signals, ctx.startingModel,
+  const stopWatching = watchDiagnostics(ctx, signals, ctx.startingModel,
     ctx.childEnv && ctx.def.readQuietFailure ? { env: ctx.childEnv, read: ctx.def.readQuietFailure } : undefined);
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {
     stopWatching();

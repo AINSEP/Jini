@@ -1,3 +1,4 @@
+import type { LaunchModelDefaults, ResumedModelOptions } from '@jini-ai/core/contracts/agents';
 import { legacyWarmOption, type LegacyWarmOptions } from '@jini-ai/core/contracts/agents/live-chat-session';
 import type { AgentConfigHomeOptions } from '@jini-ai/core/contracts/agents';
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -178,7 +179,7 @@ export type ArgvPromptVariants = {
   ) => Promise<void>;
 };
 
-export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
+export interface AgentExecutorRunInput extends AgentConfigHomeOptions, ResumedModelOptions {
   /**
    * Trusted host identity, never inferred from prompt text or CLI frames. `false` says this run is
    * not a live chat: it gets no identity (not even from `warmChat` or a session id), so it runs
@@ -211,10 +212,6 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   readonly replyLength?: ReplyLength;
   /** Optional host-selected model id, forwarded to every runtime transport. */
   readonly model?: string;
-  /** Authoritative starting model from the resumed OpenCode chat, when known. */
-  readonly resumedModelId?: string;
-  /** Set only when the recorded session model came from Default. */
-  readonly resumedModelWasDefault?: boolean;
   /** Optional host-selected reasoning effort, forwarded to runtime argv builders. */
   readonly reasoning?: string;
   /**
@@ -652,9 +649,7 @@ export interface FailureClassificationContext {
  */
 export type ClassifyFailure = (context: FailureClassificationContext) => boolean | Promise<boolean>;
 
-export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
-  /** Optional explicit model for OpenCode Default. Omission uses a live free offer. */
-  readonly openCodeDefaultModel?: string;
+export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions, LaunchModelDefaults {
   /** Stored owner selections scoped to this site and run, resolved again before each launch. */
   readonly readFolderGrants?: (input: { runId: string; filesystemRoot: string }) => Promise<readonly string[]>;
   /**

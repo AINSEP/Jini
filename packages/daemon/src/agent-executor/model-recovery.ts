@@ -1,5 +1,5 @@
 import { debuglog } from 'node:util';
-import { isOpenCodeAgent, OPENCODE_NO_FREE_MODEL } from '@jini-ai/core/contracts/agents';
+import { verifiedOfferPolicy } from '@jini-ai/core/contracts/agents';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { AgentExecutorRunInput, CreateAgentExecutorOptions } from './contracts.js';
@@ -23,10 +23,10 @@ type Evidence = {
 };
 export type ModelRecovery = (signals: Evidence) => Promise<boolean>;
 
-export function recordRejection(signals: Evidence, payload: unknown, model?: string) {
+export function recordRejection(signals: Evidence, payload: unknown, { model, agentId }: { model?: string | undefined; agentId?: string | undefined }) {
   if (!payload || !model) return false;
   const { error } = payload as { error?: { details?: { kind?: string; model?: string; beforePrompt?: boolean } } };
-  if (error?.details?.kind !== 'opencode_missing_model' || error.details.model !== model) return false;
+  if (!error?.details?.kind || error.details.kind !== verifiedOfferPolicy(agentId)?.missingKind || error.details.model !== model) return false;
   signals.missing = true;
   if (!error.details.beforePrompt) signals.activity = true;
   return true;
@@ -34,7 +34,7 @@ export function recordRejection(signals: Evidence, payload: unknown, model?: str
 
 async function refresh(scope: ExecutorScope, launch: AdmittedLaunch, model: string) {
   const { input, def, spawnEnv } = launch;
-  const context = { executable: launch.launch.launchPath, cwd: input.cwd, env: spawnEnv, rejectedOpenCodeModel: model,
+  const context = { executable: launch.launch.launchPath, cwd: input.cwd, env: spawnEnv, ...verifiedOfferPolicy(def.id)?.rejection(model),
     ...(input.settingSources ? { settingSources: input.settingSources } : {}),
     ...(input.settings ? { settings: input.settings } : {}) };
   try {
@@ -56,7 +56,8 @@ function safeToRepeat(signals: Evidence) {
 // staged resources are gone. The replacement is a concrete pin, bounding retries.
 export function modelRecovery(scope: ExecutorScope, launch: AdmittedLaunch, repeat: (model: string) => Promise<void>): ModelRecovery | undefined {
   const { input: { runId, model, selectionSource }, def } = launch;
-  if (!isOpenCodeAgent(def.id) || !model) return undefined;
+  const policy = verifiedOfferPolicy(def.id);
+  if (!policy || !model) return undefined;
   return async signals => {
     if (!signals.missing || signals.cancelRequested) return false;
     const next = await refresh(scope, launch, model);
@@ -69,8 +70,7 @@ export function modelRecovery(scope: ExecutorScope, launch: AdmittedLaunch, repe
         return false;
       }
     }
-    const guidance = automatic ? OPENCODE_NO_FREE_MODEL : 'Choose another model.';
-    const message = 'OpenCode model ' + model + ' is no longer available. ' + guidance;
+    const message = policy.unavailable(model, automatic);
     await afterSettled({ promise: scope.lifecycle.emit({ runId, input: { event: 'error',
       data: { message, error: { code: 'AGENT_MODEL_UNRESOLVED', message, retryable: false } } } }) });
     return false;
