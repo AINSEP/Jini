@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "vitest";
+import { beforeAll, describe, test } from "vitest";
 
 import { sql, type Kysely } from "kysely";
 import type { SearchIndexStateRow, SearchTarget } from "../../ports.js";
@@ -33,6 +33,8 @@ function row(overrides: Partial<SearchIndexStateRow> = {}): SearchIndexStateRow 
 const key = (documentId: string) => ({ siteId: "site-a", workspaceId: "ws", collection: "post", documentId });
 
 for (const dialect of embeddedDialects()) describe(`SqlSearchIndexStore [${dialect.name}]`, () => {
+  // Start the shared database once in suite setup. Each case still resets its own tables.
+  if (dialect.prepare) beforeAll(dialect.prepare);
   const make = () => {
     const kernel = dialect.make();
     let clock = 1_000;
