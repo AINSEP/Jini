@@ -63,6 +63,8 @@ describeEachDialect<Bundle>({ title: "taxonomy repo", options: { tables: TABLES,
       await assert.rejects(terms.update(term("three", "a", { slug: "news" })), { name: "TermSlugConflictError" });
       await terms.update(term("three", "a", { slug: "more" }));
       assert.equal((await terms.findByIdFull({ id: "three" }))?.slug, "more");
+      assert.equal((await terms.findByIdFull({ id: "three" }))?.version, 2);
+      await assert.rejects(terms.update(term("three", "a", { slug: "later" })), { name: "TaxonomyVersionConflictError" });
     });
 
     let ctx!: Bundle;
