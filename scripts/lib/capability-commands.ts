@@ -255,9 +255,7 @@ export function sourceCommands(repoRoot: string): CommandScan {
   for (const node of sites) {
     const tree = node.getSourceFile();
     const file = relative(repoRoot, tree.fileName);
-    const start = Date.now(); if (process.env.TRACE) process.stderr.write(file + " " + node.getStart() + " ");
     const reads = siteReads(node, context);
-    if (process.env.TRACE) process.stderr.write((Date.now() - start) + "ms\n");
     if (!reads.length && !recordHostedTool(node, file, scan)) scan.unread.push({ file, line: tree.getLineAndCharacterOfPosition(node.getStart()).line + 1 });
     scan.tools.push(...reads.map(read => ({ ...read, file })));
   }
