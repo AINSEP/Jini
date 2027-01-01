@@ -43,7 +43,7 @@ export function isStdinDrivenFormat(args: { readonly streamFormat: SupportedStre
 /** Keep receiver-bound runtime identity and process cleanup identical across the three drivers. */
 function driverLifecycleDeps({ scope, cleanupStagedFiles }: { scope: ExecutorScope; cleanupStagedFiles: () => Promise<void> }, _options = {}) {
   return {
-    lifecycle: scope.lifecycle, ...scope.processTree, cleanupStagedFiles,
+    modelRecovery: scope.modelRecovery, lifecycle: scope.lifecycle, ...scope.processTree, cleanupStagedFiles,
     identityKind: (required: Parameters<AgentRuntimePort['models']['identityKind']>[0]) => scope.agentRuntime.models.identityKind(required),
     onCleanupFailure: scope.onCleanupFailure, journal: scope.options.journal,
     reportIo: bindChildIoReporter({ logger: scope.logger, reporter: scope.options.reporter }),

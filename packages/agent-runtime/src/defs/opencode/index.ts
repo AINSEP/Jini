@@ -1,3 +1,4 @@
+import { currentOffers, resolveOpenCodeModel } from './model-policy.js';
 import { OPENCODE_PROVIDER_KEYS } from '../../provider-keys.js';
 import { parseOpenCodeModels } from './model-listing.js';
 import { readOpenCodeServiceFailure } from '../../opencode-log.js';
@@ -33,8 +34,13 @@ function resumeArgs(runtimeContext: RuntimeContext): string[] {
   return typeof resumeSessionId === 'string' && resumeSessionId.length > 0 ? ['-s', resumeSessionId] : [];
 }
 
+const discovery = createAgentModelDiscovery('opencode', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => opencodeAgentDef.fallbackModels, args: ['models', '--verbose'], fallbackArgs: ['models'], parse: parseOpenCodeModels, configuredSettings: probeOpenCodeConfiguredSettings, listingNamesProviders: true });
+
 export const opencodeAgentDef = {
-  ...createAgentModelDiscovery('opencode', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => opencodeAgentDef.fallbackModels, args: ['models', '--verbose'], fallbackArgs: ['models'], parse: parseOpenCodeModels, configuredSettings: probeOpenCodeConfiguredSettings, listingNamesProviders: true }),
+    async discoverModels(...args: Parameters<typeof discovery.discoverModels>) {
+      return currentOffers(await discovery.discoverModels(...args), args[0].context, args[1]?.deps);
+    },
+    resolveDefaultModel: resolveOpenCodeModel,
     id: 'opencode',
     validateLaunchModel: verifyOpenCodeLaunchModel,
     supportsIsolatedNativeToolAccess: true,
@@ -91,7 +97,7 @@ export const opencodeAgentDef = {
       return failure && { code: failure.code, message: failure.message };
     },
     streamFormat: 'json-event-stream',
-    liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp'] },
+    liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp', '--print-logs'] },
     resumesSessionViaAcpLoad: true,
     eventParser: 'opencode',
     recordStartupTimings: true,

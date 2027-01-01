@@ -118,7 +118,7 @@ describe('OpenCode discovery provenance', () => {
     expect(catalog.configuredDefaultModel).toBeUndefined();
     expect(catalog.models.map(({ id }) => id)).toEqual(['merged/current', 'previous/used']);
     expect(await def.resolveDefaultModel!({ context: scope, catalog }, { deps: fake.deps }))
-      .toMatchObject({ status: 'resolved', id: 'previous/used', source: 'history' });
+      .toMatchObject({ status: 'unresolved', reason: expect.stringContaining('No free OpenCode model') });
     expect(await def.discoverModels!({ context: scope }, { deps: fake.deps })).toEqual(catalog);
     expect(commands).toHaveLength(2);
 
@@ -127,7 +127,7 @@ describe('OpenCode discovery provenance', () => {
     expect(configured.configuredProviders).toEqual(catalog.configuredProviders);
     expect(configured.recentModel).toEqual(catalog.recentModel);
     expect(await def.resolveDefaultModel!({ context: scope, catalog: configured }, { deps: fake.deps }))
-      .toMatchObject({ status: 'resolved', id: 'merged/current', source: 'config-file' });
+      .toMatchObject({ status: 'unresolved', reason: expect.stringContaining('No free OpenCode model') });
   });
 });
 
@@ -439,24 +439,30 @@ describe('launch compatibility and cache recovery', () => {
     expect((await port.discoverModels({ context }, { deps: fake.deps })).models.map(row => row.id)).toEqual(['provider/model-next']);
   }, 200);
   for (const id of ['codex', 'opencode', 'claude', 'codebuddy']) {
-    it(`starts a cold ${id} run from its disk cache while native discovery refreshes`, async () => {
+    it(id === 'opencode' ? 'requires a live free model despite a cached OpenCode default' : `starts a cold ${id} run from its disk cache while native discovery refreshes`, async () => {
       const fake = fakeDeps(); const def = AGENT_DEFS.find(row => row.id === id)!;
       const model = id === 'opencode' ? 'openai/gpt-cached' : 'gpt-cached';
       const configPath = id === 'codex' ? '/home/fake/.codex/config.toml' : id === 'opencode' ? '/home/fake/.config/opencode/opencode.json' : id === 'claude' ? '/home/fake/.claude/settings.json' : '/home/fake/.codebuddy/settings.json';
       const diskPath = id === 'codex' ? '/home/fake/.codex/models_cache.json' : id === 'opencode' ? '/home/fake/.cache/opencode/models.json' : id === 'claude' ? '/home/fake/.claude.json' : '/home/fake/.codebuddy/settings.json';
       fake.files.set(configPath, id === 'codex' ? 'model = "gpt-cached"' : JSON.stringify({ model }));
       fake.files.set(diskPath, id === 'codex' ? '{"models":[{"slug":"gpt-cached"}]}' : id === 'opencode' ? '{"openai":{"models":{"gpt-cached":{}}}}' : JSON.stringify({ model, additionalModelOptionsCache: [{ value: model }] }));
+      if (id === 'opencode') {
+        fake.setOutput(model + '\nopencode/live-free\n');
+        const result = await resolveModelForLaunch({ def, context }, { deps: fake.deps });
+        expect(result.model).toBe('opencode/live-free');
+        expect(result.catalog.source).toBe('cli');
+        expect(result.catalog.freshness).toBe('fresh');
+        return;
+      }
       let finish!: (result: { stdout: string; stderr: string }) => void;
-      fake.deps.process.run = ({ args }) => id === 'opencode' && args.join(' ') === 'debug config'
-        ? Promise.resolve({ stdout: '{}', stderr: '' })
-        : new Promise(resolve => { finish = resolve; });
+      fake.deps.process.run = () => new Promise(resolve => { finish = resolve; });
       try {
         const result = await resolveModelForLaunch({ def, context }, { deps: fake.deps });
         expect(result.model).toBe(model);
         expect(result.catalog.source).toBe('cli-cache');
         expect(result.catalog.freshness).toBe('stale');
       } finally {
-        const stdout = id === 'codex' ? '{"models":[{"slug":"gpt-cached"}]}' : id === 'opencode' ? `${model}\n` : JSON.stringify({ type: 'control_response', response: { subtype: 'success', response: { models: [{ value: model, resolvedModel: model }] } } });
+        const stdout = id === 'codex' ? '{"models":[{"slug":"gpt-cached"}]}' : JSON.stringify({ type: 'control_response', response: { subtype: 'success', response: { models: [{ value: model, resolvedModel: model }] } } });
         finish({ stdout, stderr: '' });
         await Promise.all([...fake.deps.cache.values()].map(entry => entry.pending));
       }

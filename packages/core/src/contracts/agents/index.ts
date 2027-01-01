@@ -4,7 +4,7 @@ export type * from './model-catalog.js';
 export type * from './native-tool-policy.js';
 export type * from './launch.js';
 export type * from './provider-ports.js';
-export { RuntimeSelectionError } from './model-catalog.js';
+export { RuntimeSelectionError, OPENCODE_NO_FREE_MODEL, isOpenCodeAgent } from './model-catalog.js';
 export { personalMcpExplicitlyOff, requestsAgentConfigHome } from './native-tool-policy.js';
 export type * from './live-chat.js';
 export { resolveLiveChatCapability } from './live-chat.js';

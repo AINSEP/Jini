@@ -1,3 +1,4 @@
+import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
 import { refreshCapabilities } from './detection-capabilities.js';
 import { inventoryAgent } from './detection-inventory.js';
 import { rememberLiveModels } from './models.js';
@@ -168,7 +169,7 @@ function derivedReasoningOverride(
 function probeEnvForLaunch(
   { def, configuredEnv, launch, state, env }: { def: RuntimeAgentDef; configuredEnv: Record<string, string>; launch: ReturnType<typeof resolveAgentLaunch>; state: AgentRuntimeState; env: NodeJS.ProcessEnv },
 ): NodeJS.ProcessEnv {
-  const spawnEnv = spawnEnvForAgent({ agentId: def.id, baseEnv: { ...env, ...(def.env || {}) } }, { configuredEnv: configuredEnv, hooks: {} });
+  const spawnEnv = spawnEnvForAgent({ agentId: def.id, baseEnv: { ...env, ...def.env } }, { configuredEnv: configuredEnv, hooks: {} });
   return applyAgentLaunchEnv({ env: withProviderKeyAliases({ env: spawnEnv, keys: def.providerKeys }), launch: launch }, { appendPathDirs: userToolchainBinDirs({}, { state, env }) }
   );
 }
@@ -453,10 +454,12 @@ async function refreshExpiredCatalog(
   options: DetectionOptions,
 ): Promise<DetectedAgent> {
   const now = options.deps.clock.now();
-  if (!agent.available || !agent.modelCatalog || Date.parse(agent.modelCatalog.expiresAt) > now) return agent;
+  if (!agent.available || !agent.modelCatalog) return agent;
+  const rejected = isOpenCodeAgent(def.id) && hasRejectedOffer(options.deps, agent.modelCatalog);
+  if (!rejected && Date.parse(agent.modelCatalog.expiresAt) > now) return agent;
   // Reuse the model-only probe with the detected version so the launch fingerprint stays stable.
   const result = await probeModels({ def, configuredEnv, amrProfileResolver: options.amrProfileResolver ?? noopAmrProfileResolver, state: options.state, env: options.env },
-    { context: options.context, version: agent.version, deps: options.deps, force: options.force });
+    { context: options.context, version: agent.version, deps: options.deps, force: rejected || options.force });
   return { ...agent, ...derivedReasoningOverride(def, result.models), models: result.models, modelsSource: result.source,
     modelCatalog: result.catalog, defaultModelResolution: result.defaultModelResolution };
 }
@@ -536,7 +539,7 @@ function rememberDetectedModelList(
   if (def.id === 'amr' && models.length === 0) return;
   const scope =
     def.id === 'amr'
-      ? amrProfileResolver.resolveProfile({ env: { ...env, ...(def.env || {}), ...configuredEnv } })
+      ? amrProfileResolver.resolveProfile({ env: { ...env, ...def.env, ...configuredEnv } })
       : null;
   rememberLiveModels({ agentId: def.id, models: models.filter((row) => row.identityKind !== 'routing-mode') }, { scope: scope, state });
 }
@@ -674,4 +677,11 @@ export async function* detectAgentsStream(required: { agentIds?: readonly string
   } finally {
     scan?.abort();
   }
+}
+
+function hasRejectedOffer(deps: ModelDiscoveryDeps, catalog: ModelCatalogSnapshot) {
+  for (const { rejectedOffers } of deps.cache.values()) {
+    if (rejectedOffers && catalog.models.some(row => (rejectedOffers.get(row.id) ?? 0) > deps.clock.now())) return true;
+  }
+  return false;
 }

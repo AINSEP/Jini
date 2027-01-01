@@ -3,7 +3,7 @@
 import { tmpdir } from 'node:os';
 import type { spawn as nodeSpawn } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { getAgentDef } from '@jini-ai/agent-runtime';
+import { getAgentDef, opencodeAcpAgentDef } from '@jini-ai/agent-runtime';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import { createAgentExecutor } from '../index.js';
@@ -23,7 +23,7 @@ function definition(agentId: AgentId): RuntimeAgentDef {
   const base = { ...getAgentDef({ id: 'opencode' })!, ...fixtureModelDiscovery };
   if (agentId === 'opencode') return base;
   // The ACP pilot definition is not in the base list; these are the fields that differ.
-  return { ...base, id: agentId, streamFormat: 'acp-json-rpc', buildArgs: () => ['acp'], liveChat: { transport: 'acp', peerTurns: 'record-only' } };
+  return { ...base, id: agentId, streamFormat: 'acp-json-rpc', buildArgs: () => ['acp'], liveChat: opencodeAcpAgentDef.liveChat };
 }
 
 function host(cli: ScriptedOpenCode, { agentId, http = false, waived = false, strategies }: {
@@ -59,6 +59,28 @@ const chat = { liveChat: { workspaceId: 'workspace', principalId: 'owner', chatI
 const permission = (env: NodeJS.ProcessEnv) => JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? '{}').permission;
 
 describe.each(['opencode', 'opencode-acp'] as const)('a %s live session with host tools', agentId => {
+  it('spawns the exact live strategy arguments on launch and resume and logs once per process', async () => {
+    const cli = scriptedOpenCode();
+    const approved: string[][] = [];
+    const spawned: string[][] = [];
+    const turn = host({ ...cli, spawn(command, args, options) {
+      spawned.push([...args]);
+      return cli.spawn(command, args, options);
+    } }, { agentId, strategies: real => ({ ...real, liveChatLaunch(input) {
+      const launch = real.liveChatLaunch!(input);
+      if (launch) approved.push([...launch.args]);
+      return launch;
+    } }) });
+    const first = await turn(chat);
+    const resumed = await turn({ ...chat, resumeSessionId: first.sessionRef! });
+    expect([first.status, resumed.status]).toEqual(['succeeded', 'succeeded']);
+    expect(spawned).toEqual(approved);
+    expect(approved).toEqual([['acp', '--print-logs'], ['acp', '--print-logs']]);
+    expect((await turn()).status).toBe('succeeded');
+    expect(spawned).toHaveLength(3);
+    expect(spawned[2]!.filter(arg => arg === '--print-logs')).toHaveLength(1);
+  });
+
   it.each([['HTTP', true], ['stdio', false]] as const)('calls the %s tool on both turns and resumes the session', async (_name, http) => {
     const cli = scriptedOpenCode();
     const turn = host(cli, { agentId, http });

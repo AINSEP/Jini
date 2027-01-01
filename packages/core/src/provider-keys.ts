@@ -73,3 +73,35 @@ export function isCatalogEnvName({ name }: { name: string }): boolean {
   if (KNOWN_CREDENTIALS.has(name)) return true;
   return CATALOG_NAME.test(name) && SETTING_SUFFIX.test(name) && !PROCESS_PREFIXES.some(prefix => name.startsWith(prefix));
 }
+
+/** App-scoped metadata. No hints, lengths or credential fields. */
+export interface SavedApiKey {
+  /** Absent on hosts using only app storage. */
+  shared?: boolean;
+  id: string;
+  providerId: string;
+  label: string;
+  savedAt: string | null;
+  uses: readonly string[];
+  availableUses: readonly string[];
+}
+export interface ApiKeyTarget { id: string }
+export interface ApiKeySwitch extends ApiKeyTarget { use: string; enabled: boolean }
+export interface ApiKeyAdd { providerId: string; value: string }
+export interface ApiKeyReplace extends ApiKeyTarget { value: string }
+
+export interface ApiKeysPort {
+  list(): Promise<readonly SavedApiKey[]>;
+  add(input: ApiKeyAdd): Promise<void>;
+  replace(input: ApiKeyReplace): Promise<void>;
+  switchUse(input: ApiKeySwitch): Promise<void>;
+  check(input: ApiKeyTarget): Promise<boolean>;
+  share?(input: ApiKeyTarget): Promise<void>;
+  remove(input: ApiKeyTarget): Promise<boolean>;
+}
+
+/** Project explicitly at transport boundaries, including when a host returns a wider row. */
+export function apiKeyMetadata({ id, label, providerId, uses, availableUses, savedAt, shared }: SavedApiKey): SavedApiKey {
+  return { id, label, providerId, uses: [...uses], availableUses: [...availableUses], savedAt,
+    ...(typeof shared === "boolean" ? { shared } : {}) };
+}

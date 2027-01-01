@@ -75,7 +75,7 @@ class InvalidKeyError extends Error {}
 class MissingValueError extends Error {}
 
 /** A pasted value often carries a trailing newline or space, which is not part of it. */
-function pastedValue({ value }: { value: unknown }): string {
+export function pastedValue({ value }: { value: unknown }): string {
   const text = typeof value === 'string' ? value.trim() : '';
   if (text.length > MAX_KEY_LENGTH || /[\0\r\n]/.test(text)) throw new InvalidKeyError();
   return text;

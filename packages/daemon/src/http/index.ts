@@ -412,3 +412,4 @@ export { createRoutineToolRegistrations, type RoutineToolBinding } from './routi
 export * from './host-tool-session-routes.js';
 
 export { createAgentHarnessByokTurn, type AgentHarnessByokOptions, type AgentHarnessByokRequest } from './agent-harness-byok.js';
+export { apiKeyRoutes } from './api-keys.js';

@@ -76,6 +76,7 @@ export interface AcpSessionController {
  * `send` are optional and carry sensible defaults.
  */
 export interface AttachAcpSessionOptions {
+  agentId?: string;
   live?: {
     state: {
       resume?: { sessionId: string | null; durableSessionId: string | null; nextId: number; activeModel: string | null };

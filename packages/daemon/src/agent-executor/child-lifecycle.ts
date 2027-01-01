@@ -1,6 +1,6 @@
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
-import { redactSecrets } from '@jini-ai/core';
+import { watchOpenCode } from './opencode-diagnostics.js';
 import { observeRunOutput } from './run-output.js';
 import { UNREADY_HOOK_MESSAGE } from './native-delete-process.js';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
@@ -25,6 +25,7 @@ import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailu
   ContinuationOptions, ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
 
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
+  readonly modelRecovery?: import('./opencode-recovery.js').ModelRecovery | undefined;
   readonly warm?: import('./live-chat/wire.js').LiveTurn | undefined;
   readonly scratchSession?: boolean | undefined;
   /** The CLI session handle this run resumes; absent on a fresh run. */
@@ -73,6 +74,9 @@ export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
 }
 
 export interface ChildRunSignals {
+  exhausted?: boolean;
+  missing?: boolean;
+  activity?: boolean;
   cancelRequested: boolean;
   // Gap 5 (session resume) — the last session/thread id a 'status' event reported, threaded into
   // finish()'s sessionRef below. `streamFormat === 'plain'` defs have no structured parser and
@@ -205,7 +209,8 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   const streamHandler = createChildStreamHandler({ ctx: withFirstEventTiming({ ctx }), signals, bridge, enqueueEmit, input, modelReceipt, lostSession });
   const stderr = lostSession.observeStderr(createRawChannelListener({ runId, lifecycle, journal: ctx.journal, enqueueEmit, channel: 'stderr' }));
   const unsubscribeCancel = registerChildLifecycle({ ctx, signals, stderr });
-  const stopWatching = watchQuietFailure(ctx, signals, startedAt);
+  const stopWatching = watchOpenCode(ctx, signals, ctx.startingModel,
+    ctx.childEnv && ctx.def.readQuietFailure ? { env: ctx.childEnv, read: ctx.def.readQuietFailure } : undefined);
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {
     stopWatching();
     input.markClosed();
@@ -260,7 +265,7 @@ function observeUnresolvedToolCalls({ ctx }: { ctx: WireChildLifecycleContext },
     await lifecycle.settleEmits?.({ runId }).catch(error => {
       reportPostCloseFailure({ onCleanupFailure: ctx.onCleanupFailure, context: { runId, phase: 'tool-cancellation', pid: child.pid, error } });
     });
-    for (const toolUseId of [...unresolvedToolCalls]) {
+    for (const toolUseId of Array.from(unresolvedToolCalls)) {
       if (!unresolvedToolCalls.has(toolUseId)) continue;
       await lifecycle.emit({ runId, input: { event: 'agent', data: {
         type: 'tool_result', toolUseId, content: 'Tool execution cancelled.', isError: true,
@@ -322,10 +327,15 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   if (signals.cancelRequested) await tools.cancelUnresolvedToolCalls();
   const subscribedTools = await tools.toolSubscription;
   if (subscribedTools?.kind === 'ok') subscribedTools.unsubscribe();
-  unsubscribeCancel();
   // Both of the next two steps are guarded: neither a failed cleanup nor a rejecting host
   // classifier may prevent the terminal transition below — see each helper's own doc.
   await cleanupStagedFilesSafely(ctx);
+  if (signals.missing && ctx.modelRecovery && !bridge.bridgeUnavailable) {
+    await output.release();
+    const repeated = await ctx.modelRecovery(signals);
+    unsubscribeCancel();
+    if (repeated) return;
+  } else unsubscribeCancel();
   const closed = await closedStatus({ ctx, signals, bridge, code, signal });
   const status = await output.settle({ status: closed.status },
     { terminalReason: signals.terminalReason, explain: () => readRunFailure({ ctx, signals, since: startedAt }) });
@@ -343,7 +353,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
 async function closedStatus({ ctx, signals, bridge, code, signal }: {
   ctx: WireChildLifecycleContext; signals: ChildRunSignals; bridge: ChildBridgeState; code: number | null; signal: NodeJS.Signals | null;
 }, _options = {}) {
-  const status = bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal });
+  const status = signals.exhausted || signals.missing || bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal });
   const unready = await reportUnreadyDeleteHook({ ctx, status });
   return { status: unready ? 'failed' as const : status, unready };
 }
@@ -356,43 +366,6 @@ async function reportUnreadyDeleteHook({ ctx, status }: { ctx: WireChildLifecycl
   await afterSettled({ promise: ctx.lifecycle.emit({ runId: ctx.runId,
     input: { event: 'error', data: { message, error: { code: 'DELETE_APPROVAL_UNAVAILABLE', message, retryable: false } } } }) });
   return true;
-}
-
-// A provider may never close stdout. Report the classified reason once without killing a child
-// that might still recover. Activity after the log entry makes that entry stale for this watcher.
-function watchQuietFailure(ctx: WireChildLifecycleContext, signals: ChildRunSignals, startedAt: number): () => void {
-  const { child, childEnv, def: { readQuietFailure }, lifecycle, runId } = ctx;
-  if (!readQuietFailure || !childEnv || ctx.warm) return () => {};
-  let since = startedAt;
-  const progress = () => { since = Date.now() + 1; };
-  child.stdout?.on('data', progress);
-  child.stderr?.on('data', progress);
-  const stop = () => {
-    clearInterval(timer);
-    child.stdout?.off('data', progress);
-    child.stderr?.off('data', progress);
-  };
-  const timer = setInterval(() => {
-    const sessionId = signals.capturedSessionId ?? ctx.resumeSessionId;
-    const before = Date.now() - 6000;
-    if (signals.cancelRequested) { stop(); return; }
-    if (!sessionId || before < since) return;
-    try {
-      const failure = readQuietFailure({ env: childEnv, sessionId, since, before });
-      if (!failure) return;
-      stop();
-      const message = redactSecrets({ input: failure.message.slice(0, 1200) });
-      // A status, not an error: an error frame would close the chat on a run that can still recover.
-      void afterSettled({ promise: lifecycle.emit({ runId, input: { event: 'agent',
-        data: { type: 'status', label: message } } }) });
-    } catch (error) {
-      // A diagnostic reader must never take down the executor.
-      stop();
-      reportPostCloseFailure({ onCleanupFailure: ctx.onCleanupFailure, context: { runId, phase: 'failure-classification', pid: child.pid, error } });
-    }
-  }, 2000);
-  timer.unref();
-  return stop;
 }
 
 /** Without a session id a found reason could be another run's, so nothing is looked up. */

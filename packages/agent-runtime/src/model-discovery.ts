@@ -1,3 +1,5 @@
+import { isOpenCodeAgent, OPENCODE_NO_FREE_MODEL } from '@jini-ai/core/contracts/agents';
+import { currentOffers, openCodePin } from './defs/opencode/model-policy.js';
 import { recordFallback } from '@jini-ai/core/errors/idioms';
 import { createHash } from 'node:crypto';
 import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime/startup-timing';
@@ -325,6 +327,8 @@ async function discover({ env, context, deps, signal, force, staleWhileRevalidat
   }
   const now = deps.clock.now();
   const scope: Scope = { context, deps, signal, ...state, cached: deps.cache.get(state.key) || {}, now, trace };
+  // A probe already in flight predates the local rejection.
+  if (context.rejectedOpenCodeModel && scope.cached.pending) await scope.cached.pending;
   const hit = cachedAnswer({ cached: scope.cached, now }, { force, staleWhileRevalidate });
   const readsDisk = staleWhileRevalidate && readsDiskFirst(env, scope);
   if (hit && !readsDisk) return observeCachedAnswer({ answer: hit, trace });
@@ -454,7 +458,7 @@ function launchResolution({ def, context, catalog, deps, discovery }: {
 }, { catalogSelection, ...optional }: ModelLaunchOptions): Promise<DefaultModelResolution> {
   const preferred = context.model;
   // The configured selection policy applies to explicit pins only. Resumption and defaults use their usual resolution.
-  if (preferred && catalogSelection) {
+  if (preferred && catalogSelection && !(isOpenCodeAgent(def.id) && catalogSelection === 'prefer-listed')) {
     const id = selectCatalogLaunchModel({ preferred, models: catalog.models }, { catalogSelection });
     return Promise.resolve(launchEvidence({ id, preferred, catalog, deps, source: catalogEvidenceSource(catalog, id) }));
   }
@@ -485,6 +489,15 @@ async function launchCatalog({ def, context, deps, discovery, probeOptions }: {
   def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps;
   discovery: AgentModelDiscoveryPort; probeOptions: Omit<ModelLaunchOptions, 'catalogSelection'>;
 }, { catalogSelection }: Pick<ModelLaunchOptions, 'catalogSelection'>): Promise<ModelCatalogSnapshot> {
+  if (isOpenCodeAgent(def.id) && !openCodePin(context)) {
+    try {
+      const listing = await discovery.discoverModels({ context }, { ...probeOptions, deps, force: true, staleWhileRevalidate: false });
+      return currentOffers(listing, context, deps);
+    } catch {
+      probeOptions.signal?.throwIfAborted();
+      throw new RuntimeSelectionError(OPENCODE_NO_FREE_MODEL);
+    }
+  }
   const read = (staleWhileRevalidate: boolean) => discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate });
   // Exact matching, or a definition that validates explicit model membership and refused the last-good
   // list, needs the current scoped catalog.
@@ -501,12 +514,18 @@ type LaunchModel = { model: string; catalog: ModelCatalogSnapshot; resolution: D
  * the answer, so its agent's probes go ahead of every other agent's until it has one. */
 export function resolveModelForLaunch(required: LaunchModelRequest, optional: ModelLaunchOptions = {}): Promise<LaunchModel> {
   const { id: agentId } = required.def;
-  const work = () => resolveLaunchModel(required, optional);
+  const work = () => {
+    if (!isOpenCodeAgent(agentId)) return resolveLaunchModel(required, optional);
+    const { model, ...rest } = required.context;
+    const context = model && model !== 'default' ? required.context : rest;
+    return resolveLaunchModel({ ...required, context }, optional);
+  };
   return agentId === undefined ? work() : withAgentTurn({ agentId, work }, { signal: optional.signal });
 }
 
 function unresolvedLaunch({ def, context, effort }: LaunchModelRequest, catalog: ModelCatalogSnapshot,
   resolution: Extract<DefaultModelResolution, { status: 'unresolved' }>, options: ModelLaunchOptions): LaunchModel {
+  if (isOpenCodeAgent(def.id)) throw new RuntimeSelectionError(OPENCODE_NO_FREE_MODEL);
   const requested = context.model || context.resumeSessionId || context.resumedModelId;
   if (!(options.allowCliDefault ?? Boolean(effort)) || requested || options.catalogSelection) {
     throw new Error(resolution.reason);

@@ -49,7 +49,8 @@ export async function probeCliSubcommand({ context, config, deps, signal }: { co
   const timeoutMs = config.timeoutMs ?? 8_000;
   const { stdout } = await withModelProbeTimeout({ timeoutMs, work: async active => {
     const run = (args: readonly string[]) => deps.process.run({ context, args, signal: active, timeoutMs });
-    try { return await run(config.args ?? []); }
+    const args = config.args ?? [];
+    try { return await run(context.rejectedOpenCodeModel ? [...args, '--refresh'] : args); }
     catch (error) {
       // Both listings share one deadline so disk-cache recovery retains its reserved time.
       if (!config.fallbackArgs || active.aborted) throw error;
@@ -378,7 +379,7 @@ type EnvConnection = {
 const ENV_CONNECTIONS: readonly EnvConnection[] = [
   { protocol: 'anthropic', provider: 'anthropic', key: 'ANTHROPIC_API_KEY', matches: (selected) => /^(anthropic\/|claude-)/.test(selected), baseUrl: (env) => env.ANTHROPIC_BASE_URL },
   { protocol: 'google', provider: 'google', key: 'GEMINI_API_KEY', matches: (selected) => /^(gemini\/|google\/|gemini-)/.test(selected), baseUrl: () => undefined },
-  { protocol: 'openai', provider: 'openrouter', key: 'OPENROUTER_API_KEY', matches: (selected) => /^openrouter\//.test(selected), baseUrl: (env) => env.OPENROUTER_API_BASE },
+  { protocol: 'openai', provider: 'openrouter', key: 'OPENROUTER_API_KEY', matches: (selected) => selected.startsWith('openrouter/'), baseUrl: (env) => env.OPENROUTER_API_BASE },
   { protocol: 'openai', provider: 'openai', key: 'OPENAI_API_KEY',
     matches: (selected, agentId, env) => /^(openai\/|gpt-|o\d)/.test(selected) || agentId === 'qwen' && Boolean(env.OPENAI_MODEL || env.OPENAI_BASE_URL),
     baseUrl: (env) => env.OPENAI_BASE_URL || env.OPENAI_API_BASE },

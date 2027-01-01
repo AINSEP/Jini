@@ -1,3 +1,4 @@
+import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
 import { createLaunchTempDirectory } from '@jini-ai/platform/process';
 import { promises as fsPromises } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -361,7 +362,7 @@ function defaultMkdtempInTmpdir(prefix: string): Promise<string> {
 
 /** Only include declared capability restrictions; absence has a distinct downstream contract. */
 function nativeCapabilityInput({ input }: { input: AgentExecutorRunInput }, _options = {}) {
-  return { ...(input.nativeCapabilities !== undefined ? { nativeCapabilities: input.nativeCapabilities } : {}) };
+  return input.nativeCapabilities !== undefined ? { nativeCapabilities: input.nativeCapabilities } : {};
 }
 
 /** Paths are available only after staging; retain the strategy gate for instructions files. */
@@ -509,7 +510,8 @@ export async function prepareLaunchInvocation({ scope, prepared, baseArgs, child
   // quote-escaped. Both are no-ops off-Windows / for non-argv-bound defs.
   await guardWindowsCommandLineBudget({ input: { runId: input.runId, def, launchPath: launch.launchPath, args }, deps: { windowsCmdShimBudget: (required) => scope.agentRuntime.launch.windowsCmdShimBudget(required), windowsDirectExeBudget: (required) => scope.agentRuntime.launch.windowsDirectExeBudget(required), releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } });
 
-  const invocation = await prepareRunCommand({ command: launch.launchPath, args, env: childEnv, runId: input.runId }, {
+  const launchArgs = isOpenCodeAgent(def.id) ? [...args, '--print-logs'] : args;
+  const invocation = await prepareRunCommand({ command: launch.launchPath, args: launchArgs, env: childEnv, runId: input.runId }, {
     createInvocation: scope.createCommandInvocation, release: releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn,
   });
   // The selection is reported only once the candidate and the final invocation are validated, and

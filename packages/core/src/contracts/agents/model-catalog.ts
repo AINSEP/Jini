@@ -12,6 +12,8 @@ export type ModelIdentityKind = 'concrete' | 'alias' | 'routing-mode';
 export type RuntimeEnv = Record<string, string | undefined>;
 
 export type RuntimeModelOption = {
+  /** Listing evidence, when the adapter distinguishes free offers from positive rates. */
+  pricing?: "free" | "paid" | "unknown";
   id: string;
   label: string;
   identityKind?: ModelIdentityKind;
@@ -158,6 +160,8 @@ export type DefaultModelResolution =
   | { status: 'unresolved'; selectionId?: string; reason: string };
 /** Represents the actual launch; fingerprints are opaque, never credential values. */
 export interface ModelDiscoveryContext {
+  /** Explicit host policy for both OpenCode transports. */
+  openCodeDefaultModel?: string;
   executable: string;
   version?: string | null;
   cwd: string;
@@ -173,6 +177,10 @@ export interface ModelDiscoveryContext {
   resumeSessionId?: string;
   /** Host-supplied authoritative metadata for the resumed session. */
   resumedModelId?: string;
+  /** A recorded automatic selection may be replaced when its offer disappears. */
+  resumedModelWasDefault?: boolean;
+  /** Confirmed local rejection forces a new listing even during the normal cache lifetime. */
+  rejectedOpenCodeModel?: string;
   settingSources?: readonly string[];
   settings?: string;
 }
@@ -187,6 +195,7 @@ export interface ModelProbeResult {
   coverage: ModelCatalogSnapshot['coverage'];
 }
 export interface ModelCacheEntry {
+  rejectedOffers?: Map<string, number>;
   good?: ModelCatalogSnapshot;
   retryAt?: number;
   failed?: ModelCatalogSnapshot;
@@ -208,3 +217,10 @@ export interface ModelDiscoveryDeps {
 
 /** A refusal assembled by the shared selection validator, safe to show instead of provider errors. */
 export class RuntimeSelectionError extends Error {}
+
+export const OPENCODE_NO_FREE_MODEL = 'No free OpenCode model was found. Pick a model to continue.';
+
+/** Both launch transports share one catalog and default model policy. */
+export function isOpenCodeAgent(id: string | undefined) {
+  return id === 'opencode' || id === 'opencode-acp';
+}

@@ -1,3 +1,4 @@
+import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
 import { isConcretePickerModel, modelReasoningOptions, pickerModelOptions } from './model-options.js';
 import type { ChatPaneAgent, ChatPaneAgentSelection } from './types.js';
 
@@ -63,6 +64,7 @@ function modelReadinessReason({ agent, selection }: {
 }, _options = {}): ChatPaneReadinessReason | null {
   if (agentAwaitsCatalog(agent)) return 'model-resolving';
   if (agent.supportsConcreteModelSelection === false) return 'model-unresolved';
+  if (isOpenCodeAgent(selection.agentId) && !selection.model && agent.defaultModelResolution?.status === 'resolved') return null;
   if (requiresConcreteModel({ agent }) && (!selection.model || !isConcretePickerModel({ id: selection.model }))) return 'model-unresolved';
   return null;
 }

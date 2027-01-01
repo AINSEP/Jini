@@ -220,7 +220,7 @@ function classifySessionError({ value }: { value: string }): OpenCodeServiceFail
   const message = value.trim();
   if (!SERVICE_ERROR_MESSAGE_PATTERNS.some((pattern) => pattern.test(message))) return null;
   // An empty prepaid balance is a billing wall the shared classifier does not word-match.
-  const code = classifyAgentServiceFailure({ text: message }) ?? (/\b(balance|credits?)\b/i.test(message) ? 'RATE_LIMITED' : null);
+  const code = classifyAgentServiceFailure({ text: message }) ?? (/\b(balance|credits?|credit_balance_exhausted)\b/i.test(message) ? 'RATE_LIMITED' : null);
   return code ? { code, message, statusCode: null } : null;
 }
 
@@ -245,9 +245,21 @@ export function readOpenCodeServiceFailure({ env }: { env: Record<string, string
 
 function quietStreamError(tail: string, sessionId: string | undefined, since: number | undefined, before: number) {
   if (!sessionId) return null;
-  const last = tail.trimEnd().split(/\r?\n/).at(-1)!;
+  const last = lastSessionEvent(tail, sessionId);
+  if (!last) return null;
   const written = Date.parse(last.split(' ', 1)[0]!.replace(/^timestamp=/, ''));
   // Require a complete stream error at EOF. Even an unscoped retry line is evidence of activity.
   if (Number.isNaN(written) || written > before || !last.includes(' message="stream error" ')) return null;
   return extractSessionFailure({ logTail: last, sessionId }, { since: since ?? 0 });
+}
+
+// Ignore only events positively identified as another session's. An unscoped
+// record could still be our retry, so it must block a stale diagnosis.
+function lastSessionEvent(tail: string, sessionId: string) {
+  for (const line of tail.trimEnd().split(/\r?\n/).reverse()) {
+    const fields = line.split(' error.error=', 1)[0]!;
+    const owner = /(?:^| )session\.id=([^ ]+)/.exec(fields)?.[1];
+    if (!owner || owner === sessionId) return line;
+  }
+  return undefined;
 }

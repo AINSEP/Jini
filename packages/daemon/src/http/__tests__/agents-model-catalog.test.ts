@@ -30,3 +30,12 @@ it('retains a host-supported retired id across discovery and refresh', async () 
     expect(await route.handle({ input: undefined, deps: { listAgents: () => custom } })).toEqual({ ok: true, value: { agents: custom } });
   }
 });
+
+it('preserves OpenCode pricing and the resolved free model for agent summaries', async () => {
+  const agent: AgentSummary = { id: 'opencode', name: 'OpenCode',
+    models: [{ id: 'opencode/big-pickle', label: 'Big Pickle', pricing: 'free' }],
+    defaultModelResolution: { status: 'resolved', id: 'opencode/big-pickle', source: 'cli',
+      resolvedAt: '2026-01-01T00:00:00.000Z', launchFingerprint: 'fixture' } };
+  const result = await agentListRoute.handle({ input: undefined, deps: { listAgents: () => [agent] } });
+  expect(result).toEqual({ ok: true, value: { agents: [agent] } });
+});

@@ -70,6 +70,6 @@ export function verifyOpenCodeLaunchModel({ model, catalog }: { model: string; c
   const providerPrefix = model.slice(0, separator + 1);
   // Scope the missing model diagnosis to a provider the CLI actually reported.
   return catalog.models.some(row => row.id.startsWith(providerPrefix))
-    ? 'The selected model is unavailable from this OpenCode provider.'
-    : 'The selected provider is missing from this OpenCode configuration.';
+    ? 'The selected model is unavailable from this OpenCode provider (' + model + '). Choose another model.'
+    : 'The selected provider is missing from this OpenCode configuration (' + model + '). Choose another model.';
 }
