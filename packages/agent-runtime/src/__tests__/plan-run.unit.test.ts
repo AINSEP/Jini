@@ -94,3 +94,13 @@ it('plans OpenCode native locks only with the executor’s isolated config home'
   expect(planRun({ def, policy, host: { isolatedConfigHome: true } })).toEqual({ verdict: 'RUN', loadsOwn: false, bridged: true });
   expect(planRun({ def, policy, host: { isolatedConfigHome: true, isolationBlocked: true } }).verdict).toBe('ASK');
 });
+
+it('keeps signed-in native limits when the host locks the run', () => {
+  const def = AGENT_DEFS.find(candidate => candidate.id === 'opencode')!;
+  const policy = { nativeToolAccess: false, nativeCapabilities: { shell: false, fileWrite: false, web: false, userMcp: false } };
+  const keys = ['enabled', 'shell', 'fileWrite', 'web', 'userMcp'];
+  expect(planRun({ def, policy, host: { auth: 'ok' } })).toEqual({ verdict: 'ASK', keys });
+  expect(planRun({ def, policy, host: { auth: 'ok', locked: 'hosted' } })).toEqual({
+    verdict: 'SETUP', reason: 'host_locked', lock: 'hosted', keys,
+  });
+});
