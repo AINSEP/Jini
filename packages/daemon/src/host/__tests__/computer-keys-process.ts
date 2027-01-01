@@ -4,6 +4,7 @@ import { openComputerProviderKeys } from '../store/computer-provider-keys.js';
 
 const appId = process.argv[2]!;
 const home = process.argv[3]!;
+const mode = process.argv[4];
 const providerId = 'example';
 const target = { providerId, baseUrl: 'https://example.test' };
 const fake = 'fake-private-123456789xyz';
@@ -14,9 +15,10 @@ let prompts = 0;
 let approvals = 0;
 let choice: 'here' | 'everywhere' | 'cancel' = 'cancel';
 const { records, status } = await openComputerProviderKeys({
-  host: { kind: 'desktop', singleUser: true, localOnly: true }, enabled: true, appId,
+  host: { kind: mode === 'server' ? 'server' : 'desktop', singleUser: mode !== 'multi', localOnly: true },
+  enabled: mode !== 'default', appId,
   local: { read: async () => local, change: async edit => { local.splice(0, local.length, ...edit(local)); } },
-  osKeyring: async () => new FixedRootKeyKeyring({ hex: '42'.repeat(32), hkdfSalt: 'fixture' }),
+  osKeyring: async () => mode === 'missing' ? undefined : new FixedRootKeyKeyring({ hex: '42'.repeat(32), hkdfSalt: 'fixture' }),
   chooseRemoval: async () => { prompts++; return choice; },
 }, { home });
 const { port, chatKey, savedKeysFor } = createSharedProviderKeys({
@@ -28,7 +30,9 @@ const { port, chatKey, savedKeysFor } = createSharedProviderKeys({
 async function state() {
   const env = await savedKeysFor(target)({ agentId: 'opencode', providerId, names: ['EXAMPLE_API_KEY'] },
     { signal: new AbortController().signal });
-  return { keys: await port.list(), chat: Boolean(await chatKey(target)), cli: Boolean(env.EXAMPLE_API_KEY),
+  const chat = await chatKey(target);
+  return { keys: await port.list(), chat: Boolean(chat), cli: Boolean(env.EXAMPLE_API_KEY),
+    copiedValueMatches: chat === fake + 'local', sameCredential: chat !== undefined && chat === env.EXAMPLE_API_KEY,
     prompts, approvals, localIntact: local[0]?.value === fake + 'local', status };
 }
 interface Message { action: string; id: string; scope: typeof choice; approved: boolean }

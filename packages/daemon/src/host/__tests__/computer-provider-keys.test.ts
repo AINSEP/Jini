@@ -1,3 +1,6 @@
+import type { SavedApiKey } from '@jini-ai/core/provider-keys';
+import { once } from 'node:events';
+import { fork } from 'node:child_process';
 import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,15 +49,13 @@ it('reports unusable secure storage without a plaintext fallback', async () => {
   expect(wrong.status).toBe('unavailable');
   expect(wrong.records).toBe(local);
   const files = await readdir(home, { recursive: true });
+  expect(files.some(name => name.endsWith('.sealed'))).toBe(true);
   for (const name of files.filter(name => name.endsWith('.sealed'))) {
     expect(await readFile(join(home, name), 'utf8')).not.toMatch(/fake-private|9xyz|example.test/);
   }
   expect((await opened.records.read())[0]?.value).toBe(value);
 });
 
-import { fork } from 'node:child_process';
-import { once } from 'node:events';
-import type { SavedApiKey } from '@jini-ai/core/provider-keys';
 
 interface State {
   keys: SavedApiKey[];
@@ -66,8 +67,8 @@ interface State {
   status: string;
 }
 
-function app(home: string, appId: string) {
-  const child = fork(new URL('./computer-keys-process.ts', import.meta.url), [appId, home],
+function app(home: string, appId: string, mode = 'computer', expected = 'computer') {
+  const child = fork(new URL('./computer-keys-process.ts', import.meta.url), [appId, home, mode],
     { execArgv: ['--import', 'tsx'], silent: true });
   const output: string[] = [];
   child.stdout?.on('data', data => output.push(String(data)));
@@ -75,7 +76,7 @@ function app(home: string, appId: string) {
   async function receive() {
     const [state] = await once(child, 'message');
     output.push(JSON.stringify(state));
-    expect(state.status).toBe('computer');
+    expect(state.status).toBe(expected);
     return state as State;
   }
   return {
@@ -119,7 +120,7 @@ it('serializes concurrent process writes and keeps each app’s uses independent
 it('asks scope and approves only deletion everywhere across processes', () => withApps(async (a, b) => {
   const added = await a.send('add');
   const id = added.keys.find(row => row.shared)!.id;
-  expect(added).toMatchObject({ chat: true, cli: true });
+  expect(added).toMatchObject({ chat: true, cli: true, sameCredential: true });
   expect(await b.send('list')).toMatchObject({ chat: false, cli: false });
   expect(await b.send('enable', id)).toMatchObject({ chat: true, cli: false });
   expect(await b.send('remove', id, 'cancel')).toMatchObject({ chat: true, prompts: 1, approvals: 0 });
@@ -138,7 +139,7 @@ it('copies an existing key only by request without changing the original', () =>
   expect(other.keys).toHaveLength(2);
   expect(other).toMatchObject({ chat: false, cli: false });
   const offered = other.keys.find(row => row.shared)!;
-  expect(await b.send('enable', offered.id)).toMatchObject({ chat: true, cli: false });
+  expect(await b.send('enable', offered.id)).toMatchObject({ chat: true, cli: false, copiedValueMatches: true });
 }));
 
 it('keeps existing encrypted records when the OS temporarily cannot find its key', async () => {
@@ -152,4 +153,36 @@ it('keeps existing encrypted records when the OS temporarily cannot find its key
   const second = await openComputerProviderKeys({ ...options, osKeyring: async () => intermittent }, { home });
   expect(second.status).toBe('unavailable');
   expect((await first.records.read()).map(row => row.id)).toEqual(['stored']);
+});
+
+it.each([
+  ['default', 'app'], ['multi', 'unsupported'], ['server', 'unsupported'], ['missing', 'unavailable'],
+])('isolates an opted-in process from a %s process', async (mode, status) => {
+  const home = await folder();
+  const a = app(home, 'first');
+  const b = app(home, 'second', mode, status);
+  try {
+    await Promise.all([a.ready, b.ready]);
+    await a.send('add');
+    expect((await b.send('list')).keys.map(row => row.id)).toEqual(['local-second']);
+    const second = await b.send('add');
+    expect(second.keys).toHaveLength(2);
+    expect(second).toMatchObject({ chat: true, cli: true, sameCredential: true });
+    expect((await a.send('list')).keys).toHaveLength(2);
+  } finally { a.close(); b.close(); }
+});
+
+it('persists the second app’s own switches across process restarts', async () => {
+  const home = await folder();
+  const a = app(home, 'first');
+  let b = app(home, 'second');
+  try {
+    await Promise.all([a.ready, b.ready]);
+    const { keys } = await a.send('add');
+    await b.send('enable', keys.find(key => key.shared)!.id);
+    b.close();
+    b = app(home, 'second');
+    expect(await b.ready).toMatchObject({ chat: true, cli: false });
+    expect(await a.send('list')).toMatchObject({ chat: true, cli: true });
+  } finally { a.close(); b.close(); }
 });
