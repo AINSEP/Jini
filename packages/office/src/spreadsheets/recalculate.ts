@@ -9,8 +9,8 @@ import type { SheetCell, SheetDocument, Worksheet } from './ports.js';
 
 type Calculate = (document: SheetDocument) => Promise<SheetDocument>;
 type Area = { sheet: string; top: number; bottom: number; left: number; right: number };
-type Changes = Map<string, Map<string, Pick<SheetCell, 'row' | 'column'>>>;
-type Recalculated = { sheet: string; cell: SheetCell; saved: SheetCell['value'] };
+type Place = { sheet: string; row: number; column: number };
+type Recalculated = Place & { formula: string; result: SheetCell['value']; saved: SheetCell['value'] };
 
 /** What the engine answers for a function or a defined name it does not know. */
 const unknownName = '#NAME?';
@@ -19,27 +19,21 @@ const volatile = /\b(?:NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY|OFFSET|INDIRECT|CELL
 const constants: ReadonlySet<string> = new Set(['TRUE', 'FALSE']);
 
 const keyOf = ({ row, column }: Pick<SheetCell, 'row' | 'column'>) => `${row}:${column}`;
+/** Worksheet names are unique without regard to case, and a formula can spell one either way. */
+const placeKey = ({ sheet, row, column }: Place) => `${sheet.toLowerCase()}\n${row}:${column}`;
 
-function mark(changes: Changes, sheet: string, cell: Pick<SheetCell, 'row' | 'column'>) {
-  const name = sheet.toLowerCase();
-  const cells = changes.get(name) ?? new Map<string, Pick<SheetCell, 'row' | 'column'>>();
-  changes.set(name, cells.set(keyOf(cell), cell));
-}
-
-function editedCells(before: readonly Worksheet[], after: readonly Worksheet[]): Changes {
-  const changes: Changes = new Map();
-  for (const sheet of after) {
+function editedCells(before: readonly Worksheet[], after: readonly Worksheet[]): Place[] {
+  return after.flatMap(sheet => {
     const previous = before.find(({ name }) => name === sheet.name);
     const remaining = new Map(previous?.cells.map(cell => [keyOf(cell), cell]));
-    for (const cell of sheet.cells) {
+    const written = sheet.cells.filter(cell => {
       const old = remaining.get(keyOf(cell));
       remaining.delete(keyOf(cell));
-      if (!old || old.value !== cell.value || (old.formula || undefined) !== (cell.formula || undefined)) mark(changes, sheet.name, cell);
-    }
+      return !old || old.value !== cell.value || (old.formula || undefined) !== (cell.formula || undefined);
+    });
     // What is left was removed.
-    for (const cell of remaining.values()) mark(changes, sheet.name, cell);
-  }
-  return changes;
+    return [...written, ...remaining.values()].map(({ row, column }) => ({ sheet: sheet.name, row, column }));
+  });
 }
 
 function areaOf(sheet: string, points: readonly RefPoint[]): Area {
@@ -67,45 +61,61 @@ function precedents(formula: string, own: string, sheets: ReadonlySet<string>) {
   return { areas, complete };
 }
 
-function reads({ sheet, top, bottom, left, right }: Area, changes: Changes) {
-  const cells = changes.get(sheet);
-  if (!cells) return false;
-  if (top === bottom && left === right) return cells.has(`${top}:${left}`);
-  for (const { row, column } of cells.values()) {
-    if (row >= top && row <= bottom && column >= left && column <= right) return true;
+const covers = ({ top, bottom, left, right }: Area, { row, column }: Place) => row >= top && row <= bottom && column >= left && column <= right;
+
+/** Finds the waiting formulas that read a cell. Most references name one cell, so those are looked up and only ranges are scanned. */
+function dependents(waiting: ReadonlyMap<Recalculated, readonly Area[]>) {
+  const single = new Map<string, Recalculated[]>();
+  const ranges = new Map<string, { area: Area; reader: Recalculated }[]>();
+  const add = <T>(map: Map<string, T[]>, key: string, value: T) => {
+    const values = map.get(key);
+    if (values) values.push(value);
+    else map.set(key, [value]);
+  };
+  for (const [reader, areas] of waiting) {
+    for (const area of areas) {
+      if (area.top === area.bottom && area.left === area.right) add(single, placeKey({ sheet: area.sheet, row: area.top, column: area.left }), reader);
+      else add(ranges, area.sheet, { area, reader });
+    }
   }
-  return false;
+  return (place: Place) => [...single.get(placeKey(place)) ?? [],
+    ...(ranges.get(place.sheet.toLowerCase()) ?? []).filter(({ area }) => covers(area, place)).map(({ reader }) => reader)];
 }
 
-/** The formulas whose result the engine changed. One without a saved result has nothing to keep. */
+/** A formula with no saved result, or with an error for one, has nothing to keep. */
+function worthKeeping(value: SheetCell['value']) {
+  return value !== null && !(typeof value === 'string' && /^#[A-Z\d/]+[!?]?$/u.test(value));
+}
+
+/** The formulas whose result the engine changed. */
 function changedResults(edited: SheetDocument, calculated: SheetDocument) {
-  return calculated.worksheets.flatMap((sheet, index) => {
+  return calculated.worksheets.flatMap(({ name: sheet, cells }, index) => {
     const saved = new Map(edited.worksheets[index]?.cells.map(cell => [keyOf(cell), cell.value]));
-    return sheet.cells.flatMap((cell): Recalculated[] => {
-      const value = saved.get(keyOf(cell)) ?? null;
-      return !cell.formula || value === null || value === cell.value ? [] : [{ sheet: sheet.name, cell, saved: value }];
+    return cells.flatMap(({ row, column, formula, value: result }): Recalculated[] => {
+      const value = saved.get(keyOf({ row, column })) ?? null;
+      return !formula || value === result ? [] : [{ sheet, row, column, formula, result, saved: value }];
     });
   });
 }
 
-/** Marks what the edit reached, one dependency at a time, and returns the formulas it did not. */
-function unreached(results: readonly Recalculated[], changes: Changes, sheets: ReadonlySet<string>) {
-  let waiting = results.flatMap(result => {
-    const { areas, complete } = precedents(result.cell.formula!, result.sheet, sheets);
+/** Follows the edit from cell to cell and returns the formulas it did not reach. */
+function unreached(results: readonly Recalculated[], edits: readonly Place[], sheets: ReadonlySet<string>) {
+  const edited = new Set(edits.map(placeKey));
+  const waiting = new Map<Recalculated, readonly Area[]>();
+  const reached: Place[] = [...edits];
+  for (const entry of results) {
+    const { areas, complete } = precedents(entry.formula, entry.sheet, sheets);
     // Without a full list of what it reads, the engine's answer is better unless it has none.
-    const accepted = (!complete && result.cell.value !== unknownName) || changes.get(result.sheet.toLowerCase())?.has(keyOf(result.cell));
-    if (accepted) mark(changes, result.sheet, result.cell);
-    return accepted ? [] : [{ ...result, areas }];
-  });
-  for (let before = -1; before !== waiting.length;) {
-    before = waiting.length;
-    waiting = waiting.filter(({ areas, sheet, cell }) => {
-      if (!areas.some(area => reads(area, changes))) return true;
-      mark(changes, sheet, cell);
-      return false;
-    });
+    const answered = !complete && entry.result !== unknownName;
+    if (answered || !worthKeeping(entry.saved) || edited.has(placeKey(entry))) reached.push(entry);
+    else waiting.set(entry, areas);
   }
-  return waiting;
+  const readersOf = dependents(waiting);
+  // The list grows while it is walked: a formula the edit reached is a change to the ones that read it.
+  for (const place of reached) {
+    for (const reader of readersOf(place)) if (waiting.delete(reader)) reached.push(reader);
+  }
+  return [...waiting.keys()];
 }
 
 /** `before` is the worksheets as they were; leave it out to take every result the engine can work out. */
@@ -114,13 +124,13 @@ export async function recalculate({ before, edited, calculate }: {
 }): Promise<SheetDocument> {
   const calculated = await calculate(edited);
   const results = changedResults(edited, calculated);
-  const candidates = before ? results : results.filter(({ cell }) => cell.value === unknownName);
+  const candidates = before ? results : results.filter(({ result }) => result === unknownName);
   if (!candidates.length) return calculated;
   const sheets = new Set(edited.worksheets.map(({ name }) => name.toLowerCase()));
-  const kept = new Map(unreached(candidates, before ? editedCells(before, edited.worksheets) : new Map(), sheets)
-    .map(({ sheet, cell, saved }) => [`${sheet}\n${keyOf(cell)}`, saved]));
+  const kept = new Map(unreached(candidates, before ? editedCells(before, edited.worksheets) : [], sheets)
+    .map(entry => [placeKey(entry), entry.saved]));
   return { ...calculated, worksheets: calculated.worksheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell => {
-    const saved = kept.get(`${sheet.name}\n${keyOf(cell)}`);
+    const saved = kept.get(placeKey({ sheet: sheet.name, ...cell }));
     return saved === undefined ? cell : { ...cell, value: saved };
   }) })) };
 }

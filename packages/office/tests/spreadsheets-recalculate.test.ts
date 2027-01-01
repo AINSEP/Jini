@@ -59,3 +59,12 @@ it('takes every result it can work out when asked to recalculate, and keeps the 
   const { data } = await edited({ op: 'sheet.recalc' });
   expect(data).toMatchObject({ '=ADDIN.PRICE(A2)': 5, '=SUM(Rate)': 7, '=A3+A4': 0.1 + 0.2 });
 });
+
+it('fills in results the file never had, with whatever depends on them, and replaces saved errors', async () => {
+  const content = imported();
+  const [data, other] = content.workbook.worksheets;
+  data!.cells = [cell(0, 0, 1), cell(0, 1, null, '=A1*10'), cell(1, 1, 0, '=B1+1'), cell(2, 1, '#REF!', '=Later!A1')];
+  other!.cells = [];
+  const next = await patchWorkbook(content, { op: 'sheet.add_sheet', name: 'Later' }, { calculate: calculateWorkbook });
+  expect(next.workbook.worksheets[0]!.cells.map(({ value }) => value)).toEqual([1, 10, 11, 0]);
+});
