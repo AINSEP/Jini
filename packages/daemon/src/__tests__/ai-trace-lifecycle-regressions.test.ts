@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createJsonEventStreamHandler, createClaudeStreamHandler } from '@jini-ai/agent-runtime';
 import { createRecordingAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import { readTraceTimeline } from '@jini-ai/provider-plugins/observability-sqlite-trace/reader';
+import { createSqliteObservabilityProvider, createSqliteTraceProvider } from '@jini-ai/provider-plugins/observability-sqlite-trace/server';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import { createInMemoryEventLog } from '../event-log.js';
 import { createRunLifecycle, type RunLifecycle } from '../run-lifecycle.js';
 import { withAiTracing, type AiTracingOptions } from '../ai-trace-lifecycle.js';
+import { openTestTraceDatabase } from './trace-database.js';
 import { translateAgentRuntimeEvent } from '../agent-executor/event-translation.js';
 
 function fixture(options: AiTracingOptions = {}, overrideSink?: AiTraceSink) {
@@ -19,6 +22,28 @@ function fixture(options: AiTracingOptions = {}, overrideSink?: AiTraceSink) {
     return { kind: 'ok', unsubscribe: () => { unsubscribed(); subscription.unsubscribe(); } };
   } };
   return { sink, lifecycle, unsubscribed, deliverAgain: (event: RunProtocolEvent) => listener?.(event), traced: withAiTracing({ lifecycle: observed, sink: overrideSink ?? sink }, options) };
+}
+
+/** The real SQLite recorders on one in-memory database, read back after a flush. */
+function savedTrace() {
+  const database = openTestTraceDatabase();
+  const settings = { app: 'test', scenario: 'lifecycle', commit: 'one', path: ':memory:' };
+  const options = { open: () => database.db };
+  const trace = createSqliteTraceProvider(settings, options);
+  const observability = createSqliteObservabilityProvider(settings, options);
+  return {
+    db: database.db, sink: trace.port, port: observability.port,
+    /** The observability port has no flush; closing both recorders writes everything they hold. */
+    async close() { await Promise.all([trace.dispose({}), observability.dispose({})]); },
+    async rows(sql: string) {
+      await trace.port.flush?.();
+      return database.db.query({ sql }) as Record<string, unknown>[];
+    },
+    async [Symbol.asyncDispose]() {
+      await this.close();
+      database[Symbol.dispose]();
+    },
+  };
 }
 
 const success = { status: 'succeeded' as const, code: 0, signal: null, resumable: false };
@@ -59,32 +84,145 @@ describe('AI trace lifecycle failure containment and terminal observation', () =
     expect(unsubscribed).toHaveBeenCalledTimes(1);
   });
 
-  it('correlates accepted Stop and process exit evidence with their run', async () => {
-    const recordFinished = vi.fn();
-    const { traced } = fixture({ observability: { recordFinished } });
+  it('saves accepted Stop and process exit evidence in the trace of their run', async () => {
+    await using saved = savedTrace();
+    const { traced } = fixture({ observability: saved.port }, saved.sink);
     const { run } = await traced.start({ contextRef: 'chat' });
     await traced.cancel({ runId: run.id });
     await traced.cancel({ runId: run.id });
     await traced.finish({ runId: run.id, status: 'cancelled', code: null, signal: 'SIGTERM', resumable: false });
 
-    expect(recordFinished.mock.calls.map(([span]) => span)).toEqual([
-      expect.objectContaining({ traceId: run.id, name: 'run.stop-requested', outcome: 'accepted', failed: false }),
-      expect.objectContaining({ traceId: run.id, name: 'process.exit', outcome: 'cancelled', failed: false,
-        attributes: { 'process.exit_signal': 'SIGTERM' } }),
+    await saved.close();
+    expect(await saved.rows('SELECT trace_id, parent_span_id, name, outcome, failed, attributes FROM spans ORDER BY rowid')).toEqual([
+      { trace_id: run.id, parent_span_id: null, name: 'run.stop-requested', outcome: 'accepted', failed: 0, attributes: '{}' },
+      { trace_id: run.id, parent_span_id: null, name: 'process.exit', outcome: 'cancelled', failed: 0, attributes: '{"process.exit_signal":"SIGTERM"}' },
     ]);
+    expect(await saved.rows('SELECT trace_id, run_id, outcome FROM runs')).toEqual([{ trace_id: run.id, run_id: run.id, outcome: 'cancelled' }]);
   });
 
-  it('records exit codes without collecting process output in timing spans', async () => {
-    const recordFinished = vi.fn();
-    const { traced } = fixture({ observability: { recordFinished } });
+  it('saves exit codes without collecting process output in timing spans', async () => {
+    await using saved = savedTrace();
+    const { traced } = fixture({ observability: saved.port }, saved.sink);
     const { run } = await traced.start({ contextRef: 'chat' });
     await traced.emit({ runId: run.id, input: { event: 'stderr', data: { chunk: 'private diagnostic' } } });
     await traced.finish({ runId: run.id, status: 'failed', code: 23, signal: null, resumable: false });
 
+    await saved.close();
+    const spans = await saved.rows('SELECT * FROM spans');
+    expect(spans).toMatchObject([{ trace_id: run.id, name: 'process.exit', outcome: 'failed', failed: 1, attributes: '{"process.exit_code":23}' }]);
+    expect(JSON.stringify(spans)).not.toContain('private diagnostic');
+  });
+
+  it('keeps the host request as the parent of a run and of everything saved about it later', async () => {
+    await using saved = savedTrace();
+    const { traced } = fixture({ observability: saved.port }, saved.sink);
+    const request = saved.port.trackOperation({ name: 'chat.send' });
+    const host = request.traceIds!()!;
+    const { run } = await request.run(() => traced.start({ contextRef: 'chat' }));
+    // The request is over, so nothing is active any more when the run stops.
+    request.end({ outcome: 'completed', failed: false });
+    await traced.cancel({ runId: run.id });
+    await traced.finish({ runId: run.id, status: 'cancelled', code: null, signal: 'SIGTERM', resumable: false });
+
+    await saved.close();
+    expect(await saved.rows('SELECT trace_id, parent_trace_id, parent_span_id FROM runs')).toEqual([
+      { trace_id: run.id, parent_trace_id: host.traceId, parent_span_id: host.spanId },
+    ]);
+    expect(await saved.rows("SELECT name, trace_id, parent_span_id FROM spans WHERE kind = 'run' ORDER BY rowid")).toEqual([
+      { name: 'run.stop-requested', trace_id: run.id, parent_span_id: host.spanId },
+      { name: 'process.exit', trace_id: run.id, parent_span_id: host.spanId },
+    ]);
+  });
+
+  it('hands other recorders the parent as a traceparent', async () => {
+    const recordFinished = vi.fn();
+    const host = { traceId: 'a'.repeat(32), spanId: 'b'.repeat(16) };
+    const { traced } = fixture({ observability: { recordFinished, activeTraceIds: () => host } });
+    const { run } = await traced.start({ contextRef: 'chat' });
+    await traced.finish({ runId: run.id, ...success });
     expect(recordFinished.mock.calls).toEqual([[expect.objectContaining({
-      traceId: run.id, name: 'process.exit', outcome: 'failed', failed: true, attributes: { 'process.exit_code': 23 },
+      name: 'process.exit', traceId: run.id, traceparent: `00-${host.traceId}-${host.spanId}-01`,
     })]]);
-    expect(JSON.stringify(recordFinished.mock.calls)).not.toContain('private diagnostic');
+  });
+
+  it.each([true, false])('saves a resumed attempt as its own trace, read together with the first (host request: %s)', async (hosted) => {
+    await using saved = savedTrace();
+    const { traced } = fixture({ observability: saved.port }, saved.sink);
+    const say = (runId: string, delta: string) => traced.emit({ runId, input: { event: 'agent', data: { type: 'text_delta', delta } } });
+    const start = () => traced.start({ contextRef: 'chat' }, { agentId: 'codex' });
+    const { run } = hosted ? await saved.port.trackOperation({ name: 'chat.send' }).run(start) : await start();
+    await say(run.id, 'first answer');
+    await traced.finish({ runId: run.id, status: 'failed', code: 9, signal: null, resumable: true });
+    const before = await saved.rows('SELECT * FROM runs');
+
+    await expect(traced.resume({ runId: run.id })).resolves.toMatchObject({ resumed: true });
+    await say(run.id, 'second');
+    await traced.finish({ runId: run.id, ...success });
+
+    await saved.close();
+    // The first attempt's row is left as it was.
+    const runs = await saved.rows('SELECT * FROM runs ORDER BY rowid');
+    expect(runs[0]).toEqual(before[0]);
+    const resumed = String(runs[1]?.trace_id);
+    expect(resumed).not.toBe(run.id);
+    expect(runs).toMatchObject([
+      { trace_id: run.id, run_id: run.id, agent_id: 'codex', session_id: runs[1]?.session_id, outcome: 'failed', error_code: 'AGENT_EXIT_9', turns: 1 },
+      { trace_id: resumed, run_id: run.id, agent_id: 'codex', outcome: 'succeeded', error_code: null, turns: 1 },
+    ]);
+    expect(await saved.rows('SELECT trace_id, output_chars FROM turns ORDER BY rowid')).toEqual([
+      { trace_id: run.id, output_chars: 'first answer'.length }, { trace_id: resumed, output_chars: 'second'.length },
+    ]);
+    expect(await saved.rows("SELECT trace_id, outcome FROM spans WHERE name = 'process.exit' ORDER BY rowid")).toEqual([
+      { trace_id: run.id, outcome: 'failed' }, { trace_id: resumed, outcome: 'succeeded' },
+    ]);
+    for (const by of [{ runId: run.id }, { traceId: resumed }]) {
+      const timeline = await readTraceTimeline({ db: saved.db, by });
+      expect(timeline.notice).toBeUndefined();
+      expect(timeline.run.map(row => row.trace_id)).toEqual([run.id, resumed]);
+    }
+  });
+
+  it('traces every further resume, and none that was refused', async () => {
+    const { traced, sink } = fixture();
+    const { run } = await traced.start({ contextRef: 'chat' });
+    const failed = { runId: run.id, status: 'failed', code: 1, signal: null, resumable: true } as const;
+    await traced.finish(failed);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      // Two resumes in one millisecond cannot happen to a real run, whose process has to start and fail.
+      await new Promise(resolve => setTimeout(resolve, 2));
+      await traced.resume({ runId: run.id });
+      await traced.finish({ ...failed, resumable: attempt === 0 });
+    }
+    await expect(traced.resume({ runId: run.id })).resolves.toMatchObject({ resumed: false });
+    const kinds = sink.events.map(event => event.kind);
+    expect(kinds).toEqual(['run_started', 'run_finished', 'run_started', 'run_finished', 'run_started', 'run_finished']);
+    expect(new Set(sink.events.map(event => event.traceId)).size).toBe(3);
+  });
+
+  it('traces a run resumed after a restart without repeating the old attempt', async () => {
+    await using saved = savedTrace();
+    const eventLog = createInMemoryEventLog({}, { terminalRetentionMs: null, maxRuns: null });
+    const open = () => withAiTracing({ lifecycle: createRunLifecycle({ eventLog }, { slowRunThresholdMs: null }), sink: saved.sink }, { observability: saved.port });
+    const first = open();
+    const { run } = await first.start({ contextRef: 'chat' }, { agentId: 'codex' });
+    await first.emit({ runId: run.id, input: { event: 'agent', data: { type: 'text_delta', delta: 'before the restart' } } });
+    first.dispose();
+
+    const second = open();
+    await second.rehydrate({});
+    await new Promise(resolve => setTimeout(resolve, 2));
+    await expect(second.resume({ runId: run.id })).resolves.toMatchObject({ resumed: true });
+    await second.emit({ runId: run.id, input: { event: 'agent', data: { type: 'text_delta', delta: 'after' } } });
+    await second.finish({ runId: run.id, ...success });
+    second.dispose();
+
+    await saved.close();
+    expect(await saved.rows('SELECT run_id, outcome, error_code FROM runs ORDER BY rowid')).toEqual([
+      { run_id: run.id, outcome: 'failed', error_code: 'RUN_INTERRUPTED' }, { run_id: run.id, outcome: 'succeeded', error_code: null },
+    ]);
+    expect(await saved.rows('SELECT output_chars FROM turns')).toEqual([{ output_chars: 'after'.length }]);
+    const timeline = await readTraceTimeline({ db: saved.db, by: { runId: run.id } });
+    expect(timeline.run).toHaveLength(2);
   });
 
   it('contains a recorder failure during emit and releases it even when finalization fails (#2)', async () => {
