@@ -239,3 +239,9 @@ it('accepts a host-supported retired id while respecting availability', () => {
   expect(resolveChatPaneSelection({ agents: [custom, agent], requested }).agentId).toBe(custom.id);
   expect(resolveChatPaneSelection({ agents: [{ ...custom, available: false }, agent], requested }).agentId).toBe(agent.id);
 });
+
+it('keeps the saved model label distinct in flexible and compact pickers', () => {
+  const model = { label: 'Saved model', agentId: 'agent' };
+  expect(shortModelLabel(model)).toBe('Saved model');
+  expect(compactModelLabel(model)).toBe("Saved mode…"); // at most 10 characters are shown
+});
