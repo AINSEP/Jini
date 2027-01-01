@@ -1,4 +1,5 @@
-import { isOpenCode, noFreeModel, openCodePin } from './defs/opencode/model-policy.js';
+import { isOpenCodeAgent, OPENCODE_NO_FREE_MODEL } from '@jini-ai/core/contracts/agents';
+import { openCodePin } from './defs/opencode/model-policy.js';
 import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 import { createHash } from 'node:crypto';
 import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime/startup-timing';
@@ -455,7 +456,7 @@ function launchResolution({ def, context, catalog, deps, discovery }: {
 }, { catalogSelection, ...optional }: ModelLaunchOptions): Promise<DefaultModelResolution> {
   const preferred = context.model;
   // The configured selection policy applies to explicit pins only. Resumption and defaults use their usual resolution.
-  if (preferred && catalogSelection && !(isOpenCode(def.id) && catalogSelection === 'prefer-listed')) {
+  if (preferred && catalogSelection && !(isOpenCodeAgent(def.id) && catalogSelection === 'prefer-listed')) {
     const id = selectCatalogLaunchModel({ preferred, models: catalog.models }, { catalogSelection });
     return Promise.resolve(launchEvidence({ id, preferred, catalog, deps, source: catalogEvidenceSource(catalog, id) }));
   }
@@ -486,12 +487,12 @@ async function launchCatalog({ def, context, deps, discovery, probeOptions }: {
   def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps;
   discovery: AgentModelDiscoveryPort; probeOptions: Omit<ModelLaunchOptions, 'catalogSelection'>;
 }, { catalogSelection }: Pick<ModelLaunchOptions, 'catalogSelection'>): Promise<ModelCatalogSnapshot> {
-  if (isOpenCode(def.id) && !openCodePin(context)) {
+  if (isOpenCodeAgent(def.id) && !openCodePin(context)) {
     try {
       return await discovery.discoverModels({ context }, { ...probeOptions, deps, force: true, staleWhileRevalidate: false });
     } catch {
       probeOptions.signal?.throwIfAborted();
-      throw new RuntimeSelectionError(noFreeModel);
+      throw new RuntimeSelectionError(OPENCODE_NO_FREE_MODEL);
     }
   }
   const read = (staleWhileRevalidate: boolean) => discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate });
@@ -511,7 +512,7 @@ type LaunchModel = { model: string; catalog: ModelCatalogSnapshot; resolution: D
 export function resolveModelForLaunch(required: LaunchModelRequest, optional: ModelLaunchOptions = {}): Promise<LaunchModel> {
   const { id: agentId } = required.def;
   const work = () => {
-    if (!isOpenCode(agentId)) return resolveLaunchModel(required, optional);
+    if (!isOpenCodeAgent(agentId)) return resolveLaunchModel(required, optional);
     const { model, ...rest } = required.context;
     const context = model && model !== 'default' ? required.context : rest;
     return resolveLaunchModel({ ...required, context }, optional);
@@ -521,7 +522,7 @@ export function resolveModelForLaunch(required: LaunchModelRequest, optional: Mo
 
 function unresolvedLaunch({ def, context, effort }: LaunchModelRequest, catalog: ModelCatalogSnapshot,
   resolution: Extract<DefaultModelResolution, { status: 'unresolved' }>, options: ModelLaunchOptions): LaunchModel {
-  if (isOpenCode(def.id)) throw new RuntimeSelectionError(noFreeModel);
+  if (isOpenCodeAgent(def.id)) throw new RuntimeSelectionError(OPENCODE_NO_FREE_MODEL);
   const requested = context.model || context.resumeSessionId || context.resumedModelId;
   if (!(options.allowCliDefault ?? Boolean(effort)) || requested || options.catalogSelection) {
     throw new Error(resolution.reason);

@@ -1,4 +1,4 @@
-import { RuntimeSelectionError, type ModelCatalogSnapshot, type ModelDiscoveryContext, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import { RuntimeSelectionError, OPENCODE_NO_FREE_MODEL, isOpenCodeAgent, type ModelCatalogSnapshot, type ModelDiscoveryContext, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { timeStartupWork } from '@jini-ai/core/contracts/runtime';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { AgentExecutorRunInput } from './contracts.js';
@@ -20,13 +20,9 @@ function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorR
 
 type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { keepCliDefaults?: boolean; selectionSource?: 'discovery' };
 
-export function openCodeTransport(id: string) {
-  return id === 'opencode' || id === 'opencode-acp';
-}
-
 /** Pin known choices before the launch environment is scoped to the provider. */
 export function prepareOpenCodeModel(input: LaunchSelectionInput, hostDefault?: string) {
-  if (!openCodeTransport(input.agentId)) return;
+  if (!isOpenCodeAgent(input.agentId)) return;
   const resumed = input.resumeSessionId ? input.resumedModelId : undefined;
   const chosen = [input.model, resumed, hostDefault].find(id => id?.trim() && id !== 'default');
   if (chosen) input.model = chosen;
@@ -41,7 +37,7 @@ function usesCliModel({ input, def, trace }: {
   // Runs pin the picker's concrete ID before any prompt is sent. Explicitly requested parity keeps
   // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
   if (!input.keepCliDefaults) return false;
-  if (openCodeTransport(def.id) && !input.model) return false;
+  if (isOpenCodeAgent(def.id) && !input.model) return false;
   if (input.model === 'default') delete input.model;
   if (input.reasoning) return false;
   // A runtime can require current catalog evidence even for an explicit model in parity mode.
@@ -51,7 +47,15 @@ function usesCliModel({ input, def, trace }: {
   return true;
 }
 
+function requireOpenCodeSelection(id: string, selection: { model: string; resolution: { status: string } }) {
+  if (!isOpenCodeAgent(id)) return;
+  if (selection.resolution.status !== 'resolved' || !selection.model || selection.model === 'default') {
+    throw new RuntimeSelectionError(OPENCODE_NO_FREE_MODEL);
+  }
+}
+
 function permitsCliDefault(input: LaunchSelectionInput): boolean {
+  if (isOpenCodeAgent(input.agentId)) return false;
   const tools = input.allowedTools || input.disallowedTools || input.disableNativeBuiltins || input.nativeCapabilities;
   return Boolean(input.reasoning || input.cliParity === false || tools);
 }
@@ -67,6 +71,7 @@ export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
     const models = scope.agentRuntime.models;
     const work = () => models.resolveForLaunch(required, { startupTrace: trace, allowCliDefault: permitsCliDefault(input) });
     const selection = await timeStartupWork({ name: 'model.discovery', trace, work });
+    requireOpenCodeSelection(def.id, selection);
     // A concrete pin can come from discovery alone. Preserve that distinction for CLI defaults.
     if (!required.context.model && !input.reasoning) input.selectionSource = 'discovery';
     if (selection.resolution.status === 'unresolved') delete input.model;

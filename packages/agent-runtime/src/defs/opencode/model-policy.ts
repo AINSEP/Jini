@@ -1,14 +1,9 @@
+import { OPENCODE_NO_FREE_MODEL } from '@jini-ai/core/contracts/agents';
 import type {
   AgentModelDiscoveryPort, ModelCatalogSnapshot, ModelDiscoveryContext, RuntimeModelOption,
 } from '@jini-ai/core/contracts/agents';
 
 const preferred = 'opencode/big-pickle';
-export const noFreeModel = 'No free OpenCode model was found. Pick a model to continue.';
-
-export function isOpenCode(id: string | undefined) {
-  return id === 'opencode' || id === 'opencode-acp';
-}
-
 // Zero is also reported for unknown prices. Only OpenCode's identified offers count.
 function pricing(row: RuntimeModelOption) {
   if ((row.cost?.input ?? 0) > 0 || (row.cost?.output ?? 0) > 0) return 'paid';
@@ -45,7 +40,7 @@ export function openCodeCatalog(catalog: ModelCatalogSnapshot, context: ModelDis
 
 export const resolveOpenCodeModel: AgentModelDiscoveryPort['resolveDefaultModel'] = async ({ context, catalog }) => {
   const id = openCodePin(context) ?? freeModel(catalog);
-  if (!id) return { status: 'unresolved', reason: noFreeModel };
+  if (!id) return { status: 'unresolved', reason: OPENCODE_NO_FREE_MODEL };
   const source = picked(context.resumedModelId) === id ? 'history' : picked(context.openCodeDefaultModel) === id ? 'config-file' : catalog.source;
   return { status: 'resolved', id, selectionId: id, source, launchFingerprint: catalog.launchFingerprint, resolvedAt: catalog.fetchedAt };
 };

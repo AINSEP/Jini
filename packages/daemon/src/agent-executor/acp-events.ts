@@ -1,4 +1,4 @@
-import { openCodeTransport } from './launch-model.js';
+import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
@@ -103,7 +103,7 @@ function acpPermissionOptions({ onPermissionRequest, personalToolPermission }: W
 function acpSessionOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state: { descendantPids: number[] } }, _options = {}): Parameters<AgentRuntimePort['sessions']['attachAcp']>[1] {
   return {
     cwd: ctx.cwd,
-    ...(openCodeTransport(ctx.agentId) ? { agentId: ctx.agentId } : {}),
+    ...(isOpenCodeAgent(ctx.agentId) ? { agentId: ctx.agentId } : {}),
     ...(ctx.cliParity ? { cliParity: true, stageTimeoutMs: 0 } : {}),
     ...(ctx.permissionMode !== undefined ? { permissionMode: ctx.permissionMode } : {}),
     ...(ctx.model !== undefined ? { model: ctx.model } : {}),
@@ -128,7 +128,7 @@ function acpSessionOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state
  * success.
  */
 function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifecycleContext['attachAcpSession']> {
-  const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: openCodeTransport(ctx.agentId) ? undefined : ctx.model }, { models: ctx.modelCatalog?.models });
+  const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: isOpenCodeAgent(ctx.agentId) ? undefined : ctx.model }, { models: ctx.modelCatalog?.models });
   const { runId, agentId, child, lifecycle, journal, startupTrace } = ctx;
   if (startupTrace) {
     startupTrace({ name: 'stream.terminal-expected', phase: 'point' });

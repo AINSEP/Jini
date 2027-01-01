@@ -17,8 +17,8 @@ const launch = { selectedPath: '/fake', pathResolvedPath: '/fake', configuredOve
   launchPath: '/fake', launchKind: 'selected' as const, childPathPrepend: [], diagnostic: null };
 
 async function runFake(base: RuntimeAgentDef, input: Partial<AgentExecutorRunInput>, {
-  models = [paid, free], openCodeDefaultModel, controls = true,
-}: { models?: string[]; openCodeDefaultModel?: string; controls?: boolean | 'ignore' | 'reject' } = {}) {
+  models = [paid, free], openCodeDefaultModel, controls = true, delegate = false,
+}: { delegate?: boolean; models?: string[]; openCodeDefaultModel?: string; controls?: boolean | 'ignore' | 'reject' } = {}) {
   const cli = scriptedOpenCode({ controls });
   const def: RuntimeAgentDef = { ...base, async discoverModels() {
     return { models: models.map(id => ({ id, label: id, identityKind: 'concrete' })),
@@ -27,6 +27,12 @@ async function runFake(base: RuntimeAgentDef, input: Partial<AgentExecutorRunInp
   } };
   const agentRuntime = agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: () => launch,
     applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {} }, { env: {} });
+  if (delegate) {
+    const original = agentRuntime.models;
+    Object.assign(agentRuntime, { models: { ...original, resolveForLaunch: async () => ({
+      model: 'default', resolution: { status: 'unresolved', reason: 'No list' },
+    }) } });
+  }
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const executor = createAgentExecutor({ lifecycle, agentRuntime, hostEnv: {},
     runtime: runtimeFixture({ spawn: cli.spawn as unknown as typeof import('node:child_process').spawn }) },
@@ -49,6 +55,11 @@ for (const def of [opencodeAgentDef, opencodeAcpAgentDef]) {
     expect(cli.turns[0]?.model).toBe(free);
     expect(facts).toContainEqual(expect.objectContaining({ label: 'starting_model', model: free }));
     expect(facts).toContainEqual(expect.objectContaining({ label: 'observed_model', model: free }));
+  });
+  it(def.id + ' stops a legacy resolver from delegating the default to the CLI', async () => {
+    const { cli, failure } = await runFake(def, {}, { delegate: true });
+    expect(failure).toMatch(/no free.*model.*pick/i);
+    expect(cli.environments).toHaveLength(0);
   });
   it(def.id + ' refuses before spawn when the live list only has paid models', async () => {
     const { cli, failure } = await runFake(def, {}, { models: [paid] });

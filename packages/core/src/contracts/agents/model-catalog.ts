@@ -211,3 +211,10 @@ export interface ModelDiscoveryDeps {
 
 /** A refusal assembled by the shared selection validator, safe to show instead of provider errors. */
 export class RuntimeSelectionError extends Error {}
+
+export const OPENCODE_NO_FREE_MODEL = 'No free OpenCode model was found. Pick a model to continue.';
+
+/** Both launch transports share one catalog and default model policy. */
+export function isOpenCodeAgent(id: string | undefined) {
+  return id === 'opencode' || id === 'opencode-acp';
+}
