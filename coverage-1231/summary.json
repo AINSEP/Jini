@@ -1,7 +1,7 @@
 {
   "revision": "632c735c304bad4d0cdda487811a822b701a6e0a",
   "parts": 34,
-  "reported": 12,
+  "reported": 15,
   "statuses": [
     {
       "id": "admin-1",
@@ -10,6 +10,11 @@
     },
     {
       "id": "admin-2",
+      "buildOutcome": "success",
+      "testOutcome": "failure"
+    },
+    {
+      "id": "admin-3",
       "buildOutcome": "success",
       "testOutcome": "failure"
     },
@@ -44,6 +49,11 @@
       "testOutcome": "failure"
     },
     {
+      "id": "ui-4",
+      "buildOutcome": "success",
+      "testOutcome": "failure"
+    },
+    {
       "id": "group-1",
       "buildOutcome": "success",
       "testOutcome": "failure"
@@ -59,46 +69,51 @@
       "testOutcome": "failure"
     },
     {
+      "id": "group-5",
+      "buildOutcome": "success",
+      "testOutcome": "failure"
+    },
+    {
       "id": "group-11",
       "buildOutcome": "success",
       "testOutcome": "failure"
     }
   ],
-  "missingMaps": 39,
-  "files": 6178,
+  "missingMaps": 33,
+  "files": 6612,
   "total": {
     "lines": {
-      "covered": 350700,
-      "total": 395248,
-      "pct": 88.73
+      "covered": 391538,
+      "total": 420492,
+      "pct": 93.11
     },
     "branches": {
-      "covered": 143535,
-      "total": 150429,
-      "pct": 95.42
+      "covered": 163351,
+      "total": 170163,
+      "pct": 96
     },
     "functions": {
-      "covered": 35725,
-      "total": 38090,
-      "pct": 93.79
+      "covered": 40497,
+      "total": 42400,
+      "pct": 95.51
     }
   },
   "packages": {
     "admin": {
       "lines": {
-        "covered": 86652,
+        "covered": 98967,
         "total": 112012,
-        "pct": 77.36
+        "pct": 88.35
       },
       "branches": {
-        "covered": 16576,
-        "total": 17943,
-        "pct": 92.38
+        "covered": 21017,
+        "total": 21875,
+        "pct": 96.08
       },
       "functions": {
-        "covered": 5301,
-        "total": 6244,
-        "pct": 84.9
+        "covered": 6249,
+        "total": 6836,
+        "pct": 91.41
       }
     },
     "agent-plugins": {
@@ -133,6 +148,23 @@
         "covered": 2705,
         "total": 2837,
         "pct": 95.35
+      }
+    },
+    "agentic": {
+      "lines": {
+        "covered": 5626,
+        "total": 5741,
+        "pct": 98
+      },
+      "branches": {
+        "covered": 2997,
+        "total": 3219,
+        "pct": 93.1
+      },
+      "functions": {
+        "covered": 662,
+        "total": 671,
+        "pct": 98.66
       }
     },
     "analytics": {
@@ -237,6 +269,23 @@
         "pct": 97.32
       }
     },
+    "desktop-host": {
+      "lines": {
+        "covered": 5619,
+        "total": 5699,
+        "pct": 98.6
+      },
+      "branches": {
+        "covered": 3102,
+        "total": 3181,
+        "pct": 97.52
+      },
+      "functions": {
+        "covered": 983,
+        "total": 1006,
+        "pct": 97.71
+      }
+    },
     "devops": {
       "lines": {
         "covered": 23801,
@@ -252,6 +301,23 @@
         "covered": 3077,
         "total": 3153,
         "pct": 97.59
+      }
+    },
+    "diagnostics": {
+      "lines": {
+        "covered": 32,
+        "total": 32,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": null
+      },
+      "functions": {
+        "covered": 0,
+        "total": 0,
+        "pct": null
       }
     },
     "infra": {
@@ -286,6 +352,23 @@
         "covered": 1663,
         "total": 1668,
         "pct": 99.7
+      }
+    },
+    "observability": {
+      "lines": {
+        "covered": 13206,
+        "total": 13772,
+        "pct": 95.89
+      },
+      "branches": {
+        "covered": 6656,
+        "total": 7205,
+        "pct": 92.38
+      },
+      "functions": {
+        "covered": 1824,
+        "total": 1931,
+        "pct": 94.46
       }
     },
     "platform": {
@@ -341,19 +424,19 @@
     },
     "ui": {
       "lines": {
-        "covered": 44583,
+        "covered": 48623,
         "total": 49039,
-        "pct": 90.91
+        "pct": 99.15
       },
       "branches": {
-        "covered": 14287,
-        "total": 14933,
-        "pct": 95.67
+        "covered": 16907,
+        "total": 17130,
+        "pct": 98.7
       },
       "functions": {
-        "covered": 3409,
-        "total": 3733,
-        "pct": 91.32
+        "covered": 3764,
+        "total": 3843,
+        "pct": 97.94
       }
     },
     "vibecoding": {
