@@ -85,7 +85,7 @@ function lines(stream: PassThrough, onLine: (line: string) => void) {
   });
 }
 
-function acpConversation(process: Child, env: NodeJS.ProcessEnv, turns: ScriptedTurn[], work: Work, controls: boolean | 'ignore' | 'reject', fault?: Fault) {
+function acpConversation(process: Child, env: NodeJS.ProcessEnv, turns: ScriptedTurn[], work: Work, controls: boolean | 'ignore' | 'reject', fault?: Fault, promptFault?: Fault) {
   let model = 'provider/paid';
   const available = () => controls ? { models: { currentModelId: model, availableModels: [{ modelId: model }] } } : {};
   const send = (frame: Frame) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...frame }) + '\n');
@@ -108,6 +108,7 @@ function acpConversation(process: Child, env: NodeJS.ProcessEnv, turns: Scripted
   lines(process.stdin, line => {
     const frame = JSON.parse(line) as Frame;
     if (frame.id === undefined || !frame.method) return;
+    if (frame.method === 'session/prompt' && promptFault?.(process, model, frame.id)) return;
     if (frame.method === 'session/set_model' && fault?.(process, frame.params.modelId, frame.id)) return;
     if (frame.method === 'session/set_model' && controls === 'reject') {
       send({ id: frame.id, error: { code: -32601, message: 'Method not found' } });
@@ -123,8 +124,8 @@ type Work = (env: NodeJS.ProcessEnv) => Promise<void>;
 /** `loadsHook: false` is a CLI that skipped the plugin; it still answers and exits cleanly. `load`
  * replaces the plugin loading, and `work` runs inside each turn. */
 type Fault = (child: Child, model: string, rpcId?: number) => boolean;
-export function scriptedOpenCode({ fault, controls = true, loadsHook = true, exitCode = 0, load = loadHook, work = async () => {} }: {
-  fault?: Fault; controls?: boolean | 'ignore' | 'reject'; loadsHook?: boolean; exitCode?: number; load?: Work; work?: Work;
+export function scriptedOpenCode({ fault, promptFault, controls = true, loadsHook = true, exitCode = 0, load = loadHook, work = async () => {} }: {
+  fault?: Fault; promptFault?: Fault; controls?: boolean | 'ignore' | 'reject'; loadsHook?: boolean; exitCode?: number; load?: Work; work?: Work;
 } = {}): ScriptedOpenCode {
   const environments: NodeJS.ProcessEnv[] = [];
   const turns: ScriptedTurn[] = [];
@@ -146,7 +147,7 @@ export function scriptedOpenCode({ fault, controls = true, loadsHook = true, exi
     environments.push(env);
     const loaded = loadsHook ? load(env) : Promise.resolve();
     // A real CLI loads its plugins before it reads a request.
-    if (args.includes('acp')) void loaded.then(() => acpConversation(process, env, turns, work, controls, fault));
+    if (args.includes('acp')) void loaded.then(() => acpConversation(process, env, turns, work, controls, fault, promptFault));
     else process.stdin.on('end', () => void loaded.then(() => run(process, env, args))).resume();
     return process;
   } };

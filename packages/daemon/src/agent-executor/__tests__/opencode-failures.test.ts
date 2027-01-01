@@ -16,9 +16,9 @@ const paid = 'provider/paid';
 const launch = { selectedPath: '/fake', pathResolvedPath: '/fake', configuredOverridePath: null,
   launchPath: '/fake', launchKind: 'selected' as const, childPathPrepend: [], diagnostic: null };
 
-async function runFake(base: RuntimeAgentDef, input: Partial<AgentExecutorRunInput>, fault: NonNullable<NonNullable<Parameters<typeof scriptedOpenCode>[0]>['fault']>) {
+async function runFake(base: RuntimeAgentDef, input: Partial<AgentExecutorRunInput>, fault: NonNullable<NonNullable<Parameters<typeof scriptedOpenCode>[0]>['fault']>, atPrompt = false) {
   let probes = 0;
-  const cli = scriptedOpenCode({ fault });
+  const cli = scriptedOpenCode(atPrompt ? { promptFault: fault } : { fault });
   const def: RuntimeAgentDef = { ...base, async discoverModels() {
     const models = ++probes === 1 ? [paid, gone] : [paid, free];
     return { models: models.map(id => ({ id, label: id, identityKind: 'concrete' })),
@@ -110,4 +110,31 @@ it('revalidates a recorded automatic choice on resume', async () => {
   const saved = { resumeSessionId: 'ses_saved', resumedModelId: 'opencode/retired-free', resumedModelWasDefault: true };
   const result = await runFake(opencodeAgentDef, saved, () => false);
   expect(result.cli.turns[0]).toMatchObject({ session: 'load', model: gone });
+});
+
+it('refreshes after a missing model reply to an ACP prompt without repeating the prompt', async () => {
+  const result = await runFake(opencodeAcpAgentDef, {}, (child, model, id) => {
+    child.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32602, message: 'model not found: ' + model } }) + '\n');
+    return true;
+  }, true);
+  expect(result.probes).toBeGreaterThan(1);
+  expect(result.cli.environments).toHaveLength(1);
+  expect(result.terminal.state).toBe('failed');
+  expect(JSON.stringify(result.events)).toMatch(/beam-free.*choose/i);
+});
+
+it('keeps case-sensitive model identity when the CLI capitalizes the refusal', async () => {
+  const result = await runFake(opencodeAgentDef, {}, (child, model) => {
+    if (model !== gone) return false;
+    child.diagnostics.write('Error: Model not found: ' + model + '\n');
+    child.exit(1);
+    return true;
+  });
+  expect(result.cli.turns.map(turn => turn.model)).toEqual([free]);
+});
+
+it('asks for another choice if discovery already knows the picked model is gone', async () => {
+  const result = await runFake(opencodeAgentDef, { model: 'opencode/removed-free' }, () => false);
+  expect(result.cli.environments).toHaveLength(0);
+  expect(result.failure).toMatch(/removed-free.*choose/i);
 });

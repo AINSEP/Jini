@@ -94,7 +94,7 @@ export function watchOpenCode(ctx: Watch, signals: Signals, model: string | unde
   const output = () => { if (!acp) signals.activity = true; progress(); };
   child.stdout?.on('data', output);
   info.ordinary = line => {
-    if (!acp && model && line.replace(/^Error: /i, '') === 'model not found: ' + model) signals.missing = true;
+    if (!acp && model && /^(?:error: )?model not found: (\S+)$/i.exec(line)?.[1] === model) signals.missing = true;
   };
   child.stderr?.on('data', progress);
   info.line = line => {

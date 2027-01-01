@@ -1,4 +1,4 @@
-import { isLocalRejection, type ModelRecovery } from './opencode-recovery.js';
+import { recordRejection, type ModelRecovery } from './opencode-recovery.js';
 import { watchOpenCode } from './opencode-diagnostics.js';
 import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
@@ -139,7 +139,7 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
   }
   const output = observeRunOutput({ lifecycle, runId, agentName: agentId });
   const state = {
-    cancelRequested: false,
+    cancelRequested: false, activity: false,
     descendantPids: [] as number[],
     // Gap 5 (session resume) — see wireChildLifecycle's identical local for the full rationale.
     capturedSessionId: undefined as string | undefined,
@@ -188,6 +188,11 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
   else child.once('close', (code, signal) => { void finish(code, signal); });
 
   const options = acpSessionOptions({ ctx, state }, {});
+  // Once prompt delivery starts, no subsequent RPC error can authorize a replay.
+  if (ctx.modelRecovery && options) {
+    const ready = options.onPromptReady;
+    options.onPromptReady = () => { state.activity = true; ready?.(); };
+  }
   controller = ctx.attachAcpSession({ child, prompt: ctx.prompt,
     send: createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }) }, live ? {
     ...options, live: { state: live.acpState, onTurnEnd: sessionId => queueMicrotask(() => live.finish(() => finish(0, null), sessionId)) },
@@ -283,10 +288,7 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
       return;
     }
     if (event === 'error') {
-      if (ctx.modelRecovery && isLocalRejection(payload, ctx.model)) {
-        state.missing = true;
-        return;
-      }
+      if (ctx.modelRecovery && recordRejection(state, payload, ctx.model)) return;
       if (state.exhausted) return;
       enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'error', data: translateAcpError({ payload }) } }));
     }

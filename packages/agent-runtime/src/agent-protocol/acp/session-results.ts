@@ -42,14 +42,7 @@ export function handleRpcError({
   if (isUnexpectedInternalError({ state, obj, error })) {
     return;
   }
-  // Only the reply to the outstanding model control proves that no prompt has gone out.
-  if (isOpenCodeAgent(effects.agentId) && isRejectedModelReply({ state, obj, effects })
-      && missingSelection(rpcErr, effects.model)) {
-    effects.fail('OpenCode model not found: ' + effects.model, {
-      details: { kind: 'opencode_missing_before_prompt', model: effects.model }, retryable: false,
-    });
-    return;
-  }
+  if (reportMissingOffer(state, effects, obj, rpcErr)) return;
   const details = rpcErrorData({ raw: obj });
   const promoted = promotedOpenCodeSessionErrorPayload({ data: details, fallbackMessage: rpcErr });
   if (promoted) { effects.failWithPayload(promoted); return; }
@@ -448,7 +441,15 @@ export function routeResultById({
   }
 }
 
-function missingSelection(message: string, model: string | null | undefined) {
+function reportMissingOffer(state: AcpSessionState, effects: AcpSessionEffects, obj: UnknownRecord, message: string) {
+  if (!isOpenCodeAgent(effects.agentId) || !effects.model) return false;
+  // Both replies invalidate the offer. Only a model-control refusal precedes the prompt.
+  const control = isRejectedModelReply({ state, obj, effects });
+  if (!control && (state.promptRequestId === null || obj.id !== state.promptRequestId)) return false;
   const match = /^(?:json-rpc id \d+: )?(?:(?:internal )?error: )?model not found: (\S+)$/i.exec(message);
-  return !!match && match[1] === model;
+  if (match?.[1] !== effects.model) return false;
+  effects.fail('OpenCode model not found: ' + effects.model, {
+    details: { kind: 'opencode_missing_model', model: effects.model, beforePrompt: control }, retryable: false,
+  });
+  return true;
 }

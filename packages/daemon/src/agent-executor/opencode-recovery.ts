@@ -11,9 +11,13 @@ type Evidence = {
 };
 export type ModelRecovery = (signals: Evidence) => Promise<boolean>;
 
-export function isLocalRejection(payload: unknown, model?: string) {
-  const { error } = payload as { error?: { details?: { kind?: string; model?: string } } };
-  return error?.details?.kind === 'opencode_missing_before_prompt' && error.details.model === model;
+export function recordRejection(signals: Evidence, payload: unknown, model?: string) {
+  if (!payload || !model) return false;
+  const { error } = payload as { error?: { details?: { kind?: string; model?: string; beforePrompt?: boolean } } };
+  if (error?.details?.kind !== 'opencode_missing_model' || error.details.model !== model) return false;
+  signals.missing = true;
+  if (!error.details.beforePrompt) signals.activity = true;
+  return true;
 }
 
 async function refresh(scope: ExecutorScope, launch: AdmittedLaunch, model: string) {
