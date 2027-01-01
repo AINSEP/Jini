@@ -4,7 +4,7 @@ import { hostname, platform } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { readProcessEnvironment, windowsPowerShell } from '../windows-system-tools.js';
-import { linuxBootIdentity } from './boot-identity.js';
+import { linuxBootIdentity } from './linux-boot-identity.js';
 import { errorCodeOf } from '../fs/errno.js';
 
 const marker = '.jini-owner.json';

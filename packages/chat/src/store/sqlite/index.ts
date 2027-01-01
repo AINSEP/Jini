@@ -33,13 +33,17 @@ export function createSqliteChatMaintenance<DB extends ChatDatabase>(required: {
 
 // Compatibility factories are synchronous. Borrowed kernels need no database module.
 // Resolve through the same ESM loader as the host so one raw connection has one kernel.
+const loadDriver = () => import('@jini-ai/db/kernel/sqlite');
+type KernelArgs = Parameters<Awaited<ReturnType<typeof loadDriver>>['sqliteKernel']>;
+type SqliteConnectionSource = KernelArgs[0]['source'];
+type SqliteObservationOptions = NonNullable<KernelArgs[1]>;
+
 function openKernel(db: SqliteConnectionSource, options: SqliteObservationOptions) {
   const source = '$client' in db ? db.$client : db;
-  return import('@jini-ai/db/kernel/sqlite').then(({ sqliteKernel }) =>
+  return loadDriver().then(({ sqliteKernel }) =>
     sqliteKernel<ChatDatabase>({ source }, options));
 }
 
-import type { SqliteConnectionSource, SqliteObservationOptions } from '@jini-ai/db/kernel/sqlite';
 export { CHAT_HISTORY_DDL, ensureChatHistoryTables } from './schema.js';
 
 /** Compatibility wrapper over db's memoized kernel; joins the exact raw-handle kernel context.

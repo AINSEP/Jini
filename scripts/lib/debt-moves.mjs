@@ -34,6 +34,11 @@ export function moveKyselyDebt(base) {
 
 export function moveInjectionDebt(base) {
   return base.map(entry => {
+    // The same compatibility factory now loads its single kernel dependency on first use.
+    if (entry.rule === 'L5-injected-edge' && entry.file === 'packages/chat/src/store/sqlite/index.ts'
+      && entry.spec === '@jini-ai/db/kernel/sqlite' && entry.kind === 'import') {
+      return { ...entry, kind: 'dynamic' };
+    }
     const move = INJECTION_MOVES.find(([file, from]) => entry.file === file && entry.spec === from);
     return move ? { ...entry, spec: move[2] } : entry;
   });
