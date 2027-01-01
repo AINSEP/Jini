@@ -4,7 +4,6 @@
  * and so every use can be listed. None of these is a way back to silent swallowing: a site where a
  * failure should be visible reports it instead.
  */
-import type { TrackerScope } from '../contracts/observability-module/trace-context.js';
 import type { Logger } from '../primitives/logger-contract.js';
 import type { ErrorClass } from './bindings.js';
 
@@ -130,7 +129,7 @@ function validScope(run: unknown, requireScope: boolean | undefined): boolean {
 
 /** Run work exactly once, even if the provider skips, repeats, or defers its synchronous callback. */
 export function runInTracker<T>(
-  { tracker, work }: { tracker: Partial<TrackerScope> | undefined; work: () => T },
+  { tracker, work }: { tracker: { run?<Value>(fn: () => Value): Value } | undefined; work: () => T },
   optional: TrackerFaultOptions = {},
 ): T {
   let outcome: WorkOutcome<T> | undefined;
@@ -160,4 +159,18 @@ function captureWork<T>(work: () => T): WorkOutcome<T> {
 /** Finish telemetry after the work has settled. Failure to end cannot change that settlement. */
 export function settleTracker({ end }: { end: () => unknown }, optional: TrackerFaultOptions = {}): void {
   observeTrackerReturn({ value: readTrackerValue({ read: end }, optional) }, optional);
+}
+
+/** Describe a choice the caller already made. Only delivery failures are contained here. */
+export function recordFallback(input: {
+  port: { reportError?(input: { error: unknown; context: {
+    operation: string; level: 'warning'; attributes: Record<string, string>;
+  } }): unknown } | undefined;
+  wanted: string; used: string; reasonCode: string; error: unknown;
+}): void {
+  /* The caller owns both the failure and the fallback. */
+  const { wanted, used, reasonCode, error } = input;
+  settleTracker({ end: () => input.port?.reportError?.({ error, context: {
+    operation: 'fallback', level: 'warning', attributes: { wanted, used, reasonCode },
+  } }) });
 }

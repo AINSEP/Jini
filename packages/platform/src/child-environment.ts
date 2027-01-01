@@ -1,4 +1,3 @@
-import { withPrivateCause } from '@jini-ai/core/redaction';
 import { execFile } from 'node:child_process';
 import { userInfo } from 'node:os';
 import { promisify } from 'node:util';
@@ -107,7 +106,11 @@ export async function readLoginShellEnvironment(required: {
   const read = optional.read ?? ((input: { shell: string; env: Record<string, string> }) => readHostLoginEnvironment(input, ports));
   let env: Record<string, string>;
   try { env = await read({ shell, env: baseline }, {}); }
-  catch (cause) { throw withPrivateCause({ error: new Error('Login shell environment unavailable'), cause }); }
+  catch (cause) {
+    // This standalone entry cannot load the redaction barrel. Keep its private cause marker.
+    const error = new Error('Login shell environment unavailable', { cause });
+    throw Object.defineProperty(error, Symbol.for('@jini-ai/core/private-cause'), { value: true });
+  }
   return Object.fromEntries(Object.entries(env).filter(([key, value]) => typeof value === 'string' &&
     !isExcludedEnvironmentKey({ key, required })));
 }

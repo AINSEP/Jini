@@ -1,4 +1,4 @@
-import { settleTracker } from '@jini-ai/core/errors/idioms';
+import { readTrackerValue, settleTracker } from '@jini-ai/core/errors/idioms';
 import { readProcessEnvironment, startProcessTrace } from '@jini-ai/platform/process';
 import { probeStops } from './probe-tree.js';
 import type { DetectedAgent } from './types.js';
@@ -36,7 +36,7 @@ export interface DiscoveryScope {
 const discoveryScope = new AsyncLocalStorage<DiscoveryScope | undefined>();
 
 type ProbeRecorder = Parameters<typeof startProcessTrace>[0]['port'];
-export const probeRecorder = new AsyncLocalStorage<ProbeRecorder>();
+export const probeRecorder: AsyncLocalStorage<ProbeRecorder> = new AsyncLocalStorage();
 
 /** Single-use probes share the scheduler, never the submitting host's environment. */
 export function launchProbe<T extends ChildProcess | { child: ChildProcess }>(
@@ -46,7 +46,7 @@ export function launchProbe<T extends ChildProcess | { child: ChildProcess }>(
   if (!trace) return launch(env);
   let result: T;
   try {
-    result = launch(trace.traceparent ? { ...(readProcessEnvironment(env)), TRACEPARENT: trace.traceparent } : env);
+    result = launch(trace.traceparent ? { ...(env ?? readProcessEnvironment()), TRACEPARENT: trace.traceparent } : env);
   } catch (error) {
     trace.finish({ started: false, code: null, signal: null, stoppedBy: 'self' });
     throw error;
@@ -63,9 +63,8 @@ function watchProbe(result: ChildProcess | { child: ChildProcess }, trace: NonNu
   child.stderr?.on('data', chunk => { stderr = (stderr + String(chunk).slice(-8192)).slice(-8192); });
   child.once('close', (code, signal) => {
     const stoppedBy = probeStops.get(child) ?? (child.killed ? 'host' : 'self');
-    try {
-      trace.finish({ started: child.pid !== undefined, code, signal, stoppedBy, stderr, secrets: Object.values(readProcessEnvironment(env)) });
-    } catch { trace.finish({ started: child.pid !== undefined, code, signal, stoppedBy }); }
+    const diagnostics = readTrackerValue({ read: () => ({ stderr, secrets: Object.values(env ?? readProcessEnvironment()) }) });
+    trace.finish({ started: child.pid !== undefined, code, signal, stoppedBy, ...diagnostics });
   });
 }
 

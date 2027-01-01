@@ -565,4 +565,4 @@ export {
 export { engineLiveness } from "./process/engine-state.js";
 
 export { recordLaunchTempOwner, createLaunchTempDirectory, sweepLaunchTempDirectories } from "./core/launch-temp.js";
-export { startProcessTrace } from "./process/recording.js";
+export { startProcessTrace } from "@jini-ai/core/contracts/runtime/process";

@@ -1,10 +1,9 @@
-import { settleTracker } from '../../errors/idioms.js';
 export interface RecordedOutcome {
   readonly result: 'succeeded' | 'refused' | 'failed' | 'cancelled' | 'limited' | 'interrupted' | 'no end recorded';
   readonly reasonCode: string;
 }
 
-const labels: ReadonlyMap<string, RecordedOutcome['result']> = new Map([
+const labels: ReadonlyMap<string, RecordedOutcome['result']> = new Map<string, RecordedOutcome['result']>([
   ['error', 'failed'], ['failed', 'failed'], ['denied', 'refused'], ['refused', 'refused'],
   ['canceled', 'cancelled'], ['cancelled', 'cancelled'], ['interrupted', 'interrupted'],
   ['limited', 'limited'], ['quota_exceeded', 'limited'], ['rate_limited', 'limited'],
@@ -35,16 +34,4 @@ export function recordedOutcome(input: {
   return { result, reasonCode: code ?? result.toUpperCase() };
 }
 
-/** Describe a choice the caller already made. Only delivery failures are contained here. */
-export function recordFallback(input: {
-  port: Partial<Pick<import('../observability.js').ObservabilityPort, 'reportError'>> | undefined;
-  wanted: string; used: string; reasonCode: string; error: unknown;
-}): void {
-  /* The caller owns both the failure and the fallback. */
-  settleTracker({ end: () => {
-    const { wanted, used, reasonCode, error } = input;
-    return input.port?.reportError?.({ error, context: {
-      operation: 'fallback', level: 'warning', attributes: { wanted, used, reasonCode },
-    } });
-  } });
-}
+export { recordFallback } from '../../errors/idioms.js';
