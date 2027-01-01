@@ -69,9 +69,12 @@ it('keeps exports and entry runtime metadata synchronized', () => {
   // The theme file routes are universal, so they hash file versions with @noble/hashes instead of node:crypto.
   // Media adapters own SVG sanitization and image-operation schema validation.
   expect(manifest.dependencies).toEqual({
-    "@jini-ai/core": "workspace:^", "@noble/hashes": "^2.4.0", "@sindresorhus/slugify": "^3.0.1", parse5: "8.1.1",
+    "@jini-ai/core": "workspace:^", "@jini-ai/file-processor": "workspace:^",
+    "@noble/hashes": "^2.4.0", "@sindresorhus/slugify": "^3.0.1", parse5: "8.1.1",
     "image-size": "2.3.0", dompurify: "^3.5.0", "@cfworker/json-schema": "^4.1.1",
   });
+  expect(manifest.peerDependencies).not.toHaveProperty('@jini-ai/file-processor');
+  expect(manifest.peerDependenciesMeta).not.toHaveProperty('@jini-ai/file-processor');
   for (const [library, range] of [["mammoth", "^1.12.3"], ["unpdf", "^1.8.1"]] as const) {
     expect(manifest.peerDependencies[library]).toBe(range);
     expect(manifest.peerDependenciesMeta[library]).toEqual({ optional: true });
