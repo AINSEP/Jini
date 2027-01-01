@@ -71,7 +71,7 @@ type RuntimeLockHold = Awaited<ReturnType<typeof acquireRuntimeLockIfConfigured>
 type RunOverlay = ReturnType<typeof resolveRunOverlay>;
 type RunRuntimeContext = ReturnType<typeof withPrivateMcpJsonPath>;
 
-export interface AdmittedLaunch {
+interface AdmittedLaunch {
   readonly input: MutableRunInput;
   readonly def: RuntimeAgentDef;
   readonly streamFormat: SupportedStreamFormat;
