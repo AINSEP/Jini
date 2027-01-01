@@ -482,3 +482,4 @@ export function createProviderEnvResolver(
     },
   };
 }
+export * from './shared-provider-keys.js';
