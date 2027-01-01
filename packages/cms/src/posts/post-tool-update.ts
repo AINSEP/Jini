@@ -123,6 +123,10 @@ export function assertHtmlBodyUnchanged(required: { id: string; existing: PostRe
   }
 }
 
+function editorialDateInverse(existing: PostRecord, publishedAt: string | null | undefined) {
+  return publishedAt === undefined ? {} : { publishedAt: existing.publishedAt ?? null };
+}
+
 /**
  * The pre-image content_post_update's change set records for undo.
  * `publishAt`/`featuredMediaId` ride in the pre-image as `null` for "none", the same
@@ -137,7 +141,7 @@ export function updateInverse(required: { existing: PostRecord; templateChoice: 
     slug: existing.slug,
     bodyJson: existing.bodyJson,
     status: existing.status,
-    ...(required.publishedAt !== undefined ? { publishedAt: existing.publishedAt ?? null } : {}),
+    ...editorialDateInverse(existing, required.publishedAt),
     publishAt: existing.publishAt ?? null,
     featuredMediaId: existing.featuredMediaId ?? null,
     author: existing.author ?? null,
