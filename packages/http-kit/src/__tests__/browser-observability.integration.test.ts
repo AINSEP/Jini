@@ -130,3 +130,21 @@ it('refuses a bad timing, caps a long one and replaces a start far from the serv
     expect(stored.startedAt).toBeGreaterThanOrEqual(before);
   });
 });
+
+it('accepts and keeps the frames of a page error from any engine', async () => {
+  const reportError = vi.fn();
+  const stacks = [
+    'Error: boom\n    at new Editor (https://app.invalid/js/app.js:1:2)\n    at Proxy.run [as start] (https://app.invalid/js/app.js:3:4)\n    at blit (https://app.invalid/draw.wasm:wasm-function[123]:0x4a5b)',
+    'render@https://app.invalid/js/app.js:1:2\n@https://app.invalid/js/app.js:3:4',
+  ];
+  await serve({ ...createNoopObservabilityPort({}), reportError }, async path => {
+    const browser = createBrowserObservabilityPort({ path }, { fetch });
+    for (const stack of stacks) browser.reportError({ error: Object.assign(new Error('boom'), { stack }), context: { operation: 'studio.render' } });
+    await browser.flush();
+    expect(browser.droppedCount()).toBe(0);
+  });
+  expect(reportError.mock.calls.map(([report]) => report.error.stack)).toEqual([
+    'Error: boom\n    at new Editor (/app.js:1:2)\n    at Proxy.run [as start] (/app.js:3:4)\n    at blit (/draw.wasm:wasm-function[123]:0x4a5b)',
+    'Error: boom\n    at render (/app.js:1:2)\n    at /app.js:3:4',
+  ]);
+});
