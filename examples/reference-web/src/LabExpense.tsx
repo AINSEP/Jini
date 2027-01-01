@@ -148,8 +148,11 @@ export function LabExpenseFormView({ value, onChange, onSubmit, onCancel }: LabE
   const [showErrors, setShowErrors] = useState(false);
   const errors = findExpenseErrors(value);
   const valid = Object.keys(errors).length === 0;
-  const set = <K extends keyof ExpenseForm>(key: K, next: ExpenseForm[K]) =>
+  const set = <K extends keyof ExpenseForm>(key: K, next: ExpenseForm[K]) => {
+    // Invalid claims cannot reach onSubmit because the button stays disabled.
+    setShowErrors(true);
     onChange({ ...value, [key]: next });
+  };
 
   return (
     <section data-agent-page="expense-form" className="lab-page">

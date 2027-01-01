@@ -1,3 +1,5 @@
+import { useLabSessionLifetime } from './lab-session.js';
+import { z } from 'zod';
 import { fetchWithTimeout } from '@jini-ai/platform/fetch-with-timeout';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -39,6 +41,15 @@ interface LabItem {
   id: string;
   title: string;
   done: boolean;
+}
+
+function nextItemId(items: readonly LabItem[], title: string): string {
+  const base = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
+    || `item-${items.length}`;
+  const used = new Set(items.map(item => item.id));
+  let id = base;
+  for (let suffix = 2; used.has(id); suffix += 1) id = `${base}-${suffix}`;
+  return id;
 }
 
 const INITIAL_ITEMS: LabItem[] = [
@@ -102,17 +113,49 @@ const LAB_INITIAL_MESSAGES: ChatMessage[] = [
   },
 ];
 
+const signupSchema = z.object({
+  fullName: z.string(), email: z.string(), role: z.string(), teamSize: z.string(),
+  notes: z.string(), newsletter: z.boolean(),
+});
+const expenseSchema = z.object({
+  vendor: z.string(), amount: z.string(), category: z.string(), justification: z.string(),
+});
+const labSession = z.object({
+  items: z.array(z.object({ id: z.string(), title: z.string(), done: z.boolean() })),
+  draft: z.string(), view: z.enum(LAB_VIEWS), signup: signupSchema, submitted: signupSchema,
+  expense: expenseSchema, receipt: expenseSchema.extend({ reference: z.string(), total: z.string() }).nullable(),
+});
+const sessionKey = 'jini.agent-lab.v1';
+
+function readSession() {
+  try {
+    return labSession.safeParse(JSON.parse(sessionStorage.getItem(sessionKey) ?? 'null')).data;
+  } catch {
+    return undefined;
+  }
+}
+
 export function AgentLab() {
-  const [items, setItems] = useState<LabItem[]>(INITIAL_ITEMS);
-  const [draft, setDraft] = useState('');
+  const [saved] = useState(readSession);
+  const [items, setItems] = useState<LabItem[]>(saved?.items ?? INITIAL_ITEMS);
+  const [draft, setDraft] = useState(saved?.draft ?? '');
   const [status, setStatus] = useState('Ready.');
   const [chatOpen, setChatOpen] = useState(false);
   const [bridge, setBridge] = useState<FrontendSessionBridge | null>(null);
-  const [view, setView] = useState<LabView>('agent-lab');
-  const [signup, setSignup] = useState<SignupSubmission>(EMPTY_SUBMISSION);
-  const [submitted, setSubmitted] = useState<SignupSubmission>(EMPTY_SUBMISSION);
-  const [expense, setExpense] = useState<ExpenseForm>(EMPTY_EXPENSE_FORM);
-  const [receipt, setReceipt] = useState<ExpenseReceipt | null>(null);
+  const [view, setView] = useState<LabView>(saved?.view ?? 'agent-lab');
+  const [signup, setSignup] = useState<SignupSubmission>(saved?.signup ?? EMPTY_SUBMISSION);
+  const [submitted, setSubmitted] = useState<SignupSubmission>(saved?.submitted ?? EMPTY_SUBMISSION);
+  const [expense, setExpense] = useState<ExpenseForm>(saved?.expense ?? EMPTY_EXPENSE_FORM);
+  const [receipt, setReceipt] = useState<ExpenseReceipt | null>(saved?.receipt ?? null);
+  useEffect(() => {
+    // Only the controlled models belong here. The protected inputs never enter them.
+    try {
+      sessionStorage.setItem(sessionKey, JSON.stringify({ items, draft, view, signup, submitted, expense, receipt }));
+    } catch {
+      // The lab remains usable when storage is blocked or full.
+    }
+  }, [items, draft, view, signup, submitted, expense, receipt]);
+
   /** Read by the navigation map, which must keep one identity for the driver's whole lifetime. */
   const navigateRef = useRef<(next: LabView) => void>(() => undefined);
   navigateRef.current = setView;
@@ -126,6 +169,7 @@ export function AgentLab() {
    * has neither problem.
    */
   const bridgeRef = useRef<FrontendSessionBridge | null>(null);
+  const sessionGeneration = useLabSessionLifetime(bridgeRef);
 
   const remaining = items.filter((item) => !item.done).length;
 
@@ -183,7 +227,7 @@ export function AgentLab() {
       // mount has already installed its bridge by the time this cleanup runs.
       if (bridgeRef.current === session) bridgeRef.current = null;
     };
-  }, [labPages]);
+  }, [sessionGeneration, labPages]);
 
   const toggle = (id: string) => {
     setItems((current) =>
@@ -198,8 +242,7 @@ export function AgentLab() {
       setStatus('Nothing to add — the field is empty.');
       return;
     }
-    const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
-    setItems((current) => [...current, { id: id || `item-${current.length}`, title, done: false }]);
+    setItems(current => [...current, { id: nextItemId(current, title), title, done: false }]);
     setDraft('');
     setStatus(`Added "${title}".`);
   };
@@ -415,11 +458,9 @@ export function AgentLab() {
         <ChatPane
           title="Agent lab"
           transport={LAB_CHAT_TRANSPORT}
-          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
+          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS.forPane('playground:AgentLab', { agentId: 'claude' }, 'examples/reference-web')}
           initialMessages={LAB_INITIAL_MESSAGES}
-          initialSelection={{ agentId: 'claude' }}
           placeholder="Ask about this page…"
-          initialWorkingDirectory="examples/reference-web"
           // No `suggestions`: the row sits in normal flow directly above the composer and never
           // goes away, so in a pane this narrow it costs the transcript a line for the whole life
           // of the conversation — long after example prompts are of any use.

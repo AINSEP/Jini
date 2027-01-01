@@ -242,15 +242,24 @@ export function useMessageListAutoScroll(
   useEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver !== 'function') return undefined;
-    const observer = new ResizeObserver(() => {
+    const follow = () => {
       setScrollable(hasOverflow(el));
       if (!stickToBottomRef.current) return;
       clearScrollInput();
       el.scrollTop = el.scrollHeight;
-    });
-    observer.observe(el);
+    };
+    // Measuring the composer changes transcript padding during resize delivery. Observe
+    // the outer viewport and follow the padding write separately, after it takes effect.
+    const pane = el.closest('.jini-chat-pane');
+    const observer = new ResizeObserver(follow);
+    observer.observe(el, { box: pane ? 'border-box' : 'content-box' });
     for (const child of Array.from(el.children)) observer.observe(child);
-    return () => observer.disconnect();
+    const padding = pane && new MutationObserver(follow);
+    if (pane) padding?.observe(pane, { attributes: true, attributeFilter: ['style'] });
+    return () => {
+      padding?.disconnect();
+      observer.disconnect();
+    };
   }, [messages, clearScrollInput]);
 
   const onScroll = (event: UIEvent<HTMLElement>) => {

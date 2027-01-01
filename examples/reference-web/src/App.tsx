@@ -160,16 +160,14 @@ export function App() {
           key={selectedProject.id}
           title={selectedProject.name}
           transport={transport}
-          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
+          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS.forPane(
+            `playground:project:${selectedProject.id}`,
+            { agentId: 'codex', model: 'gpt-5.6-terra', reasoning: 'medium' },
+            `examples/sample-projects/${selectedProject.id}`,
+          )}
           initialMessages={INITIAL_MESSAGES}
-          initialSelection={{
-            agentId: 'codex',
-            model: 'gpt-5.6-terra',
-            reasoning: 'medium',
-          }}
           suggestions={selectedProject.prompts}
           placeholder={`Ask Jini about ${selectedProject.name}…`}
-          initialWorkingDirectory={`examples/sample-projects/${selectedProject.id}`}
           {...(desktopBridge === undefined ? {} : { workingDirectoryAccess: desktopBridge })}
           runContext={({ selection, workingDirectory }) => ({
             project: selectedProject.id,

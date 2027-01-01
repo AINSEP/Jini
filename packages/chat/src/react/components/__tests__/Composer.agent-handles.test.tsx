@@ -58,3 +58,17 @@ describe('Composer agent handles', () => {
     expect(within(container).getByRole('button', { name: 'Send' })).toBeEnabled();
   });
 });
+
+it('Escape from Set closes the folder dialog without applying the draft', () => {
+  const change = vi.fn();
+  render(<Harness onChangeWorkingDirectory={change} />);
+  const trigger = screen.getByTestId('composer-workdir-trigger');
+  fireEvent.click(trigger);
+  fireEvent.change(screen.getByTestId('composer-workdir-input'), { target: { value: 'another' } });
+  const set = screen.getByTestId('composer-workdir-confirm');
+  set.focus();
+  fireEvent.keyDown(set, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+  expect(change).not.toHaveBeenCalled();
+});
