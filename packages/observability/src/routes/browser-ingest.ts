@@ -1,3 +1,4 @@
+import { settleTracker } from '@jini-ai/core/errors/idioms';
 /** @file The route a page sends its measurements and errors to, with the batch shape that
  * `createBrowserObservabilityPort` sends. */
 import {
@@ -29,10 +30,10 @@ export interface BrowserIngestOptions {
 
 function countBrowserLosses(signals: ObservabilitySignalSink | undefined, headers: Headers, skipped: number) {
   const dropped = Number(headers.get('x-jini-observability-dropped'));
-  try {
+  settleTracker({ end: () => {
     if (Number.isSafeInteger(dropped) && dropped > 0 && dropped <= 2147483647) signals?.countLost?.({ count: dropped, source: 'browser' });
     if (skipped > 0) signals?.countLost?.({ count: skipped });
-  } catch { /* Keep delivering accepted measurements. */ }
+  } }); /* Keep delivering accepted measurements. */
 }
 
 export function browserIngestRoute(options: BrowserIngestOptions): RouteDefinition {
@@ -42,8 +43,8 @@ export function browserIngestRoute(options: BrowserIngestOptions): RouteDefiniti
       return batchCheck(now, appName, options.activityLabels)(body, 'events');
     } catch (error) {
       if (!(error instanceof InvalidValue)) throw error;
-      try { signals?.countLost?.({ count: Array.isArray(body) ? body.length : 1, source: 'refused' }); }
-      catch { /* Preserve the refusal. */ }
+      /* Preserve the refusal. */
+      settleTracker({ end: () => signals?.countLost?.({ count: Array.isArray(body) ? body.length : 1, source: 'refused' }) });
       // Refuse a malformed batch before recording any of its events.
       throw new RouteRefusal({ status: 400, code: 'observability_invalid_batch', message: error.message });
     }

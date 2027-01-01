@@ -1,3 +1,4 @@
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
 /** @file The server part of the observability module: opens the app's store, keeps message text out
  * of it unless asked, samples the process and hands out what the app records into and reads from.
  *
@@ -132,13 +133,12 @@ const UNCOUNTED = 'Records still waiting to be written when a process was killed
 
 function localStatus(store: ObservabilityStore | undefined) {
   if (!store) return 'store unavailable';
-  try { return store.opened?.() === false ? 'store not open' : 'connected'; }
-  catch { return 'status unavailable'; }
+  return readTrackerValue({ read: () => store.opened?.() === false ? 'store not open' : 'connected' }) ?? 'status unavailable';
 }
 
 function runtimeStats(store: ObservabilityStore | undefined, note = UNCOUNTED) {
-  try { return { note, ...store?.recordingStats?.() }; }
-  catch { return { note: note + ' Recorder statistics unavailable.' }; }
+  return readTrackerValue({ read: () => ({ note, ...store?.recordingStats?.() }) })
+    ?? { note: note + ' Recorder statistics unavailable.' };
 }
 
 /** The store counts what it could not save; this adds what was left out before reaching it. */
