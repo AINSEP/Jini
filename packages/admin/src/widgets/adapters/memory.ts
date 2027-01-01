@@ -121,12 +121,12 @@ function memoryBlocks(
     async separateBlock(input, options = {}) {
       options.signal?.throwIfAborted();
       const uses = usage[resolve(input.id).widget.id];
-      if (!uses) return fail('NOT_FOUND', 'Unknown use');
+      if (!uses) fail('NOT_FOUND', 'Unknown use');
       const index = uses.references.findIndex(ref =>
         (ref.hostEntryId ?? ref.sourceEntryId) === input.hostEntryId &&
         (input.placementId !== undefined ? ref.placementId === input.placementId : ref.occurrence === input.occurrence));
-      if (index < 0) return fail('NOT_FOUND', 'Unknown use');
-      if (uses.references[index]!.baseVersion !== input.baseVersion) return fail('WIDGETS_VERSION_CONFLICT', 'Page version conflict');
+      if (index < 0) fail('NOT_FOUND', 'Unknown use');
+      if (uses.references[index]!.baseVersion !== input.baseVersion) fail('WIDGETS_VERSION_CONFLICT', 'Page version conflict');
       uses.references.splice(index, 1);
       uses.count -= 1;
       for (const ref of uses.references) {

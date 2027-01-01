@@ -153,6 +153,7 @@ function matchesAnswer({ field, op, value }: RouteCondition, data: FormSubmissio
     case "notEmpty": return values.length !== 0;
     case "equals": return values.includes(value);
     case "notEquals": return !values.includes(value);
+    default: return false;
   }
 }
 
