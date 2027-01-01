@@ -1,7 +1,7 @@
 {
   "revision": "632c735c304bad4d0cdda487811a822b701a6e0a",
   "parts": 34,
-  "reported": 20,
+  "reported": 23,
   "statuses": [
     {
       "id": "admin-1",
@@ -99,28 +99,43 @@
       "testOutcome": "failure"
     },
     {
+      "id": "group-10",
+      "buildOutcome": "success",
+      "testOutcome": "failure"
+    },
+    {
       "id": "group-11",
       "buildOutcome": "success",
       "testOutcome": "failure"
+    },
+    {
+      "id": "packages-agent-door",
+      "buildOutcome": "success",
+      "testOutcome": "success"
+    },
+    {
+      "id": "packages-computer-use",
+      "buildOutcome": "success",
+      "testOutcome": "success"
     }
   ],
-  "missingMaps": 21,
-  "files": 7009,
+  "missingMaps": 16,
+  "files": 7137,
   "total": {
     "lines": {
-      "covered": 440804,
-      "total": 448386,
-      "pct": 98.31
+      "covered": 447757,
+      "total": 455613,
+      "pct": 98.28
     },
     "branches": {
-      "covered": 187670,
-      "total": 194065,
-      "pct": 96.7
+      "covered": 190939,
+      "total": 197522,
+      "pct": 96.67
     },
     "functions": {
-      "covered": 46235,
-      "total": 47437,
-      "pct": 97.47
+      "covered": 47051,
+      "total": 48295,
+      "pct": 97.42
     }
   },
   "packages": {
@@ -139,6 +154,23 @@
         "covered": 7339,
         "total": 7555,
         "pct": 97.14
+      }
+    },
+    "agent-door": {
+      "lines": {
+        "covered": 1472,
+        "total": 1553,
+        "pct": 94.78
+      },
+      "branches": {
+        "covered": 638,
+        "total": 724,
+        "pct": 88.12
+      },
+      "functions": {
+        "covered": 165,
+        "total": 173,
+        "pct": 95.38
       }
     },
     "agent-plugins": {
@@ -292,6 +324,23 @@
         "covered": 8220,
         "total": 8346,
         "pct": 98.49
+      }
+    },
+    "computer-use": {
+      "lines": {
+        "covered": 1021,
+        "total": 1147,
+        "pct": 89.01
+      },
+      "branches": {
+        "covered": 547,
+        "total": 588,
+        "pct": 93.03
+      },
+      "functions": {
+        "covered": 177,
+        "total": 201,
+        "pct": 88.06
       }
     },
     "cookie-consent": {
@@ -532,6 +581,23 @@
         "pct": 99.29
       }
     },
+    "protocol": {
+      "lines": {
+        "covered": 1639,
+        "total": 1702,
+        "pct": 96.3
+      },
+      "branches": {
+        "covered": 695,
+        "total": 715,
+        "pct": 97.2
+      },
+      "functions": {
+        "covered": 139,
+        "total": 149,
+        "pct": 93.29
+      }
+    },
     "provider-plugins": {
       "lines": {
         "covered": 10912,
@@ -547,6 +613,40 @@
         "covered": 1501,
         "total": 1556,
         "pct": 96.47
+      }
+    },
+    "registry": {
+      "lines": {
+        "covered": 1859,
+        "total": 1861,
+        "pct": 99.89
+      },
+      "branches": {
+        "covered": 907,
+        "total": 938,
+        "pct": 96.7
+      },
+      "functions": {
+        "covered": 208,
+        "total": 208,
+        "pct": 100
+      }
+    },
+    "sandbox": {
+      "lines": {
+        "covered": 962,
+        "total": 964,
+        "pct": 99.79
+      },
+      "branches": {
+        "covered": 482,
+        "total": 492,
+        "pct": 97.97
+      },
+      "functions": {
+        "covered": 127,
+        "total": 127,
+        "pct": 100
       }
     },
     "search": {

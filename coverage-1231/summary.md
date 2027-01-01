@@ -2,18 +2,21 @@
 
 632c735c304bad4d0cdda487811a822b701a6e0a
 
-20 of 34 parts reported. 20 reported failures. 21 coverage maps missing or invalid.
+23 of 34 parts reported. 21 reported failures. 16 coverage maps missing or invalid.
 
 Totals cover available workflow maps only. They omit commerce, examples and sources absent from those maps. A dash means no items were counted.
 
 | Package | Lines | Branches | Functions |
 |---|---:|---:|---:|
-| Combined | 98.31% (440804/448386) | 96.7% (187670/194065) | 97.47% (46235/47437) |
+| Combined | 98.28% (447757/455613) | 96.67% (190939/197522) | 97.42% (47051/48295) |
+| computer-use | 89.01% (1021/1147) | 93.03% (547/588) | 88.06% (177/201) |
 | sidecar | 89.34% (1726/1932) | 97.03% (916/944) | 90.44% (246/272) |
+| agent-door | 94.78% (1472/1553) | 88.12% (638/724) | 95.38% (165/173) |
 | core | 94.8% (22898/24154) | 94.84% (10705/11288) | 95.67% (2607/2725) |
 | provider-plugins | 94.94% (10912/11493) | 92.6% (5558/6002) | 96.47% (1501/1556) |
 | observability | 95.89% (13206/13772) | 92.38% (6656/7205) | 94.46% (1824/1931) |
 | agent-runtime | 95.93% (22972/23947) | 95.48% (12585/13181) | 95.35% (2705/2837) |
+| protocol | 96.3% (1639/1702) | 97.2% (695/715) | 93.29% (139/149) |
 | devops | 96.78% (23801/24594) | 95.67% (13903/14532) | 97.59% (3077/3153) |
 | platform | 97% (15612/16095) | 96.73% (8897/9198) | 98.16% (2139/2179) |
 | cli | 97.38% (1190/1222) | 99.58% (711/714) | 98.44% (126/128) |
@@ -34,6 +37,8 @@ Totals cover available workflow maps only. They omit commerce, examples and sour
 | integrations | 99.6% (14243/14300) | 98.79% (6871/6955) | 99.7% (1663/1668) |
 | artifacts | 99.63% (814/817) | 98.17% (428/436) | 100% (94/94) |
 | infra | 99.65% (1966/1973) | 96.67% (1017/1052) | 99.68% (307/308) |
+| sandbox | 99.79% (962/964) | 97.97% (482/492) | 100% (127/127) |
+| registry | 99.89% (1859/1861) | 96.7% (907/938) | 100% (208/208) |
 | analytics | 100% (1140/1140) | 99.72% (708/710) | 100% (156/156) |
 | cms/forms | 100% (557/557) | 100% (220/220) | 100% (47/47) |
 | diagnostics | 100% (32/32) | — | — |
