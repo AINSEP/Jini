@@ -705,6 +705,9 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   keepsSavedModel?: boolean;
   /** A definition may require scoped catalog evidence before accepting an explicit model. */
   validateLaunchModel?: (required: { model: string; catalog: ModelCatalogSnapshot }) => string | null;
+  /** The model the CLI's own record says a session last ran on, for a host that saved none.
+   * Reads that one field within fixed bounds; `undefined` when the record does not say. */
+  readSessionModel?: (required: { sessionId: string; env: RuntimeEnv }) => Promise<string | undefined>;
   // When `true`, the caller trusts this adapter's CLI to carry its own
   // multi-turn conversation memory across spawn invocations. A chat
   // composer built on this package should skip resending the rendered

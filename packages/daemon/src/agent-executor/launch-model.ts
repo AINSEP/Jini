@@ -1,4 +1,4 @@
-import { RuntimeSelectionError, type LaunchModelDefaults, verifiedOfferPolicy, type ModelCatalogSnapshot, type ModelDiscoveryContext, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import { ResumedModelUnknownError, RuntimeSelectionError, type LaunchModelDefaults, verifiedOfferPolicy, type ModelCatalogSnapshot, type ModelDiscoveryContext, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { timeStartupWork } from '@jini-ai/core/contracts/runtime';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { AgentExecutorRunInput } from './contracts.js';
@@ -12,12 +12,18 @@ function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorR
   return {
     executable: launch.launchPath, cwd: input.cwd, env: spawnEnv,
     ...(input.model && input.model !== 'default' ? { model: input.model } : {}),
-    ...(input.resumedModelWasDefault && input.resumeSessionId && input.resumedModelId
-      ? { resumedModelId: input.resumedModelId, resumedModelWasDefault: true } : {}),
+    ...resumedModelContext(input),
     ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
     ...(input.settingSources ? { settingSources: input.settingSources } : {}),
     ...(input.settings ? { settings: input.settings } : {}),
   };
+}
+
+function resumedModelContext({ agentId, resumeSessionId, resumedModelId, resumedModelWasDefault }: AgentExecutorRunInput): Pick<ModelDiscoveryContext, 'resumedModelId' | 'resumedModelWasDefault'> {
+  if (!resumeSessionId) return {};
+  // OpenCode picks its own default, so only the id it once chose means anything to it.
+  if (verifiedOfferPolicy(agentId) && !(resumedModelId && resumedModelWasDefault)) return {};
+  return { ...(resumedModelId ? { resumedModelId } : {}), ...(resumedModelWasDefault ? { resumedModelWasDefault } : {}) };
 }
 
 type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { keepCliDefaults?: boolean; selectionSource?: 'discovery' };
@@ -25,11 +31,11 @@ type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: Agen
 /** Pin known choices before the launch environment is scoped to the provider. */
 export function prepareLaunchModel(input: LaunchSelectionInput, defaults: LaunchModelDefaults) {
   const policy = verifiedOfferPolicy(input.agentId);
-  if (!policy) return;
   const resumed = !input.resumedModelWasDefault && input.resumeSessionId ? input.resumedModelId : undefined;
-  const chosen = [input.model, resumed, policy.hostDefault(defaults)].find(id => id?.trim() && id !== 'default');
+  const chosen = [input.model, resumed, policy?.hostDefault(defaults)].find(id => id?.trim() && id !== 'default');
+  // A CLI resumed without a model can switch to its current default, so the session's own one is named.
   if (chosen) input.model = chosen;
-  else delete input.model;
+  else if (policy) delete input.model;
 }
 
 function usesCliModel({ input, def, trace }: {
@@ -85,7 +91,7 @@ export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
     return selection.catalog;
   } catch (error) {
     // Only the shared validator's deliberately public refusal may supply a detail.
-    return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_MODEL_UNRESOLVED', cause: error, message: error instanceof RuntimeSelectionError ? `AgentExecutor: ${errorMessageOf({ error })}` : 'AgentExecutor: choose a concrete model and supported effort from this agent’s model list; the selection could not be resolved for this launch.' });
+    return scope.failBeforeSpawn({ runId: input.runId, code: error instanceof ResumedModelUnknownError ? error.code : 'AGENT_MODEL_UNRESOLVED', cause: error, message: error instanceof RuntimeSelectionError ? `AgentExecutor: ${errorMessageOf({ error })}` : 'AgentExecutor: choose a concrete model and supported effort from this agent’s model list; the selection could not be resolved for this launch.' });
   }
 }
 
