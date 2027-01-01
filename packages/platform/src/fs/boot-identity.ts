@@ -1,4 +1,4 @@
-import { linuxBootIdentity } from "../core/boot-identity.js";
+import { linuxBootIdentity } from "../core/linux-boot-identity.js";
 import type { BootIdentity } from "@jini-ai/core/contracts/runtime";
 import { execFileSync } from "node:child_process";
 import { windowsPowerShell } from "../windows-system-tools.js";
