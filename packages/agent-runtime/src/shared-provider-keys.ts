@@ -19,6 +19,7 @@ export interface ProviderSecret {
   uses: readonly string[];
   savedAt: string | null;
   envName?: string;
+  sourceAgent?: string;
   label?: string;
 }
 export interface SharedProviderKeyDeps {
@@ -48,7 +49,7 @@ export function legacyCliKey(input: {
 }): ProviderSecret {
   return {
     id: input.id, providerId: input.providerId, baseUrl: null, value: input.value,
-    envName: input.envName, uses: [input.agentId], savedAt: input.savedAt ?? null,
+    envName: input.envName, sourceAgent: input.agentId, uses: [input.agentId], savedAt: input.savedAt ?? null,
   };
 }
 
@@ -71,12 +72,22 @@ function selected(rows: readonly ProviderSecret[], id: string) {
   return required(rows.find(row => row.id === id));
 }
 
+function keyRecord(deps: SharedProviderKeyDeps, row: ProviderSecret) {
+  if (!row.sourceAgent) return true;
+  const provider = deps.tables[row.sourceAgent]?.find(p => p.providerId === row.providerId);
+  if (!provider) return true;
+  const match = providerKeyFields({ provider }).find(field => field.envName === row.envName);
+  return match?.secret !== false;
+}
+
 function fieldFor(deps: SharedProviderKeyDeps, row: ProviderSecret, agent: string) {
   const provider = deps.tables[agent]?.find(p => p.providerId === row.providerId);
   if (!provider) return undefined;
   const fields = providerKeyFields({ provider });
   if (row.envName && fields.some(f => f.envName === row.envName)) return row.envName;
-  return fields.length === 1 && fields[0]?.secret ? fields[0].envName : undefined;
+  if (!keyRecord(deps, row)) return undefined;
+  const secrets = fields.filter(field => field.secret);
+  return secrets.length === 1 ? secrets[0]?.envName : undefined;
 }
 
 function available(deps: SharedProviderKeyDeps, row: ProviderSecret) {
@@ -96,6 +107,10 @@ function toggle(row: ProviderSecret, use: string, enabled: boolean) {
 
 export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
   const { records } = deps;
+  const managed = (row: ProviderSecret) => keyRecord(deps, row);
+  function find(rows: readonly ProviderSecret[], id: string) {
+    return selected(rows.filter(managed), id);
+  }
   function metadata(row: ProviderSecret): SavedApiKey {
     const { id, providerId, savedAt } = row;
     const preset = deps.providers.find(p => p.providerId === providerId);
@@ -104,16 +119,16 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
   }
   function update(id: string, edit: (row: ProviderSecret) => ProviderSecret) {
     return safe(() => records.change(rows => {
-      const target = selected(rows, id);
+      const target = find(rows, id);
       return rows.map(row => row === target ? edit(row) : row);
     }));
   }
   const port: ApiKeysPort = {
-    list: () => safe(async () => (await records.read()).map(metadata)),
+    list: () => safe(async () => (await records.read()).filter(managed).map(metadata)),
     add: ({ providerId, value }) => safe(async () => {
       const preset = required(deps.providers.find(p => p.providerId === providerId));
       const row: ProviderSecret = {
-        id: randomUUID(), providerId, baseUrl: preset.baseUrl, value: credential(value),
+        id: randomUUID(), providerId, label: preset.label, baseUrl: preset.baseUrl, value: credential(value),
         savedAt: new Date().toISOString(), uses: [],
       };
       row.uses = available(deps, row).filter(use => ['chat','opencode','opencode-acp'].includes(use));
@@ -126,12 +141,12 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
       if (typeof enabled !== 'boolean' || !available(deps, row).includes(use)) throw new Error('Invalid');
       return toggle(row, use, enabled);
     }),
-    check: ({ id }) => safe(async () => await deps.check(selected(await records.read(), id)) === true),
+    check: ({ id }) => safe(async () => await deps.check(find(await records.read(), id)) === true),
     remove: ({ id }) => safe(async () => {
-      const before = selected(await records.read(), id);
+      const before = find(await records.read(), id);
       if (!await deps.approveDelete(metadata(before))) return false;
       await records.change(rows => {
-        const current = selected(rows, id);
+        const current = find(rows, id);
         if (current.value !== before.value || current.providerId !== before.providerId) throw new Error('Changed');
         return rows.filter(row => row !== current);
       });

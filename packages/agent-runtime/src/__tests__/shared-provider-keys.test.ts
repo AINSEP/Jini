@@ -149,3 +149,33 @@ it('offers the native subscription assistants only for their provider and only o
     expect(await launch(agent)).toEqual({ [name]: value });
   }
 });
+
+it('does not treat a CLI region or host setting as a chat key', async () => {
+  const rows = ['RESOURCE_NAME', 'EXAMPLE_API_KEY'].map(envName =>
+    legacyCliKey({ id: envName, envName, agentId: 'opencode', providerId, value: envName + '-value' }));
+  const { port, savedKeysFor } = createSharedProviderKeys({
+    providers: [{ providerId, baseUrl, label: 'Example' }],
+    tables: { opencode: [{ ...provider, fields: [
+      { envName: 'RESOURCE_NAME', label: 'Resource', secret: false, required: true },
+      { envName: 'EXAMPLE_API_KEY', label: 'Key', secret: true, required: true },
+    ] }], other: [provider] },
+    records: { read: async () => rows, change: async edit => { rows.splice(0, rows.length, ...edit(rows)); } },
+    check: async () => false, approveDelete: async () => false,
+  });
+  expect((await port.list()).map(key => key.id)).toEqual(['EXAMPLE_API_KEY']);
+  await expect(port.switchUse({ id: 'RESOURCE_NAME', use: 'chat', enabled: true })).rejects.toThrow();
+  expect(await savedKeysFor({ providerId, baseUrl })({ agentId: 'opencode', providerId,
+    names: rows.map(row => row.id) }, { signal: new AbortController().signal })).toEqual({
+    RESOURCE_NAME: 'RESOURCE_NAME-value', EXAMPLE_API_KEY: 'EXAMPLE_API_KEY-value',
+  });
+});
+
+it('retains the selected preset label when persisting and never widens a custom destination', async () => {
+  const { rows, port } = setup();
+  await port.add({ providerId, value });
+  expect(rows[0]?.label).toBe('Example');
+  const custom = setup(legacyChatKeys({ providerId: null, baseUrl: 'https://custom.test', model: '',
+    protocol: 'openai', apiKey: value }));
+  expect((await custom.port.list())[0]?.availableUses).toEqual(['chat']);
+  expect(await custom.chatKey({ providerId: 'custom', baseUrl })).toBeUndefined();
+});
