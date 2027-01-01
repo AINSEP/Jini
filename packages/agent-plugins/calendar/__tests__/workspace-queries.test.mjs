@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createSqliteCalendarStore } from '../lib/sqlite-store.mjs';
@@ -58,4 +61,30 @@ test('a daily event at a missing wall time skips the spring gap', async () => {
   await store.create({ event: { ...daily, recurrence: { timing, timeZone } } });
   const { events } = await store.listOccurrences(range);
   assert.deepEqual(events.map(event => event.start), ['2026-03-09T06:30:00.000Z']);
+});
+
+test('daily all-day leave still blocks meetings when its rule time falls in a clock gap', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'calendar-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'events.db');
+  const first = new DatabaseSync(path);
+  const timing = { kind: 'daily', time: '02:30' };
+  try {
+    await createSqliteCalendarStore({ db: first, workspaceId: 'one' }).create({ event: {
+      title: 'Leave', start: '2026-03-07', end: '2026-03-08', allDay: true,
+      recurrence: { timing, timeZone },
+      exceptions: [{ kind: 'cancelled', originalStart: '2026-03-09' }],
+    } });
+  } finally { first.close(); }
+  const db = new DatabaseSync(path);
+  t.after(() => db.close());
+  const store = createSqliteCalendarStore({ db, workspaceId: 'one' });
+  const window = { start: '2026-03-08T05:00:00Z', end: '2026-03-09T05:00:00Z', timeZone };
+  assert.deepEqual((await store.listOccurrences(window)).events.map(row => row.start), ['2026-03-08']);
+  assert.deepEqual((await store.freeBusy(window)).busy, [
+    { start: '2026-03-08T05:00:00.000Z', end: '2026-03-09T04:00:00.000Z' },
+  ]);
+  assert.deepEqual((await store.findTime({ ...window, durationMinutes: 60 })).slots, [
+    { start: '2026-03-09T04:00:00.000Z', end: '2026-03-09T05:00:00.000Z' },
+  ]);
 });

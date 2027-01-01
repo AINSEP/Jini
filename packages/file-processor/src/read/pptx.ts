@@ -4,9 +4,9 @@ import { pageText } from '../base/content.js';
 import { resolveLimits } from '../base/limits.js';
 import { guardOfficeArchive } from '../base/office-archive.js';
 import { matchesDocxRaster } from './docx-html.js';
-import { childAt, isFalse } from './office-xml.js';
+import { childAt, descendants, isFalse, type XmlElement } from './office-xml.js';
 import { createPartLoader, linkedPart, listedParts, type LoadPart, type PptxPart } from './pptx-package.js';
-import { paletteOf, paragraphs, placedShapes, placeholderOf, readSurface, textStyle, themeColors, type Palette, type PptxSurface, type PptxTextStyle } from './pptx-shapes.js';
+import { paletteOf, placedShapes, placeholderOf, readSurface, textStyle, themeColors, type Palette, type PptxSurface, type PptxTextStyle } from './pptx-shapes.js';
 import { describePptx } from './pptx-text.js';
 
 export type { PptxBox, PptxShape, PptxSurface, PptxTextAlign, PptxTextStyle } from './pptx-shapes.js';
@@ -85,6 +85,16 @@ async function readTheme({ master, size, load, claimed, palettes }: Scope & { ma
     ...readSurface({ part: master, size, palette }), layouts: layouts.map(part => ({ ...layoutName(part), key: part.path, ...readSurface({ part, size, palette }) })) };
 }
 
+// Notes use line breaks and blank paragraphs to separate cues, including breaks inside a single run.
+function noteLines(element: XmlElement): string[] {
+  const lines = descendants({ element, name: 'p' }).flatMap(paragraph => {
+    const text = paragraph.children.map(run =>
+      run.name === 'br' ? '\n' : childAt({ element: run, path: ['t'] })?.text ?? '').join('');
+    return text.split(/\r\n?|\n/u);
+  });
+  return lines.some(line => line.trim()) ? lines : [];
+}
+
 async function readNotes({ slide, load, claimed }: Scope & { slide: PptxPart }): Promise<string[]> {
   const notes = await linkedPart({ part: slide, type: 'notesSlide', load });
   // A notes page belongs to one slide.
@@ -92,7 +102,7 @@ async function readNotes({ slide, load, claimed }: Scope & { slide: PptxPart }):
   claimed.add(notes.path);
   // A notes page also repeats the slide picture and number. Only its text placeholder holds notes.
   return placedShapes(childAt({ element: notes.root, path: ['cSld', 'spTree'] }))
-    .filter(({ shape }) => placeholderOf(shape) === 'text').flatMap(({ shape }) => paragraphs(shape));
+    .filter(({ shape }) => placeholderOf(shape) === 'text').flatMap(({ shape }) => noteLines(shape));
 }
 
 async function readSlide({ slide, ...scope }: Scope & { slide: PptxPart }): Promise<PptxSlideContent> {

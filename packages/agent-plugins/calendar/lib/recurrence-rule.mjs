@@ -101,14 +101,18 @@ export function compile(recurrence, allowEpoch = false) {
 }
 
 function* onDay(rule, day, first, floating) {
+  // A floating date exists even when the scheduled wall time falls in a DST gap.
+  if (floating) {
+    yield day;
+    return;
+  }
   for (const offset of rule.offsets) {
     const counter = day + offset;
     if (counter < first) continue;
     // An empty result skips a gap. In a fold only the earlier instant counts.
     const [instant] = (rule.clock?.wallCandidates ?? wallCandidates)(new Date(counter).toISOString().slice(0, -1), rule.zone);
     if (instant === undefined) continue;
-    yield floating ? day : instant;
-    if (floating) return;
+    yield instant;
   }
 }
 

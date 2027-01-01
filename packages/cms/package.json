@@ -2434,6 +2434,7 @@
     "better-sqlite3": "^13.0.0",
     "express": "^4.21.0",
     "fast-check": "4.3.0",
+    "jszip": "3.10.2",
     "kysely": "^0.29.6",
     "mammoth": "^1.13.0",
     "pdfjs-dist": "6.5.438",
@@ -2446,6 +2447,7 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
+    "@jini-ai/file-processor": "workspace:^",
     "@noble/hashes": "^2.4.0",
     "@sindresorhus/slugify": "^3.0.1",
     "image-size": "2.3.0",

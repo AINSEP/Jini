@@ -1,3 +1,6 @@
+import { Readable } from "node:stream";
+import { abortable } from "@jini-ai/core/provider-entry";
+import { orFallback } from "@jini-ai/core/errors/idioms";
 import { createHash } from "node:crypto";
 import type * as nodeFs from "node:fs/promises";
 import { join } from "node:path";
@@ -30,6 +33,30 @@ function extendSniffPrefix({ prefix, length, chunk }: { prefix: Buffer | undefin
   return length + head.length;
 }
 
+// A source can stop sending without closing. Cancellation must wake the pending read
+// before we can close the partial file and release its temporary directory.
+async function* stagedChunks(chunks: AsyncIterable<Uint8Array>, signal?: AbortSignal) {
+  if (!signal) return yield* chunks;
+  const iterator = chunks[Symbol.asyncIterator]();
+  let complete = false;
+  try {
+    while (true) {
+      const next = await abortable(signal, () => iterator.next());
+      if (next.done) {
+        complete = true;
+        return;
+      }
+      yield next.value;
+    }
+  } finally {
+    if (signal.aborted) {
+      if (chunks instanceof Readable) chunks.destroy();
+      // Async generators queue return() behind a pending next(). Never wait on it during cancellation.
+      void orFallback({ work: () => iterator.return?.(), fallback: undefined, step: 'cancel staged file input' });
+    } else if (!complete) await iterator.return?.();
+  }
+}
+
 /** Copies only bounded input and retains just enough prefix bytes for the final type sniff. */
 async function copyStagedInput({ file, chunks, byteLength, cap, prefix, hash, onProgress, signal }: {
   file: nodeFs.FileHandle; chunks: AsyncIterable<Uint8Array>; byteLength: number | undefined; cap: number;
@@ -38,7 +65,7 @@ async function copyStagedInput({ file, chunks, byteLength, cap, prefix, hash, on
 }): Promise<{ length: number; prefixLength: number }> {
   let length = 0;
   let prefixLength = 0;
-  for await (const chunk of chunks) {
+  for await (const chunk of stagedChunks(chunks, signal)) {
     signal?.throwIfAborted();
     length += chunk.byteLength;
     if (byteLength !== undefined && length > byteLength) throw new Error("staged source length mismatch");

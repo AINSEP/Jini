@@ -26,7 +26,10 @@ export function createMammothDocumentTextExtractor({ archiveReader }: { archiveR
     try {
       signal?.throwIfAborted();
       // Raw-text mode accepts bytes only; Mammoth keeps external file access disabled by default.
-      const { value } = await sdk.extractRawText({ buffer: Buffer.from(bytes) });
+      const { convertVerifiedDocxEquations } = await import('@jini-ai/file-processor/read/docx');
+      const buffer = await convertVerifiedDocxEquations({ bytes: Buffer.from(bytes) });
+      signal?.throwIfAborted();
+      const { value } = await sdk.extractRawText({ buffer });
       signal?.throwIfAborted();
       return boundDocumentText({ text: value, maxCharacters: limits.maxCharacters });
     } catch (cause) {

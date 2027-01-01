@@ -120,3 +120,18 @@ describe('pptxExtractor', () => {
     expect(await read(bytes)).toMatchObject({ ok: true, content: { text: expect.stringContaining('19 pt, bold, text #EEFFAA:\n    Revenue') } });
   });
 });
+
+it('reopens speaker cues with their line breaks, blank lines and indentation', async () => {
+  const notes = 'R&D update\n\n  Pause for questions\nShow totals';
+  const { bytes } = await pptxExporter.write({ document: [{ title: 'Review', notes }], limits: {} });
+  const { slides } = await readPptx({ bytes });
+  expect(slides[0]!.notes.join('\n')).toBe(notes);
+});
+
+it('keeps soft breaks and empty paragraphs in the notes placeholder', async () => {
+  const path = 'ppt/notesSlides/notes2.xml';
+  const xml = String(templateParts[path]).replace('Thank the team',
+    'First</a:t></a:r><a:br/><a:r><a:t>Second</a:t></a:r></a:p><a:p/><a:p><a:r><a:t>Last');
+  const { slides } = await readPptx({ bytes: await pptxTemplate({ [path]: xml }) });
+  expect(slides[0]!.notes.join('\n')).toBe('First\nSecond\n\nLast');
+});
