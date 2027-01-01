@@ -73,6 +73,7 @@ type Tx = RevisionedTransaction<WorkbookRow, WorkbookRef>;
 export interface WorkbookAdapters {
   sheetLimits?: SheetLimits;
   sheets?: Sheets;
+  onCalculationFailure?: (failure: { error: unknown; step: string }) => void;
   calculate?: (document: SheetDocument) => Promise<SheetDocument>;
   /** Allow row and column deletions to leave #REF! in surviving formulas. */
   allowBrokenReferences?: boolean | undefined;
@@ -159,14 +160,14 @@ function missingResults(content: WorkbookContent, sheet: string | undefined) {
     .map(cell => `${tab.name}!${columnName(cell.column)}${cell.row + 1}`);
 }
 
-async function prepareCsv(content: WorkbookContent, sheet: string | undefined, calculate: WorkbookAdapters['calculate']) {
+async function prepareCsv(content: WorkbookContent, sheet: string | undefined, { calculate, onCalculationFailure }: WorkbookAdapters) {
   let missing = missingResults(content, sheet);
   if (missing.length && calculate) {
     // Keep the saved values and identify every blank formula result in the exported tab.
     const result = await orFallback({ step: 'Calculate workbook for CSV', fallback: { content, missing }, work: async () => {
       const calculated = { ...content, workbook: await calculate(structuredClone(content.workbook)) };
       return { content: calculated, missing: missingResults(calculated, sheet) };
-    } });
+    } }, { observe: failure => onCalculationFailure?.(failure) });
     content = result.content;
     missing = result.missing;
   }
@@ -229,7 +230,7 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
       const original = current.row.original?.mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         ? current.row.original.bytes : undefined;
       const { content, warnings } = input.format === 'csv'
-        ? await prepareCsv(current.row.accepted, input.sheet, adapters.calculate)
+        ? await prepareCsv(current.row.accepted, input.sheet, adapters)
         : { content: current.row.accepted, warnings: xlsxExportWarnings(current.row.accepted.workbook.grid) };
       const { bytes, mime } = await required(adapters.encode, 'export')({
         content, format: input.format, sheet: input.sheet, original,

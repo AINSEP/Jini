@@ -212,10 +212,13 @@ describe('XLSX export of the new formatting', () => {
 });
 
 it.each(['available', 'absent', 'failed'])('exports uncached formulas with calculation %s', async mode => {
+  const failures: unknown[] = [];
+  const failure = new Error('Calculation failed');
   const port = createWorkbookPort(createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets'), {
     encode: encodeWorkbook(processor),
+    onCalculationFailure: ({ error }) => { failures.push(error); },
     ...(mode === 'available' && { calculate: calculateWorkbook }),
-    ...(mode === 'failed' && { calculate: async () => { throw new Error('Calculation failed'); } }),
+    ...(mode === 'failed' && { calculate: async () => { throw failure; } }),
   });
   await port.create({ ref, title: 'Budget', workbook: { format: 'xlsx', worksheets: [
     { name: 'Totals', rows: 1, columns: 2, cells: [
@@ -223,6 +226,8 @@ it.each(['available', 'absent', 'failed'])('exports uncached formulas with calcu
     ] },
   ] } });
   const file = await port.export({ ref, format: 'csv' });
+  expect(failures).toHaveLength(mode === 'failed' ? 1 : 0);
+  if (mode === 'failed') expect(failures[0]).toBe(failure);
   if (mode === 'available') {
     expect(new TextDecoder().decode(file.bytes)).toContain('3,6');
     expect(file.warnings).toBeUndefined();
