@@ -63,6 +63,10 @@ describe('platform OS helper import isolation', () => {
     // Restart policy for a caller-owned helper, re-exported by the process entry. It loads only core leaves
     // already listed above: the host's ports start, time and schedule the child.
     platform('process/helper-supervisor'),
+    // The process entry owns launch directory cleanup. Its boot and errno probes are leaf modules.
+    platform('core/launch-temp'),
+    platform('core/linux-boot-identity'),
+    platform('fs/errno'),
   ];
   const owners: Record<string, string[]> = {
     command: commandFiles,
@@ -86,6 +90,16 @@ describe('platform OS helper import isolation', () => {
     expect(entry?.dependencies).toEqual(dependencies);
     expect(audit.findings.filter(finding => finding.package === '@jini-ai/platform'
       && finding.subpath === `./${name}` && (finding.kind === 'a' || finding.kind === 'resolution'))).toEqual([]);
+  });
+  it('confines launch directory ownership to direct platform helpers', () => {
+    const imports = (name: string) => extractImports({ absFilePath: repoRoot + platform(name) })
+      .filter(ref => !ref.typeOnly && !ref.specifier.startsWith('node:'))
+      .map(ref => ref.specifier).sort();
+    expect(imports('core/launch-temp')).toEqual([
+      '../fs/errno.js', '../windows-system-tools.js', './linux-boot-identity.js',
+    ]);
+    expect(imports('core/linux-boot-identity')).toEqual([]);
+    expect(imports('fs/errno')).toEqual([]);
   });
   it('keeps the tsx lookup in the checkout-only sibling of the process launcher', () => {
     const specifiers = (file: string) => extractImports({ absFilePath: `${repoRoot}packages/platform/src/process/${file}` })
