@@ -1,8 +1,10 @@
+import { staticDef } from './static-model-fixture.js';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { checkModelFallbackFreshness } from '../check-model-fallback-freshness.js';
 
 it('guards Antigravity against newly reported models missing from its fallback', async () => {
+  expect(staticDef.fallbackModels.map(model => model.id)).not.toContain('gemini-next-argon-high');
   const violations = await checkModelFallbackFreshness({
     guarded: [{ agentId: 'antigravity', file: 'defs/antigravity/index.ts', liveSource: 'antigravity-catalog',
       modulePath: fileURLToPath(new URL('./static-model-fixture.ts', import.meta.url)), exportName: 'staticDef' }],
