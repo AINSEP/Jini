@@ -67,6 +67,10 @@ function missingModule({ code, message }) {
   return { specifier, peer: specifier ? packageName({ specifier: raw }) : undefined };
 }
 
+// Optional adapters can wrap the resolution error with setup guidance. Only a block
+// issued by this probe can identify a deliberately withheld peer through a wrapper.
+const withheld = new WeakSet();
+
 function blockUnadmittedPeers({ name, blocked }) {
   const peers = new Set(blocked);
   const owner = pathToFileURL(join(process.cwd(), 'node_modules', name) + '/').href;
@@ -74,7 +78,9 @@ function blockUnadmittedPeers({ name, blocked }) {
   registerHooks({ resolve(specifier, context, nextResolve) {
     const peer = packageName({ specifier });
     if (!peers.has(peer) || !context.parentURL?.startsWith(owner)) return nextResolve(specifier, context);
-    throw Object.assign(new Error(`Cannot find package '${specifier}'`), { code: 'ERR_MODULE_NOT_FOUND', blockedPeer: peer });
+    const error = Object.assign(new Error(`Cannot find package '${specifier}'`), { code: 'ERR_MODULE_NOT_FOUND', blockedPeer: peer });
+    withheld.add(error);
+    throw error;
   } });
 }
 
@@ -110,6 +116,7 @@ function failedSpecifier({ error, message, entry }) {
 function importFailure({ error, subpath, specifier: entry, requireMode, asset }) {
   const mode = asset ? 'asset' : requireMode ? 'require' : 'import';
   const code = importCode({ error, asset });
+  if (code === 'ERR_MODULE_NOT_FOUND' && withheld.has(error.cause)) error = error.cause;
   const message = typeof error?.message === 'string' ? error.message : '';
   const { peer, specifier } = missingModule({ code, message });
   return { subpath, code, specifier: specifier ?? failedSpecifier({ error, message, entry }), mode, peer,

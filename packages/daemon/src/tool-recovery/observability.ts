@@ -64,13 +64,13 @@ function diagnosticStack(result: ToolExecutionResult, stack: string): string {
   return (redactSecrets({ input: result.error }) + '\n' + stack).slice(0, 32_768);
 }
 
-function maskedCause(error: unknown, copies: Map<unknown, Error>, mask: (text: string) => string,
-  result: ToolExecutionResult, primary: boolean): Error {
+function copyRecordedError(error: unknown, cause: Error | undefined, incident: string | undefined, mask: (text: string) => string) {
   const { message, stack } = redactThrownText({ error }, { causes: false });
-  const cause = error instanceof Error ? copies.get(error.cause) : undefined;
-  const copy = new Error(mask(message ?? 'Error'), cause ? { cause } : {});
+  const summary = mask(message ?? 'Error');
+  const label = incident ? `Error ${incident}: ${summary}` : summary;
+  const copy = new Error(label, cause ? { cause } : {});
   if (error instanceof Error) copy.name = exportSafeName(error.name) ?? 'Error';
-  if (stack) copy.stack = primary ? diagnosticStack(result, mask(stack)) : mask(stack);
+  if (stack) copy.stack = (incident ? `${label}\n${mask(stack)}` : mask(stack)).slice(0, 32_768);
   else delete copy.stack;
   return copy;
 }
@@ -82,7 +82,9 @@ function recordedFailure(result: ToolExecutionResult): Error {
     // The shared traversal bounds depth and handles cycles. Never substitute recorder frames.
     const copies = new Map<unknown, Error>();
     for (const { error } of errorChain({ error: source.error }).reverse()) {
-      const copy = maskedCause(error, copies, mask, result, error === source.error);
+      const cause = error instanceof Error ? copies.get(error.cause) : undefined;
+      const incident = error === source.error ? readToolErrorId({ result }) : undefined;
+      const copy = copyRecordedError(error, cause, incident, mask);
       copies.set(error, copy);
     }
     return copies.get(source.error);

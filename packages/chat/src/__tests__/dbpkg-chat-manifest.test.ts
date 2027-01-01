@@ -16,6 +16,8 @@ it('publishes every isolated extraction entry with its browser or universal clas
   expect(manifest.devDependencies).not.toHaveProperty('@jini-ai/db');
   expect(manifest.jini.optionalPeerEntries).not.toHaveProperty('@jini-ai/db');
   expect(manifest.peerDependenciesMeta).not.toHaveProperty('@jini-ai/db');
+  expect(manifest.devDependencies['@jini-ai/db']).toBeUndefined();
+  expect(manifest.jini.optionalPeerEntries['@jini-ai/db']).toBeUndefined();
   const expectedPeers = {
     'kysely': '^0.29.6',
     'react': '^18.3.0 || ^19.0.0',
