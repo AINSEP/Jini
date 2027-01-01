@@ -14,6 +14,7 @@ import type { McpHttpEndpoint } from '../contracts.js';
 type Frame = Record<string, any>;
 
 interface ScriptedTurn {
+  readonly model?: string | undefined;
   /** The run a stdio tool server was configured for, or the status an HTTP tool call got. */
   readonly tool: string | number | undefined;
   readonly session: 'new' | 'load';
@@ -83,15 +84,18 @@ function lines(stream: PassThrough, onLine: (line: string) => void) {
   });
 }
 
-function acpConversation(process: Child, env: NodeJS.ProcessEnv, turns: ScriptedTurn[], work: Work) {
+function acpConversation(process: Child, env: NodeJS.ProcessEnv, turns: ScriptedTurn[], work: Work, controls: boolean) {
+  let model = 'provider/paid';
+  const available = () => controls ? { models: { currentModelId: model, availableModels: [{ modelId: model }] } } : {};
   const send = (frame: Frame) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...frame }) + '\n');
   let session: Pick<ScriptedTurn, 'session' | 'sessionId'> = { session: 'new', sessionId: '' };
   const answers: Record<string, (frame: Frame) => Promise<Frame> | Frame> = {
     initialize: () => ({ protocolVersion: 1, agentCapabilities: { loadSession: true } }),
-    'session/new': () => { session = { session: 'new', sessionId: randomUUID() }; return { sessionId: session.sessionId }; },
-    'session/load': frame => { session = { session: 'load', sessionId: frame.params.sessionId }; return {}; },
+    'session/new': () => { session = { session: 'new', sessionId: randomUUID() }; return { sessionId: session.sessionId, ...available() }; },
+    'session/load': frame => { session = { session: 'load', sessionId: frame.params.sessionId }; return available(); },
+    'session/set_model': frame => { model = frame.params.modelId; return available(); },
     'session/prompt': async () => {
-      turns.push({ tool: await callTool(env), ...session });
+      turns.push({ tool: await callTool(env), model, ...session });
       await work(env);
       send({ method: 'session/update', params: { update: { sessionUpdate: 'agent_message_chunk', text: 'done' } } });
       return { stopReason: 'end_turn' };
@@ -109,13 +113,15 @@ type Work = (env: NodeJS.ProcessEnv) => Promise<void>;
 
 /** `loadsHook: false` is a CLI that skipped the plugin; it still answers and exits cleanly. `load`
  * replaces the plugin loading, and `work` runs inside each turn. */
-export function scriptedOpenCode({ loadsHook = true, exitCode = 0, load = loadHook, work = async () => {} }: {
-  loadsHook?: boolean; exitCode?: number; load?: Work; work?: Work;
+export function scriptedOpenCode({ controls = true, loadsHook = true, exitCode = 0, load = loadHook, work = async () => {} }: {
+  controls?: boolean; loadsHook?: boolean; exitCode?: number; load?: Work; work?: Work;
 } = {}): ScriptedOpenCode {
   const environments: NodeJS.ProcessEnv[] = [];
   const turns: ScriptedTurn[] = [];
-  const run = async (process: Child, env: NodeJS.ProcessEnv) => {
-    turns.push({ tool: await callTool(env), session: 'new', sessionId: 'run-session' });
+  const run = async (process: Child, env: NodeJS.ProcessEnv, args: readonly string[]) => {
+    const model = args.includes('-m') ? args[args.indexOf('-m') + 1] : undefined;
+    const resume = args.includes('-s') ? args[args.indexOf('-s') + 1] : undefined;
+    turns.push({ tool: await callTool(env), model, session: resume ? 'load' : 'new', sessionId: resume ?? 'run-session' });
     await work(env);
     process.stdout.write(JSON.stringify({ type: 'text', sessionID: 'run-session', part: { type: 'text', text: 'done' } }) + '\n');
     process.exit(exitCode);
@@ -125,8 +131,8 @@ export function scriptedOpenCode({ loadsHook = true, exitCode = 0, load = loadHo
     environments.push(env);
     const loaded = loadsHook ? load(env) : Promise.resolve();
     // A real CLI loads its plugins before it reads a request.
-    if (args.includes('acp')) void loaded.then(() => acpConversation(process, env, turns, work));
-    else process.stdin.on('end', () => void loaded.then(() => run(process, env))).resume();
+    if (args.includes('acp')) void loaded.then(() => acpConversation(process, env, turns, work, controls));
+    else process.stdin.on('end', () => void loaded.then(() => run(process, env, args))).resume();
     return process;
   } };
 }

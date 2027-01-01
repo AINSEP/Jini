@@ -23,7 +23,7 @@ import { markUnattendedRun } from '../run-approval-timing.js';
 import { overlayWithRuntimeGuidance } from './run-guidance.js';
 import { traceAgentLaunch } from './startup-timing.js';
 import { assertMcpServerName, requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
-import { selectRunModel } from './launch-model.js';
+import { prepareOpenCodeModel, selectRunModel } from './launch-model.js';
 import { applyImagePromptDelivery, type ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
   type SupportedStreamFormat,
@@ -239,6 +239,7 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   }
   // Lookup runs before the first await so a subsequent registry replacement cannot change this run's definition.
   const resolved = await resolveDefAndStreamFormat({ input, deps: { getAgentDef: (required) => scope.agentRuntime.defs.get(required), failBeforeSpawn: scope.failBeforeSpawn } });
+  prepareOpenCodeModel(input, scope.options.openCodeDefaultModel);
   await loadAgentBehavior({ scope, input });
   // Resolved after the person's preferences load, so their "no built-in tools" keeps the run restricted.
   input.permissionMode = defaultPermissionMode(input);
@@ -704,7 +705,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "readFolderGrants" | "personalToolApproval" | "readAgentBehavior" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "processRecorder" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "openCodeDefaultModel" | "readFolderGrants" | "personalToolApproval" | "readAgentBehavior" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "processRecorder" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });

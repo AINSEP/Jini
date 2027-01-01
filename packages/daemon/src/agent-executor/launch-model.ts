@@ -20,6 +20,19 @@ function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorR
 
 type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { keepCliDefaults?: boolean; selectionSource?: 'discovery' };
 
+export function openCodeTransport(id: string) {
+  return id === 'opencode' || id === 'opencode-acp';
+}
+
+/** Pin known choices before the launch environment is scoped to the provider. */
+export function prepareOpenCodeModel(input: LaunchSelectionInput, hostDefault?: string) {
+  if (!openCodeTransport(input.agentId)) return;
+  const resumed = input.resumeSessionId ? input.resumedModelId : undefined;
+  const chosen = [input.model, resumed, hostDefault].find(id => id?.trim() && id !== 'default');
+  if (chosen) input.model = chosen;
+  else delete input.model;
+}
+
 function usesCliModel({ input, def, trace }: {
   input: LaunchSelectionInput;
   def: RuntimeAgentDef;
@@ -28,6 +41,7 @@ function usesCliModel({ input, def, trace }: {
   // Runs pin the picker's concrete ID before any prompt is sent. Explicitly requested parity keeps
   // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
   if (!input.keepCliDefaults) return false;
+  if (openCodeTransport(def.id) && !input.model) return false;
   if (input.model === 'default') delete input.model;
   if (input.reasoning) return false;
   // A runtime can require current catalog evidence even for an explicit model in parity mode.
