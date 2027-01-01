@@ -1,3 +1,4 @@
+import { readCardInput } from './card-input.js';
 import type { ToolExecutionOptions } from "@jini-ai/core";
 import { loadPluginCredentialCardsSafely } from "./plugin-credential-card.js";
 import type { PluginCredentialCard } from '@jini-ai/core/contracts/credentials';
@@ -172,7 +173,7 @@ function routePluginCard({ card, selected, adapters, oauthRefusal }: { oauthRefu
     case 'source-control': return { handler: adapters.sourceControl, input: { provider: target } };
     case 'agent-plugin-token': return { handler: adapters.agentPluginToken, input: { pluginId: target } };
     case 'provider-settings': return selectProviderSettingsSave({ adapters, target });
-    case 'oauth': throw new ToolInputError({ message: oauthRefusal });
+    case 'oauth': throw new ToolInputError({ dispatch: 'not-dispatched', message: oauthRefusal });
     default: return selected;
   }
 }
@@ -201,12 +202,12 @@ async function runCredentialSave({ ctx, options, toolId, oauthRefusal, hooks }: 
   ctx: ToolExecutionContext; options: ToolExecutionOptions; toolId: string; oauthRefusal: string; hooks: CredentialSaveRegistrationInput;
 }): Promise<unknown> {
   const { adapters, loadPluginCredentialCards, authorizePluginProvider, adaptersForCards, savedResult } = hooks;
-  const selected = selectSave({ input: requireInputRecord({ input: ctx.input }), adapters, toolId });
+  const selected = readCardInput(ctx.input, input => selectSave({ input, adapters, toolId }));
   if (selected.handler !== adapters.pluginProvider || !loadPluginCredentialCards) {
     return invokeSaveAdapter({ selected, ctx, options, savedResult });
   }
   // A card can choose a domain, so require the entry permission before reading plugin data.
-  if (!authorizePluginProvider) throw new ToolInputError({ message: 'Plugin credential card authorization is unavailable. Use the credential kind directly.' });
+  if (!authorizePluginProvider) throw new ToolInputError({ dispatch: 'not-dispatched', message: 'Plugin credential card authorization is unavailable. Use the credential kind directly.' });
   await authorizePluginProvider(ctx);
   const cards = await loadPluginCredentialCardsSafely({ loadCards: loadPluginCredentialCards, workspaceId: '' });
   const resolvedAdapters = adaptersForCards?.({ cards }) ?? adapters;

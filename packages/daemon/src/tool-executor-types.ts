@@ -108,6 +108,8 @@ export interface ToolExecutionResult {
   readonly errorId?: string;
   /** Set only when `status === 'failed'` — see {@link ToolExecutionErrorKind}. */
   readonly errorKind?: ToolExecutionErrorKind;
+  /** Forward with validation details when adapting a refusal to an unavailable result. */
+  readonly dispatch?: import('@jini-ai/core').ToolInputError['dispatch'];
   readonly failureStage?: ToolInputFailureStage;
   readonly inputRecovery?: CommandInputRecovery;
 }

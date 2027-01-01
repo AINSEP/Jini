@@ -183,6 +183,7 @@ function legacyFailureResult(
   const error = guidance ? `${auditDetail}\n\n${guidance}` : auditDetail;
   return { auditDetail, result: {
     executionId, status: 'failed', error, errorKind,
+    ...(err instanceof ToolInputError && err.dispatch && { dispatch: err.dispatch }),
     ...(normalizationNotes.length ? { normalizationNotes } : {}), ...validationRecordIds(err),
   } };
 }

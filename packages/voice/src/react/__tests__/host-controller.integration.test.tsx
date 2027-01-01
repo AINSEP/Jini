@@ -100,3 +100,12 @@ it.each([",", "!", "…", "。"])("preserves typed %s without repeating the prev
     field.remove();
   }
 });
+
+it("keeps the person's quotation marks around a previewed word", () => {
+  const field = document.createElement("textarea");
+  const preview = createComposerPreview(() => field);
+  preview.show("Hello");
+  field.value = "“Hello!”";
+  expect(preview.settle("Hello new words!")).toBe("new words!");
+  expect(field.value).toBe("“Hello!”");
+});

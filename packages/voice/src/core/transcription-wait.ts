@@ -9,6 +9,8 @@ const BEFORE_RECOGNITION_MS = 20_000;
 
 /** Grows with the recording, so a long one is not given up on early. */
 export function transcriptionWaitMs({ recordingMs }: { recordingMs: number }): number {
-  const recognition = Math.min(Math.max(RECOGNITION_MIN_MS + recordingMs, RECOGNITION_MIN_MS), RECOGNITION_MAX_MS);
+  // Reserve the helper’s final progress interval for long recordings.
+  const grace = recordingMs > RECOGNITION_MIN_MS ? RECOGNITION_MIN_MS : 0;
+  const recognition = Math.min(Math.max(RECOGNITION_MIN_MS + recordingMs + grace, RECOGNITION_MIN_MS), RECOGNITION_MAX_MS);
   return recognition + BEFORE_RECOGNITION_MS;
 }

@@ -189,3 +189,11 @@ it('a plugin provider with no declared card falls back to the registered adapter
   expect(owners.publishHost.mock.calls).toEqual([]);
   expect(loadPluginCredentialCards.mock.calls).toEqual([['']]);
 });
+
+it('distinguishes a credential routing refusal from a failure inside the card owner', async () => {
+  const { owners, build } = saveFixture();
+  const handler = build({ adapters: owners })[0]!.handler;
+  await expect(handler(context({ kind: 'invalid' }))).rejects.toMatchObject({ dispatch: 'not-dispatched' });
+  owners.apiCreate.mockRejectedValueOnce(new Error('unavailable'));
+  await expect(handler(context({ kind: 'api' }))).rejects.not.toHaveProperty('dispatch');
+});

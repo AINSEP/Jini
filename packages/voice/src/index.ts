@@ -23,7 +23,7 @@ export {
   type PushToTalkStatus,
 } from "./core/push-to-talk-state.js";
 export { SPACE_HOLD_TO_TALK_MS, SPACE_KEY } from "./core/space-hold-config.js";
-export { voiceCaptureFailureCopy } from "./core/voice-capture-failures.js";
+export { voiceCaptureFailureCopy, captureFailureCode as voiceCaptureFailureCode, type VoiceCaptureFailureCode } from "./core/voice-capture-failures.js";
 export { preferSpeechBridge } from "./core/prefer-speech-bridge.js";
 export { transcriptionWaitMs } from "./core/transcription-wait.js";
 export {

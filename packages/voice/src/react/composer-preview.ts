@@ -48,8 +48,10 @@ const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean);
 
 function comparisonWord(word: string) {
   const points = Array.from(word);
+  let start = 0;
+  while (start < points.length && /\p{P}/u.test(points[start]!)) start += 1;
   while (points.length && /\p{P}/u.test(points[points.length - 1]!)) points.pop();
-  return points.join("") || word;
+  return points.slice(start).join("") || word;
 }
 const comparisonWords = (text: string) => wordsOf(text).map(comparisonWord);
 

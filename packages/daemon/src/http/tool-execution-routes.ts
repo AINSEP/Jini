@@ -33,7 +33,7 @@ import type { DaemonRouteHost } from './route-host.js';
 import { createLineStream } from './line-stream.js';
 import { DEFAULT_TOOL_EXEC_TOKEN_ENV_VAR, toolExecutionCallerRefusal } from './tool-execution-caller.js';
 import { gated, type DaemonRoute } from './route-table.js';
-import { streamFailureReporter, writeToolExecution, type RunWithToolContext } from './tool-execution-stream.js';
+import { streamFailureReporter, writeToolExecution, type RunWithToolContext, type ToolStreamExecutor } from './tool-execution-stream.js';
 
 export { TOOL_EXECUTIONS_ROUTE_PATH };
 export const TOOL_CATALOG_ROUTE_PATH = '/internal/tool-catalog';
@@ -68,7 +68,7 @@ export type AuthorizeToolRun = (
 ) => Promise<ToolRunVerdict>;
 
 export interface ToolExecutionRoutesRequired {
-  readonly executor: ToolExecutor;
+  readonly executor: Omit<ToolExecutor, 'execute'> & ToolStreamExecutor;
   /** Built fresh on every catalog request; the route never caches it. */
   readonly listToolsFor: (required: { readonly principalId: string }, optional?: Record<string, never>) => readonly ToolDescriptor[] | Promise<readonly ToolDescriptor[]>;
   /** Where the shared secret is read from. Required: the daemon never reaches for `process.env`. */
