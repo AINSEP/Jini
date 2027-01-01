@@ -333,6 +333,7 @@ describe('readOpenCodeServiceFailure for one session', () => {
   it.each([
     ['ApiError: Usage limit reached for this plan', 'RATE_LIMITED'],
     ['ApiError: Your balance is empty', 'RATE_LIMITED'],
+    ['ApiError: credit_balance_exhausted', 'RATE_LIMITED'],
     ['ApiError: Invalid API key', 'AGENT_AUTH_REQUIRED'],
   ])('reads "%s"', (error, code) => {
     expect(read(line(error))).toEqual({ code, message: error, statusCode: null });

@@ -138,3 +138,49 @@ it('asks for another choice if discovery already knows the picked model is gone'
   expect(result.cli.environments).toHaveLength(0);
   expect(result.failure).toMatch(/removed-free.*choose/i);
 });
+
+for (const def of [opencodeAgentDef, opencodeAcpAgentDef]) {
+  it.each(['credit_balance_exhausted', 'insufficient_quota', 'You have no credits remaining',
+    'You exceeded your current quota', 'Your credit balance is too low'])(
+    def.id + ' stops exhausted paid accounts without copying the diagnostic (%s)', async reason => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      let stopped = false;
+      try {
+        const result = await runFake(def, { model: paid }, child => {
+          const kill = child.kill;
+          child.kill = () => { stopped = true; return kill(); };
+          const detail = reason.includes('_') ? JSON.stringify({ error: { code: reason } }) : reason;
+          const error = JSON.stringify('AI_APICallError: HTTP 429 ' + detail + ' fake-private-value');
+          child.diagnostics.write('ERROR message="stream error" providerID=provider modelID=paid small=false error.error=' + error + '\n');
+          setImmediate(async () => { await vi.advanceTimersByTimeAsync(14000); child.exit(1); });
+          return true;
+        }, def.id === 'opencode-acp');
+        expect(stopped).toBe(true);
+        expect(result.terminal.state).toBe('failed');
+        expect(result.events.find(event => event.kind === 'error')?.payload).toMatchObject({
+          message: expect.stringMatching(/account.*provider.*no credits left.*add credits.*another model or key/i),
+          error: { retryable: false },
+        });
+        expect(JSON.stringify([result.events, result.terminal, result.failure])).not.toContain('fake-private-value');
+        expect(result.cli.environments).toHaveLength(1);
+      } finally { vi.useRealTimers(); }
+    });
+}
+
+it('keeps the CLI running through a temporary HTTP 429 and accepts its later answer', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+  try {
+    const result = await runFake(opencodeAgentDef, { model: paid }, child => {
+      child.diagnostics.write('ERROR message="stream error" providerID=provider modelID=paid small=false error.error="HTTP 429: Too many requests"\n');
+      setImmediate(async () => {
+        await vi.advanceTimersByTimeAsync(14000);
+        if (child.exitCode !== null) return;
+        child.stdout.write('{"type":"text","part":{"type":"text","text":"done"}}\n');
+        child.exit(0);
+      });
+      return true;
+    });
+    expect(result.terminal.state).toBe('succeeded');
+    expect(result.events.some(event => event.kind === 'error')).toBe(false);
+  } finally { vi.useRealTimers(); }
+});

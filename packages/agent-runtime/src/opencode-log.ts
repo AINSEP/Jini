@@ -220,7 +220,7 @@ function classifySessionError({ value }: { value: string }): OpenCodeServiceFail
   const message = value.trim();
   if (!SERVICE_ERROR_MESSAGE_PATTERNS.some((pattern) => pattern.test(message))) return null;
   // An empty prepaid balance is a billing wall the shared classifier does not word-match.
-  const code = classifyAgentServiceFailure({ text: message }) ?? (/\b(balance|credits?)\b/i.test(message) ? 'RATE_LIMITED' : null);
+  const code = classifyAgentServiceFailure({ text: message }) ?? (/\b(balance|credits?|credit_balance_exhausted)\b/i.test(message) ? 'RATE_LIMITED' : null);
   return code ? { code, message, statusCode: null } : null;
 }
 
