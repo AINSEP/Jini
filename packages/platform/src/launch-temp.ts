@@ -4,7 +4,7 @@ import { hostname, platform } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { readProcessEnvironment, windowsPowerShell } from './windows-system-tools.js';
-import { errorCodeOf } from './fs/errno.js';
+import { errorCodeOf } from '@jini-ai/core/primitives/errors';
 
 const marker = '.jini-owner.json';
 const launchName = /^jini-(?:(?:claude-config|codex-home|system-prompt-overlay)-[A-Za-z0-9_-]+-|(?:claude-mcp|cli-app|opencode|opencode-delete)-)?[A-Za-z0-9]{6}$/;

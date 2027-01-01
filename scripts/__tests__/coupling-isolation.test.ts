@@ -54,6 +54,8 @@ describe('platform OS helper import isolation', () => {
     platform('process/parent-watchdog'),
     // 96a4f578a added the launched-child registry (node:os signal constants only).
     platform('process/registry'),
+    // Launch ownership checks process identity without importing the filesystem barrel.
+    platform('launch-temp'),
     // These spawn child processes: the process entry is the spawn owner and re-exports them.
     platform('process/bounded'), // added by ea1ecc1702; spawns, as part of the spawn owner.
     platform('process/launch'), // added by 96a4f578a3; spawns, as part of the spawn owner.
