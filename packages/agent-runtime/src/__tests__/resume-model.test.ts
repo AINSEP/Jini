@@ -150,7 +150,7 @@ describe('sessions the host saved no model for', () => {
   function writeTranscript(lines: readonly string[], { home = scratch(), project = '-workspace' } = {}): string {
     const dir = join(home, '.claude', 'projects', project);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `${sessionId}.jsonl`), lines.join('\n'));
+    writeFileSync(join(dir, `${sessionId}.jsonl`), lines.join('\n') + (lines.at(-1)?.endsWith('}') ? '\n' : ''));
     return home;
   }
 

@@ -5,7 +5,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { RuntimeEnv } from '@jini-ai/core/contracts/agents';
-import { absentWhen, orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { absentWhen, orFallback } from '@jini-ai/core/errors/idioms';
 import { readFileEnd } from '../../bounded-file.js';
 import { recordedModel } from '../../resumed-model.js';
 
@@ -25,28 +25,27 @@ async function transcriptPath(root: string, sessionId: string): Promise<string |
   return found.length === 1 ? found[0] : undefined;
 }
 
-type Entry = { type?: unknown; isSidechain?: unknown; requestedModel?: unknown };
-
 function requestedModel(line: string): string | undefined {
   if (!line.includes('"requestedModel"')) return undefined;
-  // The CLI may still be writing the last line.
-  const entry = orFallbackSync<Entry>({ work: () => JSON.parse(line) as Entry, fallback: {}, step: 'parse a transcript line' });
+  const entry = JSON.parse(line) as { type?: unknown; isSidechain?: unknown; requestedModel?: unknown };
   // A subagent's turns can run on another model.
   return entry.type === 'assistant' && entry.isSidechain !== true ? recordedModel({ value: entry.requestedModel }) : undefined;
 }
 
-export function readClaudeSessionModel({ sessionId, env }: { sessionId: string; env: RuntimeEnv }): Promise<string | undefined> {
+export function readClaudeSessionModel({ sessionId, env }: { sessionId: string; env: RuntimeEnv },
+  observer: { observe?: (required: { error: unknown }) => void } = {}): Promise<string | undefined> {
   return orFallback({ step: 'read a Claude Code session model', fallback: undefined, work: async () => {
     if (!SESSION_ID.test(sessionId)) return undefined;
     const home = env.CLAUDE_CONFIG_DIR?.trim() || join(env.HOME || homedir(), '.claude');
     const path = await transcriptPath(join(home, 'projects'), sessionId);
     if (path === undefined) return undefined;
     const { text, whole } = await readFileEnd({ path, maxBytes: MAX_TAIL_BYTES });
-    const lines = text.split('\n').slice(whole ? 0 : 1);
+    // A line ends with a line break, so the first can be cut and the last still being written.
+    const lines = text.split('\n').slice(whole ? 0 : 1, -1);
     for (const line of lines.reverse()) {
       const model = requestedModel(line);
       if (model !== undefined) return model;
     }
     return undefined;
-  } });
+  } }, observer);
 }

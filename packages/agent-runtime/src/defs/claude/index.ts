@@ -179,7 +179,7 @@ const CLAUDE_DISPLAY_NAME = 'Claude Code';
 export const claudeAgentDef = {
   ...createAgentModelDiscovery('claude', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => claudeAgentDef.fallbackModels }),
     id: 'claude',
-    readSessionModel: required => readClaudeSessionModel(required),
+    readSessionModel: (required, optional = {}) => readClaudeSessionModel(required, optional),
     nativeSkills: { label: CLAUDE_DISPLAY_NAME, locations: [
       { root: 'workspace', path: '.claude/skills' },
       { root: 'home', path: '.claude/skills' },
