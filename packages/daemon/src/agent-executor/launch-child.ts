@@ -19,7 +19,7 @@ import { measureChildSpawn } from './startup-timing.js';
 import { waivesDeleteCard } from './live-chat/delete-approval.js';
 import { withProbeCause } from './live-chat/delete-card-cause.js';
 import { LiveChatLaunchError } from './live-chat/errors.js';
-import type { LiveTurn } from './live-chat/session.js';
+import type { LiveTurn } from './live-chat/wire.js';
 import { deleteCardRefusalMessage, unaskedDeletesStatus, unaskedPersonalToolsStatus } from './unasked-personal-tools.js';
 
 /**

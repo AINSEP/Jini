@@ -13,7 +13,7 @@ import type { RunByteJournal } from '../continuation/journal.js';
 import type { TerminateChildTreeDeps, AgentCleanupFailureContext, ClassifyFailure,
   FailBeforeSpawn } from './contracts.js';
 
-type LiveRpc = NonNullable<import('./live-chat/session.js').LiveTurn['rpc']>;
+type LiveRpc = NonNullable<import('./live-chat/wire.js').LiveTurn['rpc']>;
 
 interface WirePiRpcLifecycleContext extends TerminateChildTreeDeps {
   readonly live?: LiveRpc | undefined;

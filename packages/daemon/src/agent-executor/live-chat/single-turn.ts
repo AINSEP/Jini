@@ -14,7 +14,9 @@ import { launchFailureCause, watchLaunch } from './delete-card-cause.js';
 import type { LiveChatIdentity } from './identity.js';
 import type { ResolvedLiveChats } from './options.js';
 import { holdScratchCleanup } from './scratch-hold.js';
-import type { BoundLiveTurn, LiveChatAdapter, LiveLaunch, LiveSession } from './session.js';
+import type { BoundLiveTurn, LiveChatAdapter as Adapter, LiveLaunch, LiveSession } from './session-contracts.js';
+
+type LiveChatAdapter = Adapter<ExecutorScope, StagedLaunch>;
 
 /** Whether a run of this definition takes a single-turn session when it gets no chat process. An ACP
  * CLI takes one only when the runtime knows how to make it ask. */

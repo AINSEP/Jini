@@ -1,3 +1,4 @@
+import { liveChatOf } from './run-identity.js';
 import { describeErrorForLog } from '@jini-ai/core';
 import { resolveLiveChatCapability, type LiveChatCapability, type LiveChatTransport, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { RunAgentPayload } from '@jini-ai/protocol';
@@ -8,19 +9,17 @@ import { cancellation, sessionBinding, liveEnvironment, type Spawn } from './bin
 import { launchFailureCause, watchLaunch } from './delete-card-cause.js';
 import { legacyLiveChatBusyMessage, LiveChatLaunchError, toWarmChatError } from './errors.js';
 import { effectiveLaunchSelection } from './effective-selection.js';
-import { chatPeerIdentity, legacyPeerName, type LiveChatIdentity } from './identity.js';
+import { chatPeerIdentity, legacyPeerName, type LiveChatIdentity, type LiveChatRunInput } from './identity.js';
 import type { ResolvedLiveChats } from './options.js';
 import { createPeerRelay, type PeerRelay } from './peer-relay.js';
 import { liveChatPoolFullDetail } from './pool.js';
 import { holdScratchCleanup } from './scratch-hold.js';
-import type { BoundLiveTurn, LiveBinding, LiveChatAdapter, LiveLaunch, LiveSession } from './session.js';
+import type { BoundLiveTurn, LiveBinding, LiveChatAdapter as Adapter, LiveLaunch, LiveSession } from './session-contracts.js';
 import { startSingleTurn, takesSingleTurn, turnChat } from './single-turn.js';
 
-/** Trusted host identity for one chat run, plus the chat's resolved "Always on" value. */
-export interface LiveChatRunInput extends LiveChatIdentity {
-  /** The resolved setting (see `resolveAlwaysOn`). Absent means on. */
-  readonly alwaysOn?: boolean;
-}
+type LiveChatAdapter = Adapter<ExecutorScope, StagedLaunch>;
+
+export type { LiveChatRunInput } from './identity.js';
 
 /** Three unexpected exits inside ten minutes stop a chat from keeping a process until it is closed. */
 export const LIVE_CHAT_CRASH_LIMIT = 3;
@@ -39,16 +38,7 @@ type Admission = { scope: ExecutorScope; staged: StagedLaunch; spawn: Spawn;
 type Refuse = NonNullable<Admission['refuse']>;
 type LiveStatus = Extract<RunAgentPayload, { type: 'live_chat_status' }>;
 
-/** The run's live-chat identity: `liveChat`, or the deprecated `warmChat` with `siteName` as the label. */
-export function liveChatOf(input: Pick<AgentExecutorRunInput, 'liveChat' | 'warmChat'>): LiveChatRunInput | undefined {
-  // An explicit identity (including the legacy alias) takes precedence. Hosted executors must
-  // supply their own principal, even when the run has a session id.
-  // Without a stable id, sharing a process could mix unrelated runs in the same directory.
-  if (input.liveChat !== undefined) return input.liveChat || undefined;
-  if (!input.warmChat) return undefined;
-  const { siteName, ...chat } = input.warmChat;
-  return { ...chat, label: siteName };
-}
+export { liveChatOf };
 
 function matches(chat: LiveChatIdentity, { chatId, principalId }: { chatId?: string | undefined; principalId?: string | undefined }) {
   return (!chatId || chatId === chat.chatId) && (!principalId || principalId === chat.principalId);

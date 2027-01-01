@@ -25,7 +25,7 @@ import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailu
   ContinuationOptions, ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
 
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
-  readonly warm?: import('./live-chat/session.js').LiveTurn | undefined;
+  readonly warm?: import('./live-chat/wire.js').LiveTurn | undefined;
   readonly scratchSession?: boolean | undefined;
   /** The CLI session handle this run resumes; absent on a fresh run. */
   readonly resumeSessionId?: string | null | undefined;
