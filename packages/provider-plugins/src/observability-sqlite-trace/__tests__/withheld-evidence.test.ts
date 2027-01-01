@@ -29,9 +29,9 @@ function inFile(work: (path: string) => Promise<void>) {
   };
 }
 
-function writer(path: string, exactSecrets: readonly string[] = []) {
+function writer(path: string, exactSecrets: readonly string[] = [], capture?: 'full') {
   const connection = openTestTraceDatabase(path);
-  const store = createSqliteTraceStore({ open: () => connection.db, path, tags, exactSecrets });
+  const store = createSqliteTraceStore({ open: () => connection.db, path, tags, exactSecrets, ...(capture ? { capture } : {}) });
   return { ...connection, store };
 }
 
@@ -76,7 +76,7 @@ it('keeps a second store from writing queued secret text after the report commit
 
 it('can open a second store while the first has a report queued', inFile(async path => {
   using first = writer(path);
-  using second = writer(path);
+  using second = writer(path, [], 'full');
   await first.store.open();
   span(first.store, 'early');
   await first.store.flush({});

@@ -435,7 +435,7 @@ it('projects model turns and named tools into a trace in start order with startu
 });
 
 it('gives a failed tool call the input it was recorded with, cut to fit, and no other step any', async () => {
-  const { store, reader } = open();
+  const { store, reader } = open('full');
   const traceId = 'run-inputs';
   const call = (toolCallId: string, text: string, isError: boolean, startedAt: number) => store.recordAiTrace({ event: {
     kind: 'tool_call', traceId, toolCallId, turnId: 'turn-1', name: toolCallId, input: { chars: text.length, text }, output: null,
@@ -882,4 +882,15 @@ it.each(['sync', 'tool.call'])('counts repeats after the queue fills and makes r
     { message: 'offline', count: 1, firstSeenAt: 151, lastSeenAt: 151 },
     { message: 'busy', count: 150, firstSeenAt: 1, lastSeenAt: 150 },
   ]);
+});
+
+it('omits failed tool arguments at the default capture level', async () => {
+  const { store, reader } = open();
+  const traceId = 'default-tool-input';
+  store.recordAiTrace({ event: {
+    kind: 'tool_call', traceId, toolCallId: 'failed', turnId: 'turn-1', name: 'failed',
+    input: { chars: 7, text: 'example' }, output: null, isError: true, errorClass: 'execution',
+    startedAt: 100, endedAt: 101 } });
+  const { spans } = await reader.readTraceSpans({ traceId });
+  expect(spans.map(span => [span.name, span.input])).toEqual([['failed', undefined]]);
 });
