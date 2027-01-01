@@ -89,3 +89,13 @@ describe("why a transcription failed", () => {
     expect(snapshot.state.errorReason).toBe(`${copy} (error ${REFERENCE})`);
   });
 });
+
+it("exposes the helper code before and after IPC keeps only the message", async () => {
+  const { voiceCaptureFailureCode } = await import("../../../index.js");
+  const { runSpeechIpc } = await import("../speech-ipc-errors.js");
+  const work = () => helperSaying("no-recognizer-for-locale").transcribe({ wavBuffer: new Uint8Array() });
+  const failure = await runSpeechIpc({ work, step: "Transcribe", message: "failed" }, { reporter })
+    .catch((error: Error) => error);
+  expect(failure).toMatchObject({ code: "speech-language-unsupported" });
+  expect(voiceCaptureFailureCode(new Error(String(failure)))).toBe("speech-language-unsupported");
+});
