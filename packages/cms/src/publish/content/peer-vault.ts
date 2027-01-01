@@ -77,7 +77,7 @@ export function peerScope({ binding }: { binding: PublishContentPeerVaultBinding
 /** Vault to the existing internal record; summaries never expose the envelope.
  * @complexity O(metadata size) validation, then fixed projection.
  */
-function peerRecord({ record, binding }: { record: VaultRecord; binding: PublishContentPeerVaultBinding }, _options = {}): PublishContentPeerRecord {
+export function peerRecord({ record, binding }: { record: VaultRecord; binding: PublishContentPeerVaultBinding }, _options = {}): PublishContentPeerRecord {
   const wrongKind = record.kind !== binding.kind || record.ownerKey !== binding.ownerKey;
   if (wrongKind || record.principalId !== null || record.provider !== null || record.binding !== null) throw new VaultError({ code: "context" });
   const meta = binding.parseMeta({ meta: record.meta });
