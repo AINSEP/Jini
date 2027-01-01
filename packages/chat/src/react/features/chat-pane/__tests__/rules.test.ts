@@ -622,3 +622,8 @@ describe('model-specific reasoning selection', () => {
     expect(defaultChatPaneSelection({ agent: { ...agent, reasoningInModelId: { levels: [high] } } })).toEqual({ agentId: agent.id, model: 'gpt-a' });
   });
 });
+
+it.each(['opencode', 'opencode-acp'])('keeps %s on Default when only paid hints exist', id => {
+  const agent = { id, name: id, available: true, models: [{ id: 'provider/paid', label: 'Paid' }] };
+  expect(resolveChatPaneSelection({ agents: [agent], requested: { agentId: id } }).model).toBeUndefined();
+});

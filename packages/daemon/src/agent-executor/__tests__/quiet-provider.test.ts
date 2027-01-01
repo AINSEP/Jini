@@ -57,3 +57,28 @@ it.each([false, true])('surfaces a silent provider error only while it remains t
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+it.each(['ses_here', 'ses_other', ''])('isolates an interleaved quota error for "%s"', async session => {
+  const home = mkdtempSync(join(tmpdir(), 'quiet-provider-'));
+  vi.useFakeTimers();
+  try {
+    const rig = await fixture({ def: createDef(opencodeAgentDef), streamFormat: 'json-event-stream',
+      startingModel: 'opencode/example-free', childEnv: { XDG_DATA_HOME: home }, resumeSessionId: 'ses_here' });
+    wireChildLifecycle(rig.ctx);
+    const dir = join(home, 'opencode', 'log');
+    mkdirSync(dir, { recursive: true });
+    const at = 'timestamp=' + new Date().toISOString();
+    writeFileSync(join(dir, 'run.log'), [
+      at + ' level=ERROR message="stream error" session.id=' + session + ' small=false error.error="Free usage limit reached"',
+      at + ' level=INFO message="retry" session.id=ses_another',
+    ].join('\n'));
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(JSON.stringify(rig.events).includes('Free usage limit reached')).toBe(session === 'ses_here');
+    expect(rig.child.killed).toBe(session === 'ses_here');
+    rig.child.emit('close', 1, null);
+    await vi.advanceTimersByTimeAsync(0);
+  } finally {
+    vi.useRealTimers();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

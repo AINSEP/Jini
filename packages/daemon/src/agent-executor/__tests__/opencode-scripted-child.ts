@@ -58,13 +58,14 @@ async function callTool(env: NodeJS.ProcessEnv): Promise<ScriptedTurn['tool']> {
 }
 
 function child() {
-  const process = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
+  const diagnostics = new PassThrough();
+  const process = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: diagnostics, diagnostics,
     exitCode: null as number | null, signalCode: null, killed: false,
     exit(code: number) {
       if (process.exitCode !== null) return;
       process.exitCode = code;
       process.stdout.end();
-      process.stderr.end();
+      diagnostics.end();
       setImmediate(() => { process.emit('exit', code, null); process.emit('close', code, null); });
     },
     kill() { process.exit(0); return true; },
@@ -84,7 +85,7 @@ function lines(stream: PassThrough, onLine: (line: string) => void) {
   });
 }
 
-function acpConversation(process: Child, env: NodeJS.ProcessEnv, turns: ScriptedTurn[], work: Work, controls: boolean | 'ignore' | 'reject') {
+function acpConversation(process: Child, env: NodeJS.ProcessEnv, turns: ScriptedTurn[], work: Work, controls: boolean | 'ignore' | 'reject', fault?: Fault) {
   let model = 'provider/paid';
   const available = () => controls ? { models: { currentModelId: model, availableModels: [{ modelId: model }] } } : {};
   const send = (frame: Frame) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...frame }) + '\n');
@@ -107,6 +108,7 @@ function acpConversation(process: Child, env: NodeJS.ProcessEnv, turns: Scripted
   lines(process.stdin, line => {
     const frame = JSON.parse(line) as Frame;
     if (frame.id === undefined || !frame.method) return;
+    if (frame.method === 'session/set_model' && fault?.(process, frame.params.modelId, frame.id)) return;
     if (frame.method === 'session/set_model' && controls === 'reject') {
       send({ id: frame.id, error: { code: -32601, message: 'Method not found' } });
       return;
@@ -120,13 +122,15 @@ type Work = (env: NodeJS.ProcessEnv) => Promise<void>;
 
 /** `loadsHook: false` is a CLI that skipped the plugin; it still answers and exits cleanly. `load`
  * replaces the plugin loading, and `work` runs inside each turn. */
-export function scriptedOpenCode({ controls = true, loadsHook = true, exitCode = 0, load = loadHook, work = async () => {} }: {
-  controls?: boolean | 'ignore' | 'reject'; loadsHook?: boolean; exitCode?: number; load?: Work; work?: Work;
+type Fault = (child: Child, model: string, rpcId?: number) => boolean;
+export function scriptedOpenCode({ fault, controls = true, loadsHook = true, exitCode = 0, load = loadHook, work = async () => {} }: {
+  fault?: Fault; controls?: boolean | 'ignore' | 'reject'; loadsHook?: boolean; exitCode?: number; load?: Work; work?: Work;
 } = {}): ScriptedOpenCode {
   const environments: NodeJS.ProcessEnv[] = [];
   const turns: ScriptedTurn[] = [];
   const run = async (process: Child, env: NodeJS.ProcessEnv, args: readonly string[]) => {
     const model = args.includes('-m') ? args[args.indexOf('-m') + 1] : undefined;
+    if (model && fault?.(process, model)) return;
     const resume = args.includes('-s') ? args[args.indexOf('-s') + 1] : undefined;
     turns.push({ tool: await callTool(env), model, session: resume ? 'load' : 'new', sessionId: resume ?? 'run-session' });
     await work(env);
@@ -142,7 +146,7 @@ export function scriptedOpenCode({ controls = true, loadsHook = true, exitCode =
     environments.push(env);
     const loaded = loadsHook ? load(env) : Promise.resolve();
     // A real CLI loads its plugins before it reads a request.
-    if (args.includes('acp')) void loaded.then(() => acpConversation(process, env, turns, work, controls));
+    if (args.includes('acp')) void loaded.then(() => acpConversation(process, env, turns, work, controls, fault));
     else process.stdin.on('end', () => void loaded.then(() => run(process, env, args))).resume();
     return process;
   } };
