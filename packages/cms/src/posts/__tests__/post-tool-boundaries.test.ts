@@ -181,6 +181,7 @@ it("blocks a real body change to bespoke HTML but permits a structurally equal r
 it("records pre-edit presentation and only captures a template when a change was requested", () => {
   const existing = { ...post, publishAt: NOW, featuredMediaId: "cover", templateChoice: "" };
   expect(updateInverse({ existing: { ...existing, publishedAt: NOW }, templateChoice: undefined }).publishedAt).toBe(NOW);
+  expect(updateInverse({ existing: { ...existing, publishedAt: NOW }, templateChoice: undefined, publishedAt: "2026-01-02" }).publishedAt).toBe(NOW);
   expect(updateInverse({ existing, templateChoice: undefined, publishedAt: NOW })).toMatchObject({ publishedAt: null });
   expect(updateInverse({ existing: { ...existing, publishedAt: NOW }, templateChoice: undefined, publishedAt: null })).toMatchObject({ publishedAt: NOW });
   expect(updateInverse({ existing, templateChoice: undefined, publishedAt: undefined })).not.toHaveProperty("publishedAt");

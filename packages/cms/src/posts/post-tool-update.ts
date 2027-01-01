@@ -137,13 +137,19 @@ export function updateInverse(required: { existing: PostRecord; templateChoice: 
     slug: existing.slug,
     bodyJson: existing.bodyJson,
     status: existing.status,
-    ...(!('publishedAt' in required) || required.publishedAt !== undefined ? { publishedAt: existing.publishedAt ?? null } : {}),
-    publishAt: existing.publishAt ?? null,
+    ...publicationDatesForUndo(existing, 'publishedAt' in required ? required.publishedAt : null),
     featuredMediaId: existing.featuredMediaId ?? null,
     author: existing.author ?? null,
     showAuthor: existing.showAuthor ?? false,
     // Only capture this field for a featured edit so older schemas remain writable.
     ...(featured !== undefined ? { featured: existing.featured ?? false } : {}),
     ...(templateChoice !== undefined ? { templateChoice: existing.templateChoice ?? null } : {}),
+  };
+}
+
+function publicationDatesForUndo(existing: PostRecord, publishedAt: string | null | undefined) {
+  return {
+    publishAt: existing.publishAt ?? null,
+    ...(publishedAt !== undefined ? { publishedAt: existing.publishedAt ?? null } : {}),
   };
 }
