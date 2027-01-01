@@ -65,9 +65,9 @@ export interface ToolStreamExecutor {
   execute(...args: Parameters<ToolExecutor['execute']>): Promise<WrappedResult>;
 }
 
-function settleWrapped(result: WrappedResult): ToolExecutionResult {
+function settleWrapped(result: WrappedResult, emitted: boolean): ToolExecutionResult {
   if (result.status !== 'unavailable') return result;
-  if (result.dispatch === 'not-dispatched' && result.errorKind === 'validation' && !result.workSaved && !result.receiptId) {
+  if (!emitted && result.dispatch === 'not-dispatched' && result.errorKind === 'validation' && !result.workSaved && !result.receiptId) {
     return { ...result, status: 'failed' };
   }
   throw new ToolRpcError({ code: 'TOOL_OUTCOME_UNKNOWN', message: 'The remote tool call outcome is unknown.' });
@@ -136,7 +136,12 @@ export async function writeToolExecution(
   { runWithContext, reportFailure }: { readonly runWithContext?: RunWithToolContext | undefined; readonly reportFailure?: StreamFailure | undefined } = {},
 ): Promise<void> {
   let settled = false;
-  const emitSurface: SurfaceEmitter = async (emission) => { if (!settled) stream.write({ line: { type: 'surface', emission } }); };
+  let emitted = false;
+  const emitSurface: SurfaceEmitter = async (emission) => {
+    if (settled) return;
+    emitted = true;
+    stream.write({ line: { type: 'surface', emission } });
+  };
   const run = (): Promise<WrappedResult> => executor.execute(
     { principal: call.principal, run: call.run, toolId: call.toolId, input: call.input,
       ...(call.assistantApproval && { assistantApproval: call.assistantApproval }),
@@ -147,7 +152,7 @@ export async function writeToolExecution(
     if (stream.signal.aborted) return;
     const result = runWithContext ? await runWithContext({ context: call.context, fn: run }) : await run();
     settled = true;
-    stream.write({ line: { type: 'result', result: wireResult({ result: settleWrapped(result) }, { reportFailure }) } });
+    stream.write({ line: { type: 'result', result: wireResult({ result: settleWrapped(result, emitted) }, { reportFailure }) } });
   } catch (error) {
     settled = true;
     stream.write({ line: { type: 'throw', error: wireError({ error }, { reportFailure }) } });

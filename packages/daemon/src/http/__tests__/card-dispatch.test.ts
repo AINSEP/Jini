@@ -30,16 +30,19 @@ function transport(executor: Parameters<typeof writeToolExecution>[0]['executor'
   }) as unknown as typeof request;
 }
 
-it.each([true, false])('preserves wrapped card dispatch evidence (refused before sending: %s)', async refused => {
+it.each(['refused', 'unknown', 'already shown', 'unmarked input error'])('preserves wrapped card dispatch evidence for %s', async scenario => {
+  const refused = scenario === 'refused';
   const registry = createToolRegistry({});
   const handler = vi.fn(async () => {
-    if (refused) throw new ToolInputError({ message: 'Choose a kind.', dispatch: 'not-dispatched' });
+    if (scenario === 'unmarked input error') throw new ToolInputError({ message: 'Choose a kind.' });
+    if (refused || scenario === 'already shown') throw new ToolInputError({ message: 'Choose a kind.', dispatch: 'not-dispatched' });
     throw new Error('unavailable');
   });
   registry.register({ descriptor: { id: 'card' }, policy: { authorize: () => 'allow' }, handler });
   const inner = createToolExecutor({ registry });
   const request = transport({
     async execute(call, options) {
+      if (scenario === 'already shown') await options?.emitSurface?.({ channel: 'a2ui', payload: {} });
       const result = await inner.execute(call, options);
       return { ...result, status: 'unavailable' as const };
     },
