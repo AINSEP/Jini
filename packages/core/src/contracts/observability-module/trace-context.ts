@@ -14,13 +14,8 @@ export interface OperationTrackingOutcome { outcome: string; failed: boolean; at
 export interface OperationTracker extends TrackerScope { end(outcome: OperationTrackingOutcome): void; traceIds?(): TraceIds | undefined; }
 /** Correlation assigned by an active tracing implementation; readers never generate IDs. */
 export interface TraceIds { readonly traceId: string; readonly spanId: string; }
-const TRACEPARENT = /^00-(?!0{32})([0-9a-f]{32})-(?!0{16})([0-9a-f]{16})-[0-9a-f]{2}$/;
-/** The ids of a version-00 W3C `traceparent`, which is untrusted input. Undefined for anything else,
- * including the all-zero ids the standard forbids. */
-export function traceIdsFromTraceparent({ traceparent }: { traceparent: string | undefined }): TraceIds | undefined {
- const match = TRACEPARENT.exec(traceparent ?? '');
- return match ? { traceId: match[1]!, spanId: match[2]! } : undefined;
-}
+import { traceIdsFromTraceparent } from '../runtime/process.js';
+export { traceIdsFromTraceparent };
 
 export const TEST_RUN_NAME_HEADER = 'x-observability-test-name';
 

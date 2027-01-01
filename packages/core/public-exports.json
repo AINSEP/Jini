@@ -210,6 +210,7 @@
   "./errors/group": {"types":"./dist/errors/error-group.d.ts","import":"./dist/errors/error-group.js","default":"./dist/errors/error-group.js"},
   "./errors/idioms": {"types":"./dist/errors/idioms.d.ts","import":"./dist/errors/idioms.js","default":"./dist/errors/idioms.js"},
   "./errors/reporter": {"types":"./dist/errors/reporter.d.ts","import":"./dist/errors/reporter.js","default":"./dist/errors/reporter.js"},
+  "./errors/request-incidents": {"types":"./dist/errors/request-incidents.d.ts","import":"./dist/errors/request-incidents.js","default":"./dist/errors/request-incidents.js"},
   "./errors/route-refusal": {"types":"./dist/errors/route-refusal.d.ts","import":"./dist/errors/route-refusal.js","default":"./dist/errors/route-refusal.js"},
   "./errors/sentences": {"types":"./dist/errors/sentences.d.ts","import":"./dist/errors/sentences.js","default":"./dist/errors/sentences.js"},
   "./errors/testing": {"types":"./dist/errors/testing.d.ts","import":"./dist/errors/testing.js","default":"./dist/errors/testing.js"},
