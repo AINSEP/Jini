@@ -102,9 +102,7 @@ export function PreviewModalShell({
     initialViewId,
     onView,
     onClose,
-    sidebarDefaultOpen: sidebar?.defaultOpen,
-    sidebarOnToggle: sidebar?.onToggle,
-    sidebarContentKey: sidebar?.contentKey,
+    ...sidebarOptions(sidebar),
     designWidth,
   });
   const c = { ...controller, panelId };
@@ -213,6 +211,14 @@ function ShellHeader({
     </button>
   </header>
   );
+}
+
+function sidebarOptions(sidebar: PreviewModalShellProps['sidebar']) {
+  return {
+    sidebarDefaultOpen: sidebar?.defaultOpen,
+    sidebarOnToggle: sidebar?.onToggle,
+    sidebarContentKey: sidebar?.contentKey,
+  };
 }
 
 function usePanelId(count: number) {
