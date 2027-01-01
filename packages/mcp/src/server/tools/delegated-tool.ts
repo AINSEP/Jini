@@ -49,7 +49,7 @@ interface DelegatedToolExecuteResponse {
 }
 
 /** Shared by legacy gateways and concrete definitions for every MCP-capable agent CLI. */
-const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result explicitly says it started. Before Confirm, a gated action has not started; independent writes and reads may continue, conflicting writes wait or get awaiting_approval with started:false. Report only the final result. The host shows any required approval card by itself; never say one "may" appear.';
+const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result explicitly says it started. Gated actions wait for Confirm. Reads and independent writes may proceed. Conflicting writes wait or get awaiting_approval, started:false. Report only the final result. The host shows any required approval card by itself; never say one "may" appear.';
 
 /**
  * Unwraps a completed delegated call's `{executionId, status, output, ...}` envelope down to just
