@@ -3,9 +3,9 @@ import { useMenuKeyboard } from '../../../../browser/useMenuKeyboard.js';
 import { useT } from '../../../react/i18n.js';
 import type { PreviewModalPrimaryAction } from '../../types.js';
 import type { PreviewModalShellController } from '../hooks/usePreviewModalShell.js';
-import type { PreviewModalView } from './PreviewModalShell.js';
+import type { PreviewModalViewLike } from '../../rules.js';
 
-type ShellController = Pick<PreviewModalShellController<PreviewModalView>, 'primaryMenuOpen' | 'setPrimaryMenuOpen' | 'primaryMenuRef'>;
+type ShellController = Pick<PreviewModalShellController<PreviewModalViewLike>, 'primaryMenuOpen' | 'setPrimaryMenuOpen' | 'primaryMenuRef'>;
 type ShellIcons = { 'chevron-down': () => ReactElement };
 
 function PrimaryButton({ action }: { action: PreviewModalPrimaryAction }) {
@@ -24,19 +24,21 @@ function PrimaryButton({ action }: { action: PreviewModalPrimaryAction }) {
 }
 
 export function PrimaryAction({
+  useMenuKeyboardHook = useMenuKeyboard,
   action,
   controller,
   icons,
   useTHook = useT,
 }: {
   action: PreviewModalPrimaryAction;
+  useMenuKeyboardHook?: typeof useMenuKeyboard;
   controller: ShellController;
   icons: ShellIcons;
   useTHook?: typeof useT;
 }) {
   const t = useTHook();
   const menu = action.menu ?? [];
-  const keys = useMenuKeyboard({
+  const keys = useMenuKeyboardHook({
     open: controller.primaryMenuOpen,
     onOpen: () => controller.setPrimaryMenuOpen(true),
     onClose: () => controller.setPrimaryMenuOpen(false),

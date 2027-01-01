@@ -3,6 +3,7 @@ import { useT } from '../../../i18n/index.js';
 import { usePresentMenu } from './PresentMenu.hooks.js';
 
 export interface PresentMenuProps {
+  useMenuKeyboardHook?: typeof useMenuKeyboard;
   disabled?: boolean;
   /** Present inline in the current view (closing the menu is the only behavior this component owns for that action — the host decides what "inline" means for its own layout). */
   onPresentInline(): void;
@@ -13,10 +14,10 @@ export interface PresentMenuProps {
 }
 
 /** The three present actions (source's `presentInThisTab`/`presentFullscreen`/`presentNewTab`), as a disclosure menu. Open/close is local UI state, same shape as `ZoomMenu`. */
-export function PresentMenu({ disabled, onPresentInline, onPresentFullscreen, onPresentInNewTab, useTHook = useT, usePresentMenuHook = usePresentMenu }: PresentMenuProps) {
+export function PresentMenu({ useMenuKeyboardHook = useMenuKeyboard, disabled, onPresentInline, onPresentFullscreen, onPresentInNewTab, useTHook = useT, usePresentMenuHook = usePresentMenu }: PresentMenuProps) {
   const t = useTHook();
   const { open, setOpen, wrapRef, select } = usePresentMenuHook({});
-  const keys = useMenuKeyboard({ open, onOpen: () => setOpen(true), onClose: () => setOpen(false) });
+  const keys = useMenuKeyboardHook({ open, onOpen: () => setOpen(true), onClose: () => setOpen(false) });
 
   return (
     <div className="jini-present-menu" ref={wrapRef}>
