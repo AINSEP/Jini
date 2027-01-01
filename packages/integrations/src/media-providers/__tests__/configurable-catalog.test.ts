@@ -92,3 +92,15 @@ it("keeps live media lists separate from offline choices", async () => {
   expect(offline.source).toBe("offline-fallback");
   expect(offline.models.length).toBeGreaterThan(0);
 });
+
+it("keeps offline choices when the host cannot record the list failure", async () => {
+  const error = new Error("offline");
+  const failures: unknown[] = [];
+  const query = { providerId: "openai" };
+  const result = await listMediaProviderModels(query, {
+    list: async () => { throw error; },
+    onListFailure(input) { failures.push(input); throw new Error("report unavailable"); },
+  });
+  expect(failures).toEqual([{ ...query, error }]);
+  expect(result).toEqual(await listMediaProviderModels(query));
+});
