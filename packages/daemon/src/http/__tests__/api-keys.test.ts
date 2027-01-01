@@ -59,3 +59,14 @@ it('keeps rejected submissions out of response bodies, incidents, logs and opera
     incidents.mockRestore();
   }
 });
+
+it('copies by local record id only for a sharing-enabled session', async () => {
+  const share = vi.fn();
+  const port = { list: vi.fn(), add: vi.fn(), replace: vi.fn(), switchUse: vi.fn(), check: vi.fn(), remove: vi.fn() };
+  const authorize = vi.fn().mockResolvedValueOnce({ ...port, share }).mockResolvedValue(port);
+  const serve = serveRoutes({ routes: apiKeyRoutes({ host: fakeDaemonRouteHost(), authorize }) });
+  const submit = () => serve(jsonRequest({ path: '/api/keys/share', method: 'POST' }, { body: { id: 'local' } }));
+  expect((await submit()).ok).toBe(true);
+  expect((await submit()).ok).toBe(false);
+  expect(share).toHaveBeenCalledExactlyOnceWith({ id: 'local' });
+});

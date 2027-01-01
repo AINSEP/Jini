@@ -46,6 +46,11 @@ export function useApiKeys({ port }: { port: ApiKeysPort }) {
     add: (input: ApiKeyAdd) => run('add', async () => { await port.add(input); return true; }),
     replace: (input: ApiKeyReplace) => run('replace', async () => { await port.replace(input); return true; }),
     switchUse: (input: ApiKeySwitch) => run('switchUse', async () => { await port.switchUse(input); return true; }),
+    share: (target: ApiKeyTarget) => run('share', async () => {
+      if (!port.share) throw new Error('Unavailable');
+      await port.share(target);
+      return true;
+    }),
     check: (target: ApiKeyTarget) => run('check', () => port.check(target)),
     remove: (target: ApiKeyTarget) => run('remove', () => port.remove(target)),
   };

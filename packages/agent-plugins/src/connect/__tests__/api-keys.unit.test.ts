@@ -37,3 +37,17 @@ it('exposes metadata, routes mutations and keeps submitted values in the card sa
   expect(JSON.stringify(outputs)).toContain('Example');
   expect(JSON.stringify(outputs)).not.toMatch(/fake-private|9xyz/);
 });
+
+it('can request a local copy by id and cannot set the removal scope', async () => {
+  const share = vi.fn();
+  const remove = vi.fn();
+  const tools = createApiKeyTools({
+    toolId: 'api_keys', metadata: { api_keys: { capability: 'write', consent: 'not-required' } },
+    catalogModule: 'test', authorize: async () => ({ share, remove }),
+  } as never);
+  const call = (input: unknown) => tools.registrations[0]!.handler({ input } as ToolExecutionContext, {});
+  expect(await call({ action: 'share', id: 'local' })).toEqual({ saved: true });
+  expect(share).toHaveBeenCalledExactlyOnceWith({ id: 'local' });
+  await expect(call({ action: 'remove', id: 'shared', scope: 'everywhere' })).rejects.toThrow();
+  expect(remove).not.toHaveBeenCalled();
+});

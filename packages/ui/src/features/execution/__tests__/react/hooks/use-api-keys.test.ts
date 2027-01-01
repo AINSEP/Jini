@@ -47,3 +47,21 @@ it('speaks the daemon routes without exposing transport errors or extra response
   expect(requests).toEqual(['GET /api/keys/list','POST /api/keys/add','POST /api/keys/replace',
     'POST /api/keys/switchUse','POST /api/keys/check','POST /api/keys/remove']);
 });
+
+it('offers a copy for a local record and refreshes shared metadata after sharing', async () => {
+  const { createApiKeysHttpAdapter } = await import('../../../api-keys-http.js');
+  const row = { id: 'one', label: 'Key', providerId: 'p', uses: [], availableUses: [], savedAt: null, shared: false };
+  let copied = false;
+  const port = createApiKeysHttpAdapter({ request: async ({ path, body }) => {
+    if (path === '/api/keys/share') {
+      expect(body).toEqual({ id: 'one' });
+      copied = true;
+      return { saved: true };
+    }
+    return { keys: copied ? [row, { ...row, id: 'two', shared: true }] : [row] };
+  } });
+  const { result } = renderHook(() => useApiKeys({ port }));
+  await waitFor(() => expect(result.current.keys[0]?.shared).toBe(false));
+  await act(async () => { await result.current.share({ id: 'one' }); });
+  expect(result.current.keys.map(key => key.shared)).toEqual([false, true]);
+});

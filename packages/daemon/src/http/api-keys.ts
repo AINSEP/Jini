@@ -16,6 +16,11 @@ const actions = {
     await port.add({ providerId: field(input.providerId), value: field(input.value) });
     return { saved: true };
   },
+  share: async (port: ApiKeysPort, input: Body) => {
+    if (!port.share) throw new Error('Unavailable');
+    await port.share({ id: field(input.id) });
+    return { saved: true };
+  },
   replace: async (port: ApiKeysPort, input: Body) => {
     await port.replace({ id: field(input.id), value: field(input.value) });
     return { saved: true };

@@ -48,6 +48,11 @@ function openForm(deps: ApiKeyToolDeps, target: Target): ToolHandler {
 async function manage(port: ApiKeysPort, input: Record<string, unknown>) {
   if (input.action === 'list') return { keys: (await port.list()).map(apiKeyMetadata) };
   const id = text(input.id);
+  if (input.action === 'share') {
+    if (!port.share) return invalid();
+    await port.share({ id });
+    return { saved: true };
+  }
   if (input.action === 'check') return { valid: await port.check({ id }) === true };
   if (input.action === 'remove') return { removed: await port.remove({ id }) === true };
   if (input.action !== 'switchUse' || typeof input.enabled !== 'boolean') return invalid();
@@ -72,10 +77,10 @@ export function createApiKeyTools(deps: ApiKeyToolDeps) {
   const { toolId, metadata, catalogModule } = deps;
   const catalog: AgentToolDefinition[] = [{
     name: toolId, purpose: 'Manage saved provider keys.',
-    description: 'List metadata. Add by providerId or replace by id in a secure human form. Check or remove by id. Switch a use by id, use and enabled. Never ask for key text.',
+    description: 'List metadata. Add by providerId or replace by id in a secure human form. Check or remove by id. Only on explicit request, share a local record by id when shared is false. Switch a use by id, use and enabled. Never ask for key text.',
     authorization: { permission: 'resolved-per-kind' }, sideEffects: 'mutates-durable-state',
     inputSchema: { type: 'object', additionalProperties: false, required: ['action'], properties: {
-      action: { type: 'string', enum: ['list','add','replace','switchUse','check','remove'] },
+      action: { type: 'string', enum: ['list','add','replace','switchUse','check','remove','share'] },
       providerId: { type: 'string' }, id: { type: 'string' }, use: { type: 'string' }, enabled: { type: 'boolean' },
     } },
   }];
