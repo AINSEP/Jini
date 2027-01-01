@@ -107,8 +107,7 @@ function showFieldValues({ formHtml, values }: { formHtml: string; values: Reado
   if (!pending.size) return formHtml;
   const edits = [];
   for (const node of htmlOffsets(formHtml)) {
-    if (node.tagName !== "input" && node.tagName !== "textarea") continue;
-    const name = node.name;
+    const name = node.tagName === "input" || node.tagName === "textarea" ? node.name : undefined;
     if (name === undefined || !pending.has(name)) continue;
     edits.push({ node, value: pending.get(name)!, offset: node.startTag.startOffset });
     pending.delete(name);

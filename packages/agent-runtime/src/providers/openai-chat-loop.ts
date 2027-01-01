@@ -33,7 +33,7 @@ export async function runOpenAiCompatibleLoop({ options, request }: {
     const assistantToolCalls = buildOpenAiAssistantToolCalls({ toolCalls: outcome.toolCalls });
     const batch = await endGuard.runTools(options.signal, executeTool, guarded =>
       executeOpenAiToolCalls({ executeTool: guarded, calls: outcome.toolCalls, onEvent: options.onEvent }, toolResultOptions));
-    if (!batch) break;
+    if (!batch) return { finishReason: lastFinishReason, toolTurns };
     const { toolResultMessages, followUpParts } = batch;
     messages = [
       ...messages,

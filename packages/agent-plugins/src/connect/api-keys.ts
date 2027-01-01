@@ -3,6 +3,7 @@ import {
   type AgentToolDefinition, type ToolExecutionContext, type ToolHandler, type ToolMetadataById,
 } from '@jini-ai/core';
 import type { SurfaceCardSecretForm, SurfaceCardsPort, SurfaceCardSecretDeps } from '@jini-ai/core/contracts/cards';
+import { ProviderKeyError, providerKeyResult } from '@jini-ai/core/errors/catalog';
 import { apiKeyMetadata, type ApiKeysPort } from '@jini-ai/core/provider-keys';
 import { pastedValue } from './cli-provider-key-save.js';
 
@@ -17,7 +18,7 @@ export interface ApiKeyToolDeps extends SurfaceCardSecretDeps {
 }
 
 function invalid(): never {
-  throw new ToolInputError({ message: 'Provider key operation failed' });
+  throw new ToolInputError({ message: new ProviderKeyError().message });
 }
 
 function text(value: unknown) {
@@ -62,14 +63,15 @@ async function manage(port: ApiKeysPort, input: Record<string, unknown>) {
 
 function handler(deps: ApiKeyToolDeps): ToolHandler {
   return async (ctx, options = {}) => {
-    try {
+    const result = await providerKeyResult(async () => {
       const input = requireInputRecord({ input: ctx.input });
       if (Object.keys(input).some(key => !['action','providerId','id','use','enabled'].includes(key))) return invalid();
       const { action } = input;
       if (action === 'add') return await openForm(deps, { action, providerId: text(input.providerId) })(ctx, options);
       if (action === 'replace') return await openForm(deps, { action, id: text(input.id) })(ctx, options);
       return await manage(await deps.authorize(ctx), input);
-    } catch { return invalid(); }
+    });
+    return result.ok ? result.value : invalid();
   };
 }
 
@@ -77,7 +79,7 @@ export function createApiKeyTools(deps: ApiKeyToolDeps) {
   const { toolId, metadata, catalogModule } = deps;
   const catalog: AgentToolDefinition[] = [{
     name: toolId, purpose: 'Manage saved provider keys.',
-    description: 'List metadata. Add by providerId or replace by id in a secure human form. Check or remove by id. Only on explicit request, share a local record by id when shared is false. Switch a use by id, use and enabled. Never ask for key text.',
+    description: "Use when: List or manage saved provider keys. Share a local record only on explicit request when shared is false.\nDon't use when: Sending a prompt or collecting key text. Never ask for key text.\nArguments: action and providerId for add, id for other changes, plus use and enabled for switchUse.\nReturns: Metadata, a secure human form for add or replace, or the check or change result.\nSide effects: May save, replace, share or remove a key or change its enabled uses.\nFails when: The request is unauthorized, a field is invalid or the store is unavailable.",
     authorization: { permission: 'resolved-per-kind' }, sideEffects: 'mutates-durable-state',
     inputSchema: { type: 'object', additionalProperties: false, required: ['action'], properties: {
       action: { type: 'string', enum: ['list','add','replace','switchUse','check','remove','share'] },

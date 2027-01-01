@@ -55,7 +55,8 @@ export function comparePostVersions({ left, right }: { left: PostRevisionRecord;
     const before = left.stateJson[field], after = right.stateJson[field];
     const original = text(before), modified = text(after);
     if (original === modified && typeof before === typeof after) return [];
-    const change = before === undefined ? "added" : after === undefined ? "removed" : "changed";
+    const existingChange = after === undefined ? "removed" : "changed";
+    const change = before === undefined ? "added" : existingChange;
     return [{ field, change, original, modified }];
   });
 }

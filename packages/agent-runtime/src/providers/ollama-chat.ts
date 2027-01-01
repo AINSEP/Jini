@@ -539,8 +539,7 @@ async function consumeOllamaReply(
 ): Promise<SingleRequestOutcome> {
   const { onEvent } = options;
   let done = false;
-  for await (const line of decodeNdjsonStream(body)) {
-    if (!isRecord(line)) continue;
+  for await (const line of ollamaRecords(body)) {
     const failure = ollamaStreamError(line, options.apiKey);
     if (failure) {
       flushGuardedText({ state, onEvent });
@@ -641,7 +640,7 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
     const assistantToolCalls = buildOllamaAssistantToolCalls({ toolCalls: outcome.toolCalls });
     const batch = await endGuard.runTools(options.signal, executeTool, guarded =>
       executeOllamaToolCalls({ executeTool: guarded, calls: outcome.toolCalls, onEvent: options.onEvent }));
-    if (!batch) break;
+    if (!batch) return { finishReason: lastFinishReason, toolTurns };
     const toolResultMessages = batch;
 
     messages = [
@@ -652,4 +651,10 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
   }
 
   return { finishReason: lastFinishReason, toolTurns };
+}
+
+async function* ollamaRecords(body: NonNullable<Awaited<ReturnType<typeof openOllamaResponseStream>>>) {
+  for await (const line of decodeNdjsonStream(body)) {
+    if (isRecord(line)) yield line;
+  }
 }

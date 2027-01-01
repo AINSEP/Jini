@@ -1,8 +1,7 @@
-import { currentOffers, resolveOpenCodeModel } from './model-policy.js';
 import { OPENCODE_PROVIDER_KEYS } from '../../provider-keys.js';
 import { parseOpenCodeModels } from './model-listing.js';
 import { readOpenCodeServiceFailure } from '../../opencode-log.js';
-import { probeOpenCodeConfiguredSettings, verifyOpenCodeLaunchModel } from './model-discovery.js';
+import { currentOffers, resolveOpenCodeModel, probeOpenCodeConfiguredSettings, verifyOpenCodeLaunchModel } from './model-discovery.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import { agentCapabilities } from '../../runtime-state.js';

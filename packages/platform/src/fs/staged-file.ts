@@ -37,7 +37,7 @@ function extendSniffPrefix({ prefix, length, chunk }: { prefix: Buffer | undefin
 // A source can stop sending without closing. Cancellation must wake the pending read
 // before we can close the partial file and release its temporary directory.
 async function* stagedChunks(chunks: AsyncIterable<Uint8Array>, signal?: AbortSignal) {
-  if (!signal) return yield* chunks;
+  if (!signal) { yield* chunks; return; }
   const iterator = chunks[Symbol.asyncIterator]();
   let complete = false;
   try {
@@ -54,7 +54,8 @@ async function* stagedChunks(chunks: AsyncIterable<Uint8Array>, signal?: AbortSi
       if (chunks instanceof Readable) chunks.destroy();
       // Async generators queue return() behind a pending next(). Never wait on it during cancellation.
       void bestEffort({ work: () => iterator.return?.(), logger: createConsoleLogger({ prefix: "[staged-file]" }), step: 'cancel staged file input' });
-    } else if (!complete) await iterator.return?.();
+    }
+    if (!signal.aborted && !complete) await iterator.return?.();
   }
 }
 

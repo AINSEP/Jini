@@ -19,6 +19,7 @@ App storage remains the default. A local, single-user desktop host can opt into 
 
 Use `createComputerProviderKeyStore` from `@jini-ai/daemon/host` at the trusted desktop composition root. Pass its returned `records` to `createSharedProviderKeys`. Bind the following inputs there.
 
+- Inject `storage: { withFileLock, writeJsonFileAtomicAsync, sealer: keyring => new AesGcmSecretSealer({ keyring }) }`. Import the two file functions from `@jini-ai/platform/fs` and the sealer from `@jini-ai/platform/secrets`.
 - Supply the existing `local` records adapter and a stable, distinct `appId` for each app. Bind `host.kind`, `host.singleUser` and `host.localOnly` from deployment facts. Never accept these fields or the app identity from the assistant, a request or a settings payload.
 - Set `enabled` only for an opted-in host. For `osKeyring(service)`, atomically retrieve or create the same non-roaming OS account key for that service across participating apps. Return an existing platform-compatible keyring or undefined when unavailable. Keep the root key in the OS credential store. Use the same key generation and derivation settings in every app.
 - Surface the returned status. `app` is the default, `computer` means active, `unsupported` means the deployment is ineligible and `unavailable` means secure storage could not open. The latter two retain the app adapter. A later read or write failure fails that operation. Reopen the adapter to reassess availability.

@@ -301,11 +301,7 @@ export function sendPrompt(run: AcpRun): void {
   if (isOpenCodeAgent(run.options.agentId) && (!run.options.model || run.state.activeModel !== run.options.model)) {
     return failRun({ run, message: 'OpenCode could not apply the selected model. Pick a model to continue.' });
   }
-  try { run.options.onPromptReady?.(); }
-  catch (error) {
-    // A readiness observer is advisory and cannot stop the turn.
-    debugReadiness('Could not report native hook readiness: %s', describeErrorForLog({ err: error }));
-  }
+  notifyPromptReady(run);
   if (run.options.nativeDeleteReady?.() === false) {
     const message = 'The agent could not load its native delete approval hook. Check that the agent CLI supports native delete approval and that the hook is enabled, then try again.';
     return failWithPayload({ run, payload: { message, error: { code: 'DELETE_APPROVAL_UNAVAILABLE', message, retryable: false } } });
@@ -576,4 +572,12 @@ export function buildAcpController({ run }: { run: AcpRun }, _optional: Record<s
       abortRun(run);
     },
   };
+}
+
+function notifyPromptReady(run: AcpRun) {
+  try { run.options.onPromptReady?.(); }
+  catch (error) {
+    // A readiness observer is advisory and cannot stop the turn.
+    debugReadiness('Could not report native hook readiness: %s', describeErrorForLog({ err: error }));
+  }
 }

@@ -144,8 +144,9 @@ function runtimeStats(store: ObservabilityStore | undefined, note = UNCOUNTED) {
 /** The store counts what it could not save; this adds what was left out before reaching it. */
 function connections({ store, sending }: ServerParts, closed: boolean) {
   const local = closed ? 'closed' : localStatus(store);
+  const destination = closed ? 'closed' : 'connected';
   return { local, ai: store?.aiTraceSink ? local : 'no sink', signals: store?.signals ? local : 'no sink',
-    export: sending ? (closed ? 'closed' : 'connected') : 'not configured' };
+    export: sending ? destination : 'not configured' };
 }
 
 function countLosses({ store }: ServerParts, recorders: () => Record<string, string>) {

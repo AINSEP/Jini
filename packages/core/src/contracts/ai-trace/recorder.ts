@@ -366,7 +366,8 @@ function onError(c: RecorderCtx, event: AgentEvent): void {
   c.lastError = str(event.message) ?? 'error';
   c.lastErrorCode = str(event.code);
   const code = safeCode(c, { code: c.lastFailure?.code ?? c.lastErrorCode }) ?? 'run_error';
-  (c.attempts ??= []).push({ at: c.now(), code });
+  c.attempts ??= [];
+  c.attempts.push({ at: c.now(), code });
   rememberIncidentId(c, str(event.requestId));
   // Model output, a raw response body or process output: saved only under full capture.
   c.lastErrorIsOutput = event.messageIsOutput === true;

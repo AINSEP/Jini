@@ -266,8 +266,7 @@ export function toVersionSummary(row: Omit<PostRevisionRow, "state_json">): Omit
 
     contentHash: row.content_hash,
     actorId: row.actor_id,
-    ...(row.actor_kind === "user" ? { userActorKind: row.actor_kind } : RECORDED_ACTOR_KINDS.includes(row.actor_kind as RecordedActorKind)
-      ? { actorKind: row.actor_kind as RecordedActorKind } : {}),
+    ...actorFields(row.actor_kind),
     delegatedByWorkspaceId: row.delegated_by_workspace_id,
     delegatedById: row.delegated_by_id,
     restoredFrom: row.restored_from,
@@ -293,6 +292,11 @@ export function toRevisionRow({ input, id, hashJsonText }: { input: PostRevision
     restored_from: input.restoredFrom ?? null,
     recorded_at: input.recordedAt,
     // Migration 0050: only a typed kind is written; without one the column stays NULL (unknown).
-    ...(input.userActorKind ? { actor_kind: input.userActorKind } : input.actorKind ? { actor_kind: input.actorKind } : {}),
+    ...(input.userActorKind || input.actorKind ? { actor_kind: input.userActorKind || input.actorKind } : {}),
   };
+}
+
+function actorFields(kind: unknown) {
+  if (kind === "user") return { userActorKind: kind } as const;
+  return RECORDED_ACTOR_KINDS.includes(kind as RecordedActorKind) ? { actorKind: kind as RecordedActorKind } : {};
 }

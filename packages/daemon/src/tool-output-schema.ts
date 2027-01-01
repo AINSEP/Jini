@@ -37,8 +37,8 @@ export function schemaFailure(input: {
   if (field === undefined) return undefined;
   // Observability must not change the outcome of a settled operation.
   settleTracker({ end: () => validation.reportMismatch({ toolId: descriptor.id, code, field }) });
-  const warning = committed ? ' The write was saved. Do not repeat it.'
-    : descriptor.readOnly ? '' : ' The handler ran. Check its effects before repeating it.';
+  const caution = descriptor.readOnly ? '' : ' The handler ran. Check its effects before repeating it.';
+  const warning = committed ? ' The write was saved. Do not repeat it.' : caution;
   return { executionId, status: 'failed', errorKind: 'internal', errorCode: code,
     error: `Tool output does not match the declared schema at ${field}.${warning}` };
 }

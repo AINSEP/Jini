@@ -38,7 +38,7 @@ export async function checkEffort(options: EffortOptions, signal: AbortSignal, {
   const catalog = await abortable(signal, loadCatalog);
   const entry = catalogEntry(options, catalog);
   const levels = supportedLevels(entry, provider);
-  if (unsupportedEffort(entry?.reasoning ?? knownReasoning, levels)) {
+  if (unsupportedEffort({ reasoning: entry?.reasoning ?? knownReasoning, levels })) {
     throw new Error(`The model ${model} does not support reasoning effort. Leave reasoning effort unset.`);
   }
   if (levels?.includes(effort) === false) {
@@ -46,7 +46,7 @@ export async function checkEffort(options: EffortOptions, signal: AbortSignal, {
   }
 }
 
-function unsupportedEffort(reasoning: boolean | undefined, levels: readonly string[] | null) {
+function unsupportedEffort({ reasoning, levels }: { reasoning: boolean | undefined; levels: readonly string[] | null }) {
   return reasoning === false || levels?.length === 0;
 }
 

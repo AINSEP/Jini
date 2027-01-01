@@ -1,3 +1,4 @@
+import { providerKeyResult } from '@jini-ai/core/errors/catalog';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   apiKeyMetadata, type ApiKeysPort, type SavedApiKey, type ApiKeyAdd, type ApiKeyReplace,
@@ -19,19 +20,25 @@ export function useApiKeys({ port }: { port: ApiKeysPort }) {
     setLoading(true);
     setError(null);
     try {
-      const result = await operation();
-      if (current !== generation.current) return;
-      if (action !== 'check') {
-        const read = ++sequence.current;
-        const keys = (await port.list()).map(apiKeyMetadata);
-        if (current === generation.current && read === sequence.current) setData({ port, keys });
-      }
-      return result;
-    } catch {
+      const outcome = await providerKeyResult(async () => {
+        const result = await operation();
+        if (current !== generation.current) return undefined;
+        if (action !== 'check') {
+          sequence.current += 1;
+          const read = sequence.current;
+          const keys = (await port.list()).map(apiKeyMetadata);
+          if (current === generation.current && read === sequence.current) setData({ port, keys });
+        }
+        return result;
+      });
+      if (outcome.ok) return outcome.value;
       if (current === generation.current) setError(action);
       return undefined;
     } finally {
-      if (current === generation.current && --pending.current === 0) setLoading(false);
+      if (current === generation.current) {
+        pending.current -= 1;
+        if (!pending.current) setLoading(false);
+      }
     }
   }, [port]);
 

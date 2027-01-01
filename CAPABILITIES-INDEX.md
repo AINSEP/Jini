@@ -2835,7 +2835,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/core/env/parse-env` | `parseEnv` | universal | — |
 | `@jini-ai/core/errors/approved-cause` | `approveCause`, `isApprovedCause`, `ApprovedCause` | universal | — |
 | `@jini-ai/core/errors/bindings` | `defineErrorScope`, `ErrorClass`, `ErrorText`, `ClassErrorBinding`, `DiscriminantErrorBinding`, `ErrorBinding`, `ErrorScope` | universal | C |
-| `@jini-ai/core/errors/catalog` | `createErrorCatalog`, `ErrorMatch`, `ErrorCatalog`, `ErrorCatalogOptions` | universal | A, B, C, D, E |
+| `@jini-ai/core/errors/catalog` | `createErrorCatalog`, `providerKeyResult`, `ProviderKeyError`, `ErrorMatch`, `ErrorCatalog`, `ErrorCatalogOptions` | universal | A, B, C, D, E |
 | `@jini-ai/core/errors/disclosure` | `discloseIncident`, `INCIDENT_CAUSE_SENTENCE`, `ErrorAudience`, `DiscloseIncidentOptions` | universal | — |
 | `@jini-ai/core/errors/error-id` | `mintToolErrorId`, `UNAVAILABLE_ERROR_ID` | universal | A, B, C, D |
 | `@jini-ai/core/errors/request-incidents` | `requestIncidentChannel`, `runWithRequestIncidents`, `requestIncidents` | node | — |
@@ -2893,7 +2893,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/core/tool-access-change` | `ToolAccessLoweringError`, `NotifyToolAccessChanged` | universal | A, D |
 | `@jini-ai/core/tool-arguments` | `arg` | universal | — |
 | `@jini-ai/core/provider-tool-schema` | `providerSafeToolSchema`, `withSafeToolRoots`, `withSchemaNote`, `ProviderSafeToolSchema` | universal | — |
-| `@jini-ai/core/provider-keys` | `providerKeyFields`, `searchProviderKeys`, `isProviderKeySaved`, `RuntimeProviderKey`, `RuntimeProviderKeyField`, `DEFAULT_PROVIDER_SEARCH_LIMIT`, `listProviderKeys`, `isCatalogEnvName`, `SavedApiKey`, `ApiKeyTarget`, `ApiKeySwitch`, `ApiKeyAdd`, `ApiKeyReplace`, `ApiKeysPort`, `apiKeyMetadata` | universal | — |
+| `@jini-ai/core/provider-keys` | `providerKeyFields`, `searchProviderKeys`, `isProviderKeySaved`, `RuntimeProviderKey`, `RuntimeProviderKeyField`, `DEFAULT_PROVIDER_SEARCH_LIMIT`, `listProviderKeys`, `isCatalogEnvName`, `SavedApiKey`, `ApiKeyTarget`, `ApiKeySwitch`, `ApiKeyAdd`, `ApiKeyReplace`, `ApiKeysPort`, `apiKeyMetadata`, `ProviderSecret`, `ProviderKeyRecords` | universal | — |
 | `@jini-ai/core/tool-call-text` | `unknownToolSentence`, `toolFamilySentence`, `toolCallText`, `MAX_SIGNATURE_BYTES`, `inputSignature`, `discoveryInputSignature`, `DEFAULT_TOOL_SEARCH_LIMIT`, `toolSearchHitText` | universal | — |
 | `@jini-ai/core/tool-catalog-memory` | `createMemoryCatalog`, `createSearchEnricher`, `SearchEnricher` | universal | A, B, C, D |
 | `@jini-ai/core/tool-command-validation` | `createCommandValidation`, `buildCommandRecovery`, `scopeNestedSchemaRefs`, `validatedExampleCandidate`, `ignoredInputExample`, `OutputUnit`, `ToolSchemaValidator`, `ToolSchemaCompiler`, `EMPTY_COMMAND_INPUT_SCHEMA`, `CommandValidationOptions`, `CommandValidator`, `CommandInspection`, `compactCommandDescription`, `commandValidationHint` | universal | B, D |

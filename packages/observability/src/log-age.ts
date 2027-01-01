@@ -19,10 +19,10 @@ export function logExpiry(path: string, count: number, maxAgeMs: number | undefi
       const expiry = stat.mtimeMs + maxAgeMs;
       if (expiry > now) {
         next = Math.min(next, expiry);
-        continue;
+      } else {
+        unlinkSync(file);
+        reset ||= index === 0;
       }
-      unlinkSync(file);
-      if (index === 0) reset = true;
     }
     return reset;
   };

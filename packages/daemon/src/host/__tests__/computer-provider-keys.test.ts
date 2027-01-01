@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { it, expect, vi } from 'vitest';
 import { FixedRootKeyKeyring } from '@jini-ai/platform/secrets';
 import type { ProviderSecret } from '@jini-ai/agent-runtime/provider-env';
-import { openComputerProviderKeys } from '../store/computer-provider-keys.js';
+import { openComputerProviderKeys } from '../computer-provider-keys.js';
+import { storage } from './computer-storage.js';
 
 const local = { read: async (): Promise<ProviderSecret[]> => [], change: vi.fn() };
 const desktop = { kind: 'desktop', singleUser: true, localOnly: true } as const;
@@ -19,7 +20,7 @@ const folder = () => mkdtemp(join(tmpdir(), 'key-fixture-'));
 it('defaults to app storage and does not access secure storage on servers or multi-user hosts', async () => {
   const osKeyring = vi.fn(async () => keyring());
   const home = await folder();
-  const settings = { local, appId: 'first', osKeyring, chooseRemoval };
+  const settings = { storage, local, appId: 'first', osKeyring, chooseRemoval };
   const result = await openComputerProviderKeys({ ...settings, host: desktop }, { home });
   expect(result.records).toBe(local);
   expect(result.status).toBe('app');
@@ -34,7 +35,7 @@ it('defaults to app storage and does not access secure storage on servers or mul
 
 it('reports unusable secure storage without a plaintext fallback', async () => {
   const home = await folder();
-  const options = { local, appId: 'first', enabled: true, host: desktop, chooseRemoval };
+  const options = { storage, local, appId: 'first', enabled: true, host: desktop, chooseRemoval };
   const failed = await openComputerProviderKeys({ ...options, osKeyring: async () => { throw new Error(value); } }, { home });
   expect(failed.status).toBe('unavailable');
   expect(failed.records).toBe(local);
@@ -144,7 +145,7 @@ it('copies an existing key only by request without changing the original', () =>
 
 it('keeps existing encrypted records when the OS temporarily cannot find its key', async () => {
   const home = await folder();
-  const options = { local, appId: 'first', enabled: true, host: desktop, chooseRemoval, osKeyring: async () => keyring() };
+  const options = { storage, local, appId: 'first', enabled: true, host: desktop, chooseRemoval, osKeyring: async () => keyring() };
   const first = await openComputerProviderKeys(options, { home });
   await first.records.change(rows => [...rows, { id: 'stored', providerId: 'example', value,
     baseUrl: 'https://example.test', uses: ['chat'], savedAt: null }]);

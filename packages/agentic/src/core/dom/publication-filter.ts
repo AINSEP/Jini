@@ -31,9 +31,13 @@ function visibleStyles(element: Element, pass?: DiscoveryPass): boolean {
   let visible = true;
   for (let current: Element | null = element; current; current = current.parentElement) {
     const cached = pass?.styles.get(current);
-    if (cached !== undefined) { visible = cached; break; }
-    if (pass) path.push(current);
-    if (hiddenStyle(current)) { visible = false; break; }
+    if (cached !== undefined) {
+      visible = cached;
+    } else {
+      if (pass) path.push(current);
+      visible = !hiddenStyle(current);
+    }
+    if (cached !== undefined || !visible) break;
   }
   for (const node of path) pass?.styles.set(node, visible);
   return visible;

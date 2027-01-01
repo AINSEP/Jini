@@ -122,8 +122,8 @@ const V2_FIELD_SUPPORT: ReadonlyMap<string, "loader" | "metadata" | "unsupported
 ]);
 
 function isVendorFolder(name: unknown): boolean {
-  return typeof name === "string" && name.trim() !== "" && name !== "." && name !== ".."
-    && !name.includes("\0") && !/[\\/]/.test(name);
+  if (typeof name !== "string" || !name.trim()) return false;
+  return name !== "." && name !== ".." && !name.includes("\0") && !/[\\/]/.test(name);
 }
 
 function vendorFolderIssues(value: unknown): ThemeValidationIssue[] {
@@ -171,7 +171,9 @@ function checkUnimplementedFieldSweep({ raw }: { raw: Record<string, unknown> })
   const issues: ThemeValidationIssue[] = [];
   for (const key of Object.keys(raw)) {
     // Unknown keys and flagged fields already have their own specific rule id above.
-    if (!V2_FIELD_SUPPORT.has(key) || V2_FIELD_SUPPORT.get(key) === "loader" || V2_FIELD_SUPPORT.get(key) === "metadata" || (V2_BESPOKE_UNIMPLEMENTED.has(key) && raw[key] !== undefined)) continue;
+    const support = V2_FIELD_SUPPORT.get(key);
+    const bespoke = V2_BESPOKE_UNIMPLEMENTED.has(key) && raw[key] !== undefined;
+    if (!V2_FIELD_SUPPORT.has(key) || support === "loader" || support === "metadata" || bespoke) continue;
     issues.push({
       ruleId: `v2-${key}-unimplemented`,
       message: `theme.json: ${key} is not yet read by the runtime loader (theme.ts) — this declaration will be silently ignored`,

@@ -16,7 +16,9 @@
         ".dependency-cruiser.mjs",
         "development/quality/*.mjs",
         "scripts/**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
-        "scripts/tests/**/*.types.ts"
+        "scripts/tests/**/*.types.ts",
+        "scripts/agent-plugins/host-skills/expo-rn/expo-build/build.mjs",
+        "scripts/fixtures/upgrade/main.ts"
       ],
       "project": [
         "scripts/**/*.{ts,js,mjs,cjs}",
@@ -227,7 +229,8 @@
         "src/store/legacy/index.ts",
         "src/store/legacy/sqlite/index.ts",
         "src/react/features/conversation-chat-pane/index.ts",
-        "src/react/chat-pane.ts"
+        "src/react/chat-pane.ts",
+        "src/react/openui/index.ts"
       ],
       "project": [
         "src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
@@ -381,7 +384,8 @@
         "src/run-credentials.ts",
         "src/tool-recovery/index.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
-        "tests/**/*.types.ts"
+        "tests/**/*.types.ts",
+        "src/host/__tests__/computer-keys-process.ts"
       ],
       "project": [
         "src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
@@ -701,7 +705,8 @@
         "src/storage/index.ts",
         "src/store/projects/sqlite.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
-        "tests/**/*.types.ts"
+        "tests/**/*.types.ts",
+        "src/__tests__/fixtures/failing-export.mjs"
       ],
       "project": [
         "src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
@@ -856,6 +861,27 @@
         "tests/**/*.{ts,tsx,mts,cts,js,jsx}",
         "scripts/**/*.{ts,js,mjs,cjs}",
         "*.{config,setup}.{ts,js,mjs,cjs}"
+      ]
+    },
+    "packages/integration-tests": {
+      "entry": [
+        "{index,cli,main}.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
+        "src/{index,cli,main}.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
+        "src/observability/__tests__/fixtures/browser-fixture.ts",
+        "src/observability/__tests__/fixtures/server-fixture.ts"
+      ],
+      "project": [
+        "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!"
+      ]
+    },
+    "packages/provider-plugins": {
+      "entry": [
+        "{index,cli,main}.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
+        "src/{index,cli,main}.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
+        "src/observability-sqlite-trace/__tests__/crash-write.ts"
+      ],
+      "project": [
+        "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!"
       ]
     }
   }

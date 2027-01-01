@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
-export { resolveTabBarKeyTarget, resolveTabBarTabIndex, useTabBarKeyboard, type TabKeyOptions, type TabBarKeyboardHandlers } from '../../../../browser/useTabBarKeyboard.js';
+export { resolveTabBarKeyTarget, resolveTabBarTabIndex, useTabBarKeyboard, type TabKeyOptions } from '../../../../browser/useTabBarKeyboard.js';
 import type { TabBarTab } from "./TabBar.js";
 
 /**

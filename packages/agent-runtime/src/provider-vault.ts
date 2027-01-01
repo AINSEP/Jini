@@ -85,13 +85,16 @@ export function providerVaultRecords(options: Options): Records {
       const changed = next.find(row => !rows.includes(row));
       if (old) {
         const entry = entries.find(item => item.row === old);
-        if (entry) return writeVault(options, entry, changed);
-        if (options.cli) return writeCli(options.cli, old, changed);
-      } else if (changed) {
+        if (entry) return await writeVault(options, entry, changed);
+        if (options.cli) return await writeCli(options.cli, old, changed);
+        return undefined;
+      }
+      if (changed) {
         await options.vault.put({ ...options.scope, kind: 'personal-execution', binding: changed.baseUrl,
           provider: changed.providerId, label: changed.label ?? changed.providerId, expectedRevision: null,
           meta: { baseUrl: changed.baseUrl ?? '' }, payload: sealedFields(changed) });
       }
+      return undefined;
     },
   };
 }

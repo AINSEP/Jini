@@ -492,7 +492,6 @@ function ComposerWorkdirPopover({ base, draft, position, onDraftChange, onConfir
               if (e.key === 'Enter') {
                 e.preventDefault();
                 onConfirm();
-                return;
               }
             }}
             placeholder={t('Working directory path')}

@@ -104,7 +104,7 @@ export function watchOpenCode(ctx: Watch, signals: Signals, model: string | unde
   const progress = () => { since = Date.now() + 1; quota = undefined; };
   // ACP produces handshake frames before it accepts a prompt. Its request
   // tracker alone can confirm a local refusal. CLI stdout has no such proof.
-  const output = () => { if (!acp) signals.activity = true; progress(); };
+  const output = () => { if (!acp) { signals.activity = true; } progress(); };
   child.stdout?.on('data', output);
   info.ordinary = line => {
     if (!acp && model && /^(?:error: )?model not found: (\S+)$/i.exec(line)?.[1] === model) signals.missing = true;
@@ -130,7 +130,7 @@ export function watchOpenCode(ctx: Watch, signals: Signals, model: string | unde
   // A provider may never close stdout. Report the classified reason once without killing a child
   // that might still recover. Activity after the log entry makes that entry stale for this watcher.
   const timer = setInterval(() => {
-    if (signals.cancelRequested) return stop();
+    if (signals.cancelRequested) { stop(); return; }
     const before = Date.now() - 6000;
     try {
       // A process-local failure takes precedence over the shared session log.
@@ -138,7 +138,8 @@ export function watchOpenCode(ctx: Watch, signals: Signals, model: string | unde
       const kind = quota && quota.at <= before ? quota.kind : exhaustion(reason ?? '');
       if (model && kind) {
         stop();
-        return failQuota(ctx, signals, model, kind);
+        failQuota(ctx, signals, model, kind);
+        return;
       }
       if (!reason) return;
       stop();

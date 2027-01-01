@@ -36,7 +36,8 @@ export function appendPostRevision(
     op,
     stateJson: post,
     // Use the event's vouched attribution; a bare principal id carries no kind.
-    ...(actorKind === "user" ? { userActorKind: actorKind } : actorKind === undefined ? {} : { actorKind }),
+    ...(actorKind === "user" ? { userActorKind: actorKind } : {}),
+    ...(actorKind !== undefined && actorKind !== "user" ? { actorKind } : {}),
     actorId: attribution.actorId ?? SYSTEM_ACTOR_ID,
     delegatedByWorkspaceId: attribution.delegatedByWorkspaceId ?? null,
     delegatedById: attribution.delegatedById ?? null,

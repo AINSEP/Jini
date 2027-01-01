@@ -147,7 +147,7 @@ export function useUploadButton(
     onDragOver: (event: DragEvent) => { event.preventDefault(); },
     onDrop: (event: DragEvent) => {
       event.preventDefault();
-      if (inFlight.current || props.disabled) return;
+      if (inFlight.current || props.disabled) return undefined;
       const folder = mediaFolderDrop(event.dataTransfer);
       if (folder) {
         const signal = lifetime.current.signal;
@@ -165,6 +165,7 @@ export function useUploadButton(
         });
       }
       const files = limit(Array.from(event.dataTransfer.files)); setSelectedFiles(files); void uploadFiles(files);
+      return undefined;
     },
     // An empty selection is a no-op, as on the original toolbar; Upload stays enabled.
     uploadDisabled: busy || props.disabled === true,

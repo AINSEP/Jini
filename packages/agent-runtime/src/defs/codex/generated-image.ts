@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { JsonObject, StreamEventHandler } from '../../json-event-stream-shared.js';
+import type { JsonObject, StreamEventHandler } from '../../stream-event-types.js';
 
 function token(value: unknown): string | undefined {
   return typeof value === 'string' && /^[\w.-]{1,256}$/.test(value) ? value : undefined;

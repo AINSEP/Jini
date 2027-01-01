@@ -34,11 +34,13 @@ function coalesce(pending: readonly QueuedWrite[], next: QueuedWrite, threshold 
   for (const write of pending) {
     const group = write.occurrence;
     if (!group || group.key !== incoming.key || group.id === incoming.id) continue;
-    if (++matches < threshold) continue;
-    group.first = Math.min(group.first, incoming.first);
-    group.last = Math.max(group.last, incoming.last);
-    group.count++;
-    return true;
+    matches += 1;
+    if (matches >= threshold) {
+      group.first = Math.min(group.first, incoming.first);
+      group.last = Math.max(group.last, incoming.last);
+      group.count++;
+      return true;
+    }
   }
   return false;
 }
@@ -53,7 +55,7 @@ function replaceRepeat(pending: QueuedWrite[], incoming: QueuedWrite): boolean {
     if (!repeat) continue;
     const group = first.get(repeat.key);
     if (!group) first.set(repeat.key, repeat);
-    else if (group.id !== repeat.id) {
+    if (group && group.id !== repeat.id) {
       group.count += repeat.count;
       group.first = Math.min(group.first, repeat.first);
       group.last = Math.max(group.last, repeat.last);

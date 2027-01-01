@@ -220,8 +220,8 @@ function reportSafely({ validation, toolId }: { validation: InjectedValidation; 
  * Whether the raw output may settle as `completed`. Tools without a declared schema, and executors
  * without a validator, always may. A report-mode mismatch reports and still settles.
  */
-function acceptsDeclaredOutput({ descriptor, rawOutput }: { descriptor: ToolDescriptor; rawOutput: unknown }, { validation }: { validation?: InjectedValidation | undefined } = {}): boolean {
-  if (!validation || descriptor.outputSchema === undefined) return true;
+function acceptsDeclaredOutput({ descriptor, rawOutput }: { descriptor: ToolDescriptor; rawOutput: unknown }, { validation }: { validation?: ToolOutputValidation | undefined } = {}): boolean {
+  if (!validation || validation.mode === 'json-schema' || descriptor.outputSchema === undefined) return true;
   if (outputMatches({ validation, schema: descriptor.outputSchema, value: rawOutput })) return true;
   if (validation.mode === 'enforce') return false;
   reportSafely({ validation, toolId: descriptor.id });
@@ -259,7 +259,8 @@ export function createExecutionSettleOutput(
         appendEvent(executionId, 'failed', mismatch.error);
         return mismatch;
       }
-    } else if (!acceptsDeclaredOutput({ descriptor, rawOutput }, { validation: outputValidation })) {
+    }
+    if (!acceptsDeclaredOutput({ descriptor, rawOutput }, { validation: outputValidation })) {
       return failureResult({ executionId, err: new Error(UNEXPECTED_RESULT), timedOut, aborted }, { guidance, normalizationNotes });
     }
     const { output, truncated } = truncateOutput(attachToolGuidance({ output: rawOutput, guidance }), descriptor.maxOutputBytes);

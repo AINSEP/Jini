@@ -64,7 +64,7 @@ function modelReadinessReason({ agent, selection }: {
 }, _options = {}): ChatPaneReadinessReason | null {
   if (agentAwaitsCatalog(agent)) return 'model-resolving';
   if (agent.supportsConcreteModelSelection === false) return 'model-unresolved';
-  if (isOpenCodeAgent(selection.agentId) && !selection.model && agent.defaultModelResolution?.status === 'resolved') return null;
+  if (hasResolvedOpenCodeDefault(agent, selection)) return null;
   if (requiresConcreteModel({ agent }) && (!selection.model || !isConcretePickerModel({ id: selection.model }))) return 'model-unresolved';
   return null;
 }
@@ -86,4 +86,8 @@ function catalogMismatch({ agent }: { agent: ReadinessAgent }, _options = {}): b
   const resolution = agent.defaultModelResolution;
   return resolution?.status === 'resolved' && agent.modelCatalog !== undefined
     && resolution.launchFingerprint !== agent.modelCatalog.launchFingerprint;
+}
+
+function hasResolvedOpenCodeDefault(agent: ReadinessAgent, selection: ChatPaneAgentSelection) {
+  return isOpenCodeAgent(selection.agentId) && !selection.model && agent.defaultModelResolution?.status === 'resolved';
 }

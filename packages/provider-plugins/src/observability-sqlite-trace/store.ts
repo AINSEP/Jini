@@ -248,6 +248,7 @@ function admitIdentifiers(report: FailureReporter, countLost: () => void) {
       work: () => normalize(input), fallback: undefined, step: 'sqlite-trace.identifiers',
     }, { observe: ({ error }) => { countLost(); report({ error }); } });
     if (normalized !== undefined) return write(normalized);
+    return undefined;
   };
 }
 
@@ -324,6 +325,7 @@ function aiEventRecorder({ queue, settings: defaults, sampler, evidence }: AiRec
         await saveRunFailure(db, cache, { event, settings: defaults, evidence });
       }
       if (shortenedEvent(event)) return queue.countCut;
+      return undefined;
     });
     // Sampler context is already normalized by admission and is passed directly to its row writer.
     if (event.kind === 'run_started') sampler?.runStarted({ traceId: event.traceId, runId: event.runId });
@@ -337,7 +339,8 @@ async function protectedSpanStart(db: SqliteTraceDatabase, cache: TraceOwners, i
 ) {
   // A completed external span can only insert, so evidence on an existing row must stay untouched.
   if (input.completion !== undefined) {
-    return writeEvidence(db, [spanStartStatement({ input, settings })], await evidence.rule(db, cache, input.traceId));
+    await writeEvidence(db, [spanStartStatement({ input, settings })], await evidence.rule(db, cache, input.traceId));
+    return;
   }
   const [prior] = await db.query({
     sql: `SELECT rowid, trace_id FROM spans WHERE ${SAME_TAGS} AND span_id = ?`,
@@ -362,6 +365,7 @@ function spanPorts({ queue, settings, ids, admit, evidence }: {
     recordSpan: admit(ids.span, input => queue.writeRecord(async (db, cache) => {
       await protectedSpanStart(db, cache, input, settings, evidence);
       if (input.attributes && shortened.has(input.attributes)) return queue.countCut;
+      return undefined;
     })),
     finishSpan: admit(ids.spanEnd, input => queue.writeRecord(async (db, cache) => {
       // Span ends name only the span. Read its trace after earlier writes in this batch have landed.
@@ -372,6 +376,7 @@ function spanPorts({ queue, settings, ids, admit, evidence }: {
       const rule = await evidence.rule(db, cache, traceOf(span));
       await writeEvidence(db, [spanEndStatement({ input, settings })], rule);
       if (input.attributes && shortened.has(input.attributes)) return queue.countCut;
+      return undefined;
     })),
     discardSpan: admit(ids.spanRef, input => queue.write(() => spanDiscardStatement({ input, settings }))),
   };

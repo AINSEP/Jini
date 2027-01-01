@@ -1,16 +1,21 @@
 import { readFile } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
-import { withFileLock, writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
-import { AesGcmSecretSealer } from '@jini-ai/platform/secrets';
-import type { KeyringPort } from '@jini-ai/core/contracts/vault';
-import type { SavedApiKey } from '@jini-ai/core/provider-keys';
-import type { ProviderSecret, SharedProviderKeyDeps } from '@jini-ai/agent-runtime/provider-env';
+import type { KeyringPort, SecretSealerPort, SealedSecret } from '@jini-ai/core/contracts/vault';
+import type { SavedApiKey, ProviderSecret, ProviderKeyRecords as Records } from '@jini-ai/core/provider-keys';
+import { providerKeyResult } from '@jini-ai/core/errors/catalog';
 
-type Records = SharedProviderKeyDeps['records'];
+interface ComputerStorage {
+  sealer(keyring: KeyringPort): SecretSealerPort;
+  writeJsonFileAtomicAsync(input: { filePath: string; data: SealedSecret },
+    options: { mode: number; refuseSymlink: true; verifyOwnerOnly: true }): Promise<void>;
+  withFileLock(input: { lockPath: string; run(lock: { assertHeld(input: Record<string, never>): Promise<void> }): Promise<void> },
+    options: { createParent: true }): Promise<void>;
+}
 type Choice = 'here' | 'everywhere' | 'cancel';
 export interface ComputerProviderKeyOptions {
   local: Records;
+  storage: ComputerStorage;
   enabled?: boolean;
   /** Trusted host composition, never request data or user settings. */
   host: { kind: 'desktop' | 'server'; singleUser: boolean; localOnly: boolean };
@@ -31,8 +36,9 @@ interface Entry {
 }
 const service = 'jini.provider-keys.v1';
 
-function encryptedFile(filePath: string, keyring: KeyringPort) {
-  const sealer = new AesGcmSecretSealer({ keyring });
+function encryptedFile(filePath: string, keyring: KeyringPort, storage: ComputerStorage) {
+  const { writeJsonFileAtomicAsync, withFileLock } = storage;
+  const sealer = storage.sealer(keyring);
   async function decode(contents: string): Promise<Entry[]> {
     const sealed = JSON.parse(contents);
     const entries = JSON.parse(await sealer.open({ sealed }, { aad: service }));
@@ -51,8 +57,10 @@ function encryptedFile(filePath: string, keyring: KeyringPort) {
       { mode: 0o600, refuseSymlink: true, verifyOwnerOnly: true });
   }
   function locked(run: (save: (rows: Entry[]) => Promise<void>) => Promise<void>) {
-    return withFileLock({ lockPath: filePath + '.lock', run: lock =>
-      run(rows => write(rows, () => lock.assertHeld({}))) }, { createParent: true });
+    return withFileLock({ lockPath: filePath + '.lock', run: lock => {
+      const assertHeld = () => lock.assertHeld({});
+      return run(rows => write(rows, assertHeld));
+    } }, { createParent: true });
   }
   async function initialize() {
     await locked(async save => {
@@ -60,7 +68,8 @@ function encryptedFile(filePath: string, keyring: KeyringPort) {
       try { contents = await readFile(filePath, 'utf8'); }
       catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-        return save([]);
+        await save([]);
+        return;
       }
       await decode(contents);
     });
@@ -134,15 +143,14 @@ export async function openComputerProviderKeys(options: ComputerProviderKeyOptio
   const records = options.local;
   if (options.enabled !== true) return { records, status: 'app' as const };
   if (!supported(options.host)) return { records, status: 'unsupported' as const };
-  try {
+  const result = await providerKeyResult(async () => {
     const keyring = await options.osKeyring(service);
     if (!keyring || !options.appId.trim()) throw new Error('Unavailable');
-    const file = encryptedFile(join(home ?? userInfo().homedir, '.jini', 'provider-keys.v1.sealed'), keyring);
+    const file = encryptedFile(join(home ?? userInfo().homedir, '.jini', 'provider-keys.v1.sealed'), keyring, options.storage);
     await file.initialize();
     return { records: computerRecords(file, options), status: 'computer' as const };
-  } catch {
-    return { records, status: 'unavailable' as const };
-  }
+  });
+  return result.ok ? result.value : { records, status: 'unavailable' as const };
 }
 
 export function createComputerProviderKeyStore(options: ComputerProviderKeyOptions) {

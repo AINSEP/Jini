@@ -1,36 +1,29 @@
+import { providerKeyResult } from '@jini-ai/core/errors/catalog';
 import { claudeAuthProfile } from "./defs/claude/auth.js";
 import { codexAuthProfile } from "./defs/codex/auth.js";
 import { BUILT_IN_PROVIDER_KEY_TABLES, OPENCODE_PROVIDER_KEYS } from "./provider-keys.js";
-import type { SavedProviderKeySource } from "./provider-env.js";
 import { randomUUID } from "node:crypto";
 import { providerKeyFields, type ApiKeysPort } from "@jini-ai/core/provider-keys";
 import type { ByokConfig } from '@jini-ai/core/contracts/execution';
 import type { SavedApiKey } from '@jini-ai/core/provider-keys';
 import type { ProviderKeyTables } from './provider-keys.js';
 
-/** Server only. The host binds reads and atomic edits to the current app and owner.
- * Persist only changed fields in the original credential store. Never log the callback or rows.
+import type { ProviderSecret, ProviderKeyRecords } from '@jini-ai/core/provider-keys';
+export type { ProviderSecret } from '@jini-ai/core/provider-keys';
+
+/**
+ * Reads the keys a person saved for one CLI, from the host's store, possibly in another process. Leave out a
+ * name with no saved key. Reject when a saved key may exist and cannot be read: no other key is then passed
+ * under that name.
+ * When providerId is present, read only that provider’s records, including for shared names.
  */
-export interface ProviderSecret {
-  shared?: boolean;
-  id: string;
-  providerId: string;
-  baseUrl: string | null;
-  value: string;
-  uses: readonly string[];
-  savedAt: string | null;
-  envName?: string;
-  sourceAgent?: string;
-  useOrder?: Readonly<Record<string, number>>;
-  label?: string;
-}
+export type SavedProviderKeySource = (
+  required: { agentId: string; providerId?: string; names: readonly string[] },
+  optional: { signal: AbortSignal },
+) => Promise<Readonly<Record<string, string | undefined>>>;
+
 export interface SharedProviderKeyDeps {
-  records: {
-    /** Present only for the desktop store. Scope comes from the person, never tool input. */
-    chooseRemoval?(key: SavedApiKey): Promise<'here' | 'everywhere' | 'cancel'>;
-    read(): Promise<readonly ProviderSecret[]>;
-    change(edit: (current: readonly ProviderSecret[]) => readonly ProviderSecret[]): Promise<void>;
-  };
+  records: ProviderKeyRecords;
   providers: readonly { providerId: string; baseUrl: string; label: string }[];
   tables: ProviderKeyTables;
   check(row: ProviderSecret): Promise<boolean>;
@@ -58,8 +51,9 @@ export function legacyCliKey(input: {
 }
 
 async function safe<T>(run: () => Promise<T>): Promise<T> {
-  try { return await run(); }
-  catch { throw new Error('Provider key operation failed'); }
+  const result = await providerKeyResult(run);
+  if (!result.ok) throw result.error;
+  return result.value;
 }
 
 function required<T>(value: T | undefined): T {
@@ -120,7 +114,7 @@ function toggle(row: ProviderSecret, use: string, enabled: boolean, rows: readon
   return { ...row, uses: [...uses], useOrder: { ...row.useOrder, [use]: order + 1 } };
 }
 
-export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
+function managementPort(deps: SharedProviderKeyDeps): ApiKeysPort {
   const { records } = deps;
   const managed = (row: ProviderSecret) => keyRecord(deps, row);
   function find(rows: readonly ProviderSecret[], id: string) {
@@ -134,10 +128,10 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
       uses: [...row.uses], availableUses: available(deps, row) };
   }
   function update(id: string, edit: (row: ProviderSecret, rows: readonly ProviderSecret[]) => ProviderSecret) {
-    return safe(() => records.change(rows => {
+    return changeRecords(records, rows => {
       const target = find(rows, id);
       return rows.map(row => row === target ? edit(row, rows) : row);
-    }));
+    });
   }
   const port: ApiKeysPort = {
     list: () => safe(async () => (await records.read()).filter(managed).map(metadata)),
@@ -158,7 +152,7 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
       return toggle(row, use, enabled, rows);
     }),
     check: ({ id }) => safe(async () => await deps.check(find(await records.read(), id)) === true),
-    ...(records.chooseRemoval ? { share: ({ id }: { id: string }) => safe(() => records.change(rows => {
+    ...(records.chooseRemoval ? { share: ({ id }: { id: string }) => changeRecords(records, rows => {
       const row = find(rows, id);
       if (row.shared) throw new Error('Already shared');
       const preset = deps.providers.find(p => p.providerId === row.providerId);
@@ -167,7 +161,7 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
         uses: [], useOrder: {},
       };
       return [...rows, copy];
-    })) } : {}),
+    }) } : {}),
     remove: ({ id }) => safe(async () => {
       const before = find(await records.read(), id);
       const key = metadata(before);
@@ -183,11 +177,17 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
       await records.change(rows => {
         const current = find(rows, id);
         assertSame(current, before);
-        return rows.filter(row => row !== current);
+        return withoutRow(rows, current);
       });
       return true;
     }),
   };
+  return port;
+}
+
+export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
+  const { records } = deps;
+  const port = managementPort(deps);
   async function matching(target: ProviderDestination, use: string) {
     const preset = deps.providers.find(p => p.providerId === target.providerId);
     return (await records.read()).filter(row =>
@@ -206,10 +206,7 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
     return ({ agentId, providerId, names }) => safe(async () => {
       if (providerId !== target.providerId) return {};
       const rows = await matching(target, agentId);
-      return Object.fromEntries(rows.flatMap(row => {
-        const name = fieldFor(deps, row, agentId);
-        return name && names.includes(name) ? [[name, row.value]] : [];
-      }));
+      return fieldsForUse(deps, rows, agentId, names);
     });
   }
   return { port, chatKey, savedKeysFor };
@@ -232,4 +229,19 @@ export function sharedProviderKeyTables({ tables = BUILT_IN_PROVIDER_KEY_TABLES 
     claude: tables.claude ?? native('anthropic', claudeAuthProfile.apiKeyEnv),
     codex: tables.codex ?? native('openai', codexAuthProfile.apiKeyEnv),
   };
+}
+
+function changeRecords(records: ProviderKeyRecords, edit: Parameters<ProviderKeyRecords['change']>[0]) {
+  return safe(() => records.change(edit));
+}
+
+function withoutRow(rows: readonly ProviderSecret[], current: ProviderSecret) {
+  return rows.filter(row => row !== current);
+}
+
+function fieldsForUse(deps: SharedProviderKeyDeps, rows: ProviderSecret[], agentId: string, names: readonly string[]) {
+  return Object.fromEntries(rows.flatMap(row => {
+    const name = fieldFor(deps, row, agentId);
+    return name && names.includes(name) ? [[name, row.value]] : [];
+  }));
 }

@@ -45,7 +45,7 @@ function safeStack(error: unknown, safe: string, exactSecrets: readonly string[]
   const mask = (text: string) => redactErrorText({ text }, { exactSecrets });
   const facts = crashFacts({ message: errorProperty(error, 'message'), stack: errorProperty(error, 'stack') }, undefined, mask);
   const frames = facts.stack?.split('\n').slice(1).flatMap(line => {
-    const match = /^    at (?:async )?(?:([\w.$]+) \()?([\w.-]+):(\d+):(\d+)\)?$/.exec(mask(line));
+    const match = /^ {4}at (?:async )?(?:([\w.$]+) \()?([\w.-]+):(\d+):(\d+)\)?$/.exec(mask(line));
     if (!match) return [];
     const [, name, file, row, column] = match;
     const location = `/${file}:${row}:${column}`;

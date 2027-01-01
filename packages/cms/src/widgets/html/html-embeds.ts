@@ -396,7 +396,10 @@ export function substituteHtmlEmbeds(
 ): string {
   const normalized = normalizeLegacyWidgetMarkers({ html });
   let contexts: ReturnType<typeof widgetContexts> | undefined;
-  const context = (index: number) => (contexts ??= widgetContexts(normalized)).get(index);
+  const context = (index: number) => {
+    contexts ??= widgetContexts(normalized);
+    return contexts.get(index);
+  };
   return substituteMarkers({ html: normalized, resolve: marker => {
     try {
       return resolveMarker(marker, resolve, keepInner, context);

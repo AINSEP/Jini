@@ -1,3 +1,4 @@
+import { recoverOnClose } from './opencode-recovery.js';
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { watchOpenCode } from './opencode-diagnostics.js';
@@ -330,12 +331,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   // Both of the next two steps are guarded: neither a failed cleanup nor a rejecting host
   // classifier may prevent the terminal transition below — see each helper's own doc.
   await cleanupStagedFilesSafely(ctx);
-  if (signals.missing && ctx.modelRecovery && !bridge.bridgeUnavailable) {
-    await output.release();
-    const repeated = await ctx.modelRecovery(signals);
-    unsubscribeCancel();
-    if (repeated) return;
-  } else unsubscribeCancel();
+  if (await recoverOnClose(signals, bridge.bridgeUnavailable ? undefined : ctx.modelRecovery, output, unsubscribeCancel)) return;
   const closed = await closedStatus({ ctx, signals, bridge, code, signal });
   const status = await output.settle({ status: closed.status },
     { terminalReason: signals.terminalReason, explain: () => readRunFailure({ ctx, signals, since: startedAt }) });
@@ -345,8 +341,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
   // A live turn can seed the ID before the stream filter sees any frames. Its scratch home
   // cannot back a later resume, so keep the ID out of the terminal checkpoint as well.
-  const sessionRef = ctx.scratchSession ? undefined : signals.capturedSessionId;
-  await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(sessionRef, signals.terminalReason, status));
+  await finishTerminal(ctx, signals, status, code, signal, resumable);
 }
 
 /** How the child's exit reads, before the run's output is weighed. */
@@ -393,4 +388,11 @@ async function resolveChildResumable(
         sideEffects: { userVisibleOutputSeen: signals.userVisibleOutputSeen, toolCallSeen: signals.toolCallSeen },
       } })
     : false;
+}
+
+function finishTerminal(ctx: WireChildLifecycleContext, signals: ChildRunSignals,
+  status: NonNullable<Parameters<typeof childFinishOptions>[2]>, code: number | null, signal: NodeJS.Signals | null, resumable: boolean) {
+  const { lifecycle, runId } = ctx;
+  const sessionRef = ctx.scratchSession ? undefined : signals.capturedSessionId;
+  return lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, childFinishOptions(sessionRef, signals.terminalReason, status));
 }

@@ -321,16 +321,17 @@ function runProcess(input: Parameters<ModelDiscoveryDeps['process']['run']>[0]):
       windowsHide: true,
       windowsVerbatimArguments: invocation.windowsVerbatimArguments,
     };
+    const onExit: typeof settle = (error, stdout, stderr) => {
+      stopWatching();
+      if (error) killTree();
+      // Wait for a still-running child to close before settling; otherwise settle now.
+      const settleOutcome = settle.bind(undefined, error, stdout, stderr);
+      if (child?.pid && child.exitCode === null && child.signalCode === null) child.once('close', settleOutcome);
+      else settleOutcome();
+    };
     try {
       input.signal.addEventListener('abort', killTree, { once: true });
-      child = launchProbe(env, env => execFile(invocation.command, invocation.args, { ...options, env }, (error, stdout, stderr) => {
-        stopWatching();
-        if (error) killTree();
-        // Wait for a still-running child to close before settling; otherwise settle now.
-        const settleOutcome = settle.bind(undefined, error, stdout, stderr);
-        if (child?.pid && child.exitCode === null && child.signalCode === null) child.once('close', settleOutcome);
-        else settleOutcome();
-      }));
+      child = launchProbe(env, env => execFile(invocation.command, invocation.args, { ...options, env }, onExit));
     } catch (error) {
       stopWatching();
       reject(error);

@@ -23,10 +23,9 @@ function bodyText({ node }: { node: ReactNode }): string {
 /** Off screen but still read, and still the confirm action's description. Inline, so that it holds in
  * a view that loads none of the kit's stylesheets. */
 const offScreen: CSSProperties = { position: 'absolute', width: 1, height: 1, margin: -1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' };
-function consequenceLineAttrs({ id, body, consequence }: { id: string; body: ReactNode; consequence: string | undefined }): NonNullable<ConfirmController['consequenceAttrs']> {
+function consequenceLineAttrs({ id, body, consequence }: { id: string; body: ReactNode; consequence: string | undefined }): NonNullable<ConfirmController['consequenceAttrs']> & { 'data-jini-part': string } {
   const said = consequence !== undefined && consequenceWords({ text: bodyText({ node: body }) }).includes(consequenceWords({ text: consequence }));
-  const attrs = { id, 'data-jini-part': 'confirm.consequence', ...(said ? { style: offScreen } : {}) };
-  return attrs;
+  return { id, 'data-jini-part': 'confirm.consequence', ...(said ? { style: offScreen } : {}) };
 }
 function confirmationFrameAttrs({ props, attrs }: { props: ConfirmDialogProps; attrs: KitAttrs }) {
   return props.agentHandle === false || props.attrs?.['data-agent-private'] !== undefined ? attrs : props.attrs;

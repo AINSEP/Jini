@@ -1,6 +1,18 @@
+import { debuglog } from 'node:util';
 import { isOpenCodeAgent, OPENCODE_NO_FREE_MODEL } from '@jini-ai/core/contracts/agents';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
-import type { AdmittedLaunch, ExecutorScope } from './launch.js';
+import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import type { AgentExecutorRunInput, CreateAgentExecutorOptions } from './contracts.js';
+
+type ExecutorScope = Pick<CreateAgentExecutorOptions, 'agentRuntime' | 'lifecycle'>;
+interface AdmittedLaunch {
+  input: AgentExecutorRunInput & { selectionSource?: 'discovery' };
+  def: RuntimeAgentDef;
+  spawnEnv: NodeJS.ProcessEnv;
+  launch: { launchPath: string };
+}
+
+const debug = debuglog('jini-model-recovery');
 
 type Evidence = {
   missing?: boolean;
@@ -29,9 +41,9 @@ async function refresh(scope: ExecutorScope, launch: AdmittedLaunch, model: stri
     const next = await scope.agentRuntime.models.resolveForLaunch({ def, context });
     const selected = next.catalog.models.find(row => row.id === next.model);
     if (next.model !== model && selected?.pricing === 'free' && next.catalog.freshness === 'fresh') return next.model;
-  } catch {
+  } catch (error) {
     // The resolver refuses to offer a replacement when the new catalog has no verified free row.
-    return undefined;
+    debug('Model recovery stopped on a rejection of type %s', typeof error);
   }
   return undefined;
 }
@@ -52,7 +64,10 @@ export function modelRecovery(scope: ExecutorScope, launch: AdmittedLaunch, repe
     const automatic = selectionSource === 'discovery' && safeToRepeat(signals);
     if (automatic && next) {
       try { await repeat(next); return true; }
-      catch { return false; }
+      catch (error) {
+        debug('Model recovery stopped on a rejection of type %s', typeof error);
+        return false;
+      }
     }
     const guidance = automatic ? OPENCODE_NO_FREE_MODEL : 'Choose another model.';
     const message = 'OpenCode model ' + model + ' is no longer available. ' + guidance;
@@ -60,4 +75,17 @@ export function modelRecovery(scope: ExecutorScope, launch: AdmittedLaunch, repe
       data: { message, error: { code: 'AGENT_MODEL_UNRESOLVED', message, retryable: false } } } }) });
     return false;
   };
+}
+
+/** Both transports release output before admitting a replacement. Keep listening for
+ * cancellation until admission settles, including when the resolver rejects. */
+export async function recoverOnClose(signals: Evidence, recovery: ModelRecovery | undefined,
+  output: { release(): Promise<void> }, unsubscribe: () => void): Promise<boolean> {
+  try {
+    if (!signals.missing || !recovery) return false;
+    await output.release();
+    return await recovery(signals);
+  } finally {
+    unsubscribe();
+  }
 }

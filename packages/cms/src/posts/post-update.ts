@@ -402,8 +402,9 @@ export async function listPostDocumentRevisions({ repo, workspaceId, id }: {
 
 /** Keep live identity, authorship, access and scheduling while replacing the stored document. */
 function restoredContent(current: PublicPostRecord, snapshot: PostRecord): PublicPostRecord {
-  const { ext: _ext, seoExtJson: _seo, featuredMediaId: _cover, featured: _featured,
-    templateChoice: _template, overridesThemePage: _override, author: _author, showAuthor: _show, ...live } = current;
+  const live = { ...current };
+  for (const key of ['ext', 'seoExtJson', 'featuredMediaId', 'featured', 'templateChoice',
+    'overridesThemePage', 'author', 'showAuthor'] as const) delete live[key];
   return { ...live, bodyHtml: snapshot.bodyHtml, bodyJson: snapshot.bodyJson,
     ...withoutUndefined({ source: { ext: snapshot.ext, seoExtJson: snapshot.seoExtJson, featuredMediaId: snapshot.featuredMediaId,
       featured: snapshot.featured, templateChoice: snapshot.templateChoice, overridesThemePage: snapshot.overridesThemePage,

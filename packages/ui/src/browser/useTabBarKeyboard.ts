@@ -122,7 +122,7 @@ function isOwnedTabEvent({ target, currentTarget }: ReactKeyboardEvent<HTMLDivEl
   return !control || !tab.contains(control) || control === tab;
 }
 
-export interface TabBarKeyboardHandlers {
+interface TabBarKeyboardHandlers {
   onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
 }
 

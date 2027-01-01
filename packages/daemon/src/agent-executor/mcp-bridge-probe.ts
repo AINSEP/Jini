@@ -112,7 +112,7 @@ function traceBridge(port: ProcessRecorder | undefined, env: Record<string, stri
     timeout() { stoppedBy = 'timeout'; },
     cleanup(child: ChildProcess | undefined) {
       if (!child) trace?.finish({ started: false, code: null, signal: null, stoppedBy });
-      else if (!exited && stoppedBy === 'self' && started) stoppedBy = 'host';
+      if (child && !exited && stoppedBy === 'self' && started) stoppedBy = 'host';
     },
   };
 }

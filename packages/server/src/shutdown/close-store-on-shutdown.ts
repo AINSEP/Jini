@@ -47,7 +47,7 @@ export function closeWithinBound(
     }, timeoutMs);
     timer.unref();
     // Start closing immediately. A synchronous driver can throw before returning a promise.
-    new Promise<void>(accept => accept(close())).then(
+    closeImmediately(close).then(
       () => {
         clearTimeout(timer);
         resolve();
@@ -216,4 +216,8 @@ async function closeStoreAfterDaemon({ closeStore, stopServing, bootWork, timeou
         // Wait for its outcome too, so a failed tree-stop is logged rather than lost.
         const [stopped] = await daemon;
         if (stopped.status === "rejected") throw stopped.reason;
+}
+
+async function closeImmediately(close: () => void | Promise<void>): Promise<void> {
+  await close();
 }

@@ -130,7 +130,10 @@ function occurrenceOf(input: TraceErrorRecord, family: string, isolated: boolean
 function summarized(input: TraceErrorRecord, group: QueuedWrite['occurrence']): TraceErrorRecord {
   const attributes = input.attributes;
   if (attributes && ('error.first' in attributes || 'error.last' in attributes || 'error.occurrences' in attributes)) {
-    const { 'error.first': _first, 'error.last': _last, 'error.occurrences': _count, ...other } = attributes;
+    const other = { ...attributes };
+    delete other['error.first'];
+    delete other['error.last'];
+    delete other['error.occurrences'];
     input = { ...input, attributes: other };
   }
   if (!group || group.count === 1) return input;
@@ -162,6 +165,7 @@ export function errorRecorder({ queue, settings, factSettings, evidence }: {
       const statements = input.keepExisting ? [...facts, row] : [...superseded, row, ...facts];
       await writeEvidence(db, statements, rule);
       if (shortened.has(saved) || (saved.attributes && shortened.has(saved.attributes))) return queue.countCut;
+      return undefined;
     };
     if (occurrence) return queue.writeRecord(Object.assign(write, { occurrence }), true);
     if (secrets.length === 0) return queue.writeRecord(write, true);

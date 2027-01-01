@@ -169,7 +169,7 @@ export function createSqliteWriteCommands(options: SqliteWriteOptions): SqliteWr
 
   async function checkSchedule(scheduleId: string, sql: string): Promise<Cancelled | undefined> {
     const grant = await readScheduledApproval?.({ scheduleId, filePath: snapshots.filePath });
-    if (grant?.sql === sql) return;
+    if (grant?.sql === sql) return undefined;
     return { cancelled: true, note: "This schedule needs human approval for this exact SQL statement. Nothing was changed." };
   }
 

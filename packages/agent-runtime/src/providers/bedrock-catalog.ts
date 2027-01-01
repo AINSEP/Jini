@@ -16,8 +16,7 @@ export type FoundationList = (request: { byOutputModality: 'TEXT' }, options: { 
 function textModels(rows: readonly Summary[]) {
   const models = new Map<string, ProviderModelOption>();
   for (const row of rows) {
-    if (row.inputModalities && !row.inputModalities.includes('TEXT')) continue;
-    if (row.outputModalities && !row.outputModalities.includes('TEXT')) continue;
+    if (row.inputModalities?.includes('TEXT') === false || row.outputModalities?.includes('TEXT') === false) continue;
     const id = row.modelId?.trim();
     if (id) models.set(id, { id, label: row.modelName?.trim() || id });
   }

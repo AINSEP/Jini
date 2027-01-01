@@ -146,7 +146,8 @@ const LINKED = `r.trace_id IN (SELECT trace_id FROM linked)
   AND (r.app, r.scenario, r."commit") IN (SELECT * FROM partition)`;
 
 function asEvent({ diagnostic_message: _diagnostic, run_failure: _runLink, ...row }: SqliteTraceRow, kind: EventKind): TraceTimelineEvent {
-  const failed = kind === 'error' || row.failed === 1 || row.is_error === 1 || !!row.error_message || !!row.error_code;
+  const reported = row.failed === 1 || row.is_error === 1;
+  const failed = kind === 'error' || reported || !!row.error_message || !!row.error_code;
   const result = recordedOutcome({ failed, outcome: row.outcome, code: row.error_code ?? row.code,
     missing: kind !== 'error' && row.ended_at == null });
   return { ...row, ...result, ...(kind === 'span' && { span_kind: row.kind }), kind };

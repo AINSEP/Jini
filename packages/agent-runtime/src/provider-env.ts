@@ -39,16 +39,8 @@ export type ProviderEnvMap = Readonly<Record<string, string | undefined>>;
 export type CliProviderKeys = Readonly<Record<string, readonly string[]>>;
 /** Reads exactly the requested names from a private store; absent names are simply left out. */
 export type ProviderEnvSource = (required: { names: readonly string[] }) => ProviderEnvMap;
-/**
- * Reads the keys a person saved for one CLI, from the host's store, possibly in another process. Leave out a
- * name with no saved key. Reject when a saved key may exist and cannot be read: no other key is then passed
- * under that name.
- * When providerId is present, read only that provider’s records, including for shared names.
- */
-export type SavedProviderKeySource = (
-  required: { agentId: string; providerId?: string; names: readonly string[] },
-  optional: { signal: AbortSignal },
-) => Promise<ProviderEnvMap>;
+import type { SavedProviderKeySource } from './shared-provider-keys.js';
+export type { SavedProviderKeySource } from './shared-provider-keys.js';
 /** How long one saved-key read may take. */
 export const DEFAULT_SAVED_KEY_TIMEOUT_MS = 5_000;
 /** Reads the owner's login-shell environment. Injected so tests and shell-less hosts never spawn a shell. */

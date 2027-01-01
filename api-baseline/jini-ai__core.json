@@ -3642,7 +3642,9 @@
    "ErrorCatalog": "interface:aec31ab2db",
    "ErrorCatalogOptions": "type:97c6f0a266",
    "ErrorMatch": "interface:7e7ebb38ad",
-   "createErrorCatalog": "function:bfa9b3d8c0"
+   "ProviderKeyError": "class:a672af1fc5",
+   "createErrorCatalog": "function:bfa9b3d8c0",
+   "providerKeyResult": "function:4ec46bfb48"
   }
  },
  "./errors/disclosure": {
@@ -4211,6 +4213,8 @@
    "ApiKeyTarget": "interface:e88b884c51",
    "ApiKeysPort": "interface:322e9dabdb",
    "DEFAULT_PROVIDER_SEARCH_LIMIT": "variable:4181535999",
+   "ProviderKeyRecords": "interface:bd05bb4e4d",
+   "ProviderSecret": "interface:1015002641",
    "RuntimeProviderKey": "interface:02b1a4522f",
    "RuntimeProviderKeyField": "interface:7c040972ec",
    "SavedApiKey": "interface:6e5456304f",

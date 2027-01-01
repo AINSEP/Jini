@@ -9,8 +9,8 @@ function parseEntry(value: unknown): Rewording {
   if (!value || typeof value !== 'object') throw new TypeError('Expected a rationale rewording')
   const { file, from, to } = value as Partial<Rewording>
   const id = /^[a-f0-9]{12}$/u
-  if (!file || typeof file !== 'string' || typeof from !== 'string' || typeof to !== 'string'
-    || !id.test(from) || !id.test(to)) throw new TypeError('Expected a file and two rationale IDs')
+  const validId = (value: unknown): value is string => typeof value === 'string' && id.test(value)
+  if (!file || typeof file !== 'string' || !validId(from) || !validId(to)) throw new TypeError('Expected a file and two rationale IDs')
   return { file, from, to }
 }
 

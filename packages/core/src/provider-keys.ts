@@ -105,3 +105,27 @@ export function apiKeyMetadata({ id, label, providerId, uses, availableUses, sav
   return { id, label, providerId, uses: [...uses], availableUses: [...availableUses], savedAt,
     ...(typeof shared === "boolean" ? { shared } : {}) };
 }
+
+/** Server only. The host binds reads and atomic edits to the current app and owner.
+ * Persist only changed fields in the original credential store. Never log the callback or rows.
+ */
+export interface ProviderSecret {
+  shared?: boolean;
+  id: string;
+  providerId: string;
+  baseUrl: string | null;
+  value: string;
+  uses: readonly string[];
+  savedAt: string | null;
+  envName?: string;
+  sourceAgent?: string;
+  useOrder?: Readonly<Record<string, number>>;
+  label?: string;
+}
+
+export interface ProviderKeyRecords {
+  /** Present only for the desktop store. Scope comes from the person, never tool input. */
+  chooseRemoval?(key: SavedApiKey): Promise<'here' | 'everywhere' | 'cancel'>;
+  read(): Promise<readonly ProviderSecret[]>;
+  change(edit: (current: readonly ProviderSecret[]) => readonly ProviderSecret[]): Promise<void>;
+}

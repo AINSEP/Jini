@@ -1,3 +1,4 @@
+import { providerKeyResult } from '@jini-ai/core/errors/catalog';
 import { defineJsonRoute, ok, err } from '@jini-ai/core/contracts/server';
 import { apiKeyMetadata, type ApiKeysPort } from '@jini-ai/core/provider-keys';
 import { createApiError } from '@jini-ai/protocol';
@@ -45,12 +46,14 @@ export function apiKeyRoutes({ host, authorize }: {
       parse: ({ body }) => ok({ value: (body ?? {}) as Body }),
       async handle({ input, context }) {
         if (!context) return err({ error: createApiError({ code: 'UNAUTHENTICATED', message: 'Unauthorized' }) });
-        try { return ok({ value: await run(context, input) }); }
-        catch { return err({ error: createApiError({ code: 'BAD_REQUEST', message: 'Provider key operation failed' }) }); }
+        const result = await providerKeyResult<unknown>(() => run(context, input));
+        return result.ok ? ok({ value: result.value })
+          : err({ error: createApiError({ code: 'BAD_REQUEST', message: result.error.message }) });
       },
     }, { requireSameOrigin: true, ports: {
       async authenticate({ request }) {
-        try { return await authorize(request); } catch { return null; }
+        const result = await providerKeyResult(() => authorize(request));
+        return result.ok ? result.value : null;
       },
     } });
     return gatedJsonRoute({ spec, deps: undefined, host });

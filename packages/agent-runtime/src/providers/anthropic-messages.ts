@@ -720,7 +720,7 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
     const assistantContent = buildAnthropicAssistantContent({ text: outcome.text, toolCalls: outcome.toolCalls });
     const batch = await endGuard.runTools(options.signal, executeTool, guarded =>
       executeAnthropicToolCalls({ executeTool: guarded, calls: outcome.toolCalls, onEvent: options.onEvent }));
-    if (!batch) break;
+    if (!batch) return { stopReason: lastStopReason, toolTurns };
     const toolResultBlocks = batch;
 
     messages = [

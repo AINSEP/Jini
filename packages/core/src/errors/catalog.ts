@@ -195,3 +195,19 @@ export function createErrorCatalog(
     sourceSentences: () => source,
   };
 }
+
+/** Fixed public boundary for provider stores and their transports. Never retain a
+ * rejected value or its cause: either can contain the submitted credential. */
+export class ProviderKeyError extends Error {
+  constructor() {
+    super('Provider key operation failed');
+  }
+}
+
+/** Neither transport errors nor objects thrown by a host may cross this boundary. */
+export async function providerKeyResult<T>(work: () => Promise<T>) {
+  try { return { ok: true, value: await work() } as const; }
+  catch {
+    return { ok: false, error: new ProviderKeyError() } as const;
+  }
+}

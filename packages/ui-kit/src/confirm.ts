@@ -24,7 +24,10 @@ function asSentence({ clause }: { clause: string | undefined }): string | undefi
 }
 /** A consequence as words alone, so that case, spacing and end punctuation do not hide a match. */
 export function consequenceWords({ text }: { text: string }): string {
-  return text.toLowerCase().replace(/can[\u2019']t\b/g, 'cannot').replace(/\s+/g, ' ').replace(/[\s.!?\u2026\u3002\uff01\uff1f]+$/, '');
+  const normalized = text.toLowerCase().replace(/can[\u2019']t\b/g, 'cannot').replace(/\s+/g, ' ');
+  let end = normalized.length;
+  while (end && /[\s.!?\u2026\u3002\uff01\uff1f]/.test(normalized.charAt(end - 1))) end -= 1;
+  return normalized.slice(0, end);
 }
 export function planConfirm(required: ConfirmInput, optional: { consequences?: ConfirmConsequences } = {}) {
   const pending = required.pending === true, tone = required.tone ?? 'default';

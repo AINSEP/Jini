@@ -2,7 +2,7 @@ import { canonicalJson } from "@jini-ai/core/records";
 import type { ApprovalCardsSettings } from "@jini-ai/core/settings";
 import { classifyToolCallApproval, ToolInputError, type KnownFreeCallPort, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
 import { capabilityToolHints } from "./enablement-hints.js";
-import type { FederationDeps } from "./registrations.js";
+import type { FederationDeps } from "./federation-deps.js";
 import type { FederatedCallTarget, FederatedMcpConnectionConfig } from "./ports.js";
 import {
   FEDERATED_ENTITY_TYPE, FEDERATED_TOOL_PERMISSION, writeShapedInputNames, federatedToolId,

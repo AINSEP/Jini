@@ -54,7 +54,7 @@ export function voiceCaptureFailureCopy(error: unknown): string | undefined {
  * A speech failure that crossed a process boundary keeps only its message, so it is recognised by
  * the fixed sentence in it. Only the sentence from this table is returned, never the message.
  */
-export function bridgedSpeechFailureCode(error: unknown): VoiceCaptureFailureCode | undefined {
+function bridgedSpeechFailureCode(error: unknown): VoiceCaptureFailureCode | undefined {
   if (!(error instanceof Error)) return undefined;
   return (Object.keys(VOICE_CAPTURE_FAILURES) as VoiceCaptureFailureCode[])
     .find(code => code.startsWith("speech-") && error.message.includes(VOICE_CAPTURE_FAILURES[code]));

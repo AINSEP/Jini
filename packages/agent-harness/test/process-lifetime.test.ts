@@ -6,6 +6,7 @@ import { createServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { startOpenCode } from '../src/adapters/opencode/process.js';
 
 const adapter = new URL('../src/adapters/opencode/process.ts', import.meta.url);
 
@@ -30,6 +31,7 @@ const ownerScript = `
 `;
 
 test('terminating the worker host closes the worker connection', async t => {
+  assert.equal(typeof startOpenCode, 'function');
   const directory = await mkdtemp(join(tmpdir(), 'worker-lifetime-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const listener = createServer();

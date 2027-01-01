@@ -1,6 +1,7 @@
 import { FixedRootKeyKeyring } from '@jini-ai/platform/secrets';
 import { createSharedProviderKeys, type ProviderSecret } from '@jini-ai/agent-runtime/provider-env';
-import { openComputerProviderKeys } from '../store/computer-provider-keys.js';
+import { openComputerProviderKeys } from '../computer-provider-keys.js';
+import { storage } from './computer-storage.js';
 
 const appId = process.argv[2]!;
 const home = process.argv[3]!;
@@ -15,6 +16,7 @@ let prompts = 0;
 let approvals = 0;
 let choice: 'here' | 'everywhere' | 'cancel' = 'cancel';
 const { records, status } = await openComputerProviderKeys({
+  storage,
   host: { kind: mode === 'server' ? 'server' : 'desktop', singleUser: mode !== 'multi', localOnly: true },
   enabled: mode !== 'default', appId,
   local: { read: async () => local, change: async edit => { local.splice(0, local.length, ...edit(local)); } },

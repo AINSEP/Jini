@@ -588,7 +588,8 @@ function detectionOptions({ state = defaultRuntimeState, env = process.env, forc
 // Keep legacy inventory aliases out of live discovery and its shared catalog cache.
 function legacyInventory(agent: DetectedAgent): DetectedAgent {
   if (!agent.available || agent.models.length || agent.modelCatalog?.freshness !== 'offline-fallback') return agent;
-  const id = agent.id === 'cursor-agent' ? 'auto' : agent.id === 'aider' ? 'sonnet' : undefined;
+  const fallback = agent.id === 'aider' ? 'sonnet' : undefined;
+  const id = agent.id === 'cursor-agent' ? 'auto' : fallback;
   return id ? { ...agent, models: [{ id, label: id }] } : agent;
 }
 

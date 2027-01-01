@@ -79,7 +79,8 @@ export function isCredentialEnvName({ name }: { name: string }, { policy = defau
  * @example isProviderEnvNameAllowed({ name: 'EXAMPLE_API_KEY' }) // true; NODE_AUTH_TOKEN and HTTP_PROXY are false
  */
 export function isProviderEnvNameAllowed({ name }: { name: string }, { policy = defaultPolicy }: { policy?: ProviderEnvPolicy } = {}): boolean {
-  return name.length <= MAX_NAME_LENGTH && NAME_SHAPE.test(name) && isCredentialEnvName({ name }, { policy })
+  if (name.length > MAX_NAME_LENGTH || !NAME_SHAPE.test(name)) return false;
+  return isCredentialEnvName({ name }, { policy })
     && !policy.deniedNames.includes(name)
     && !policy.deniedPrefixes.some(prefix => name.startsWith(prefix))
     && !policy.deniedSuffixes.some(suffix => name.endsWith(suffix));
@@ -87,6 +88,7 @@ export function isProviderEnvNameAllowed({ name }: { name: string }, { policy = 
 
 /** A forwardable value, or `undefined` when it is not a string, blank, over 4096 characters, or contains NUL/CR/LF. */
 export function providerEnvValue({ value }: { value: unknown }): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' && value.length <= PROVIDER_ENV_MAX_VALUE_LENGTH && !/[\0\r\n]/.test(value)
+  if (typeof value !== 'string' || value.trim() === '') return undefined;
+  return value.length <= PROVIDER_ENV_MAX_VALUE_LENGTH && !/[\0\r\n]/.test(value)
     ? value : undefined;
 }

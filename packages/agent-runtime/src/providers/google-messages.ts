@@ -774,7 +774,7 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
     const modelParts = buildGoogleAssistantParts({ text: outcome.text, toolCalls: outcome.toolCalls });
     const batch = await endGuard.runTools(options.signal, executeTool, guarded =>
       executeGoogleToolCalls({ executeTool: guarded, calls: outcome.toolCalls, onEvent: options.onEvent }));
-    if (!batch) break;
+    if (!batch) return { finishReason: lastFinishReason, toolTurns };
     const { functionResponseParts, followUpParts } = batch;
 
     contents = [

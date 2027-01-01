@@ -30,7 +30,6 @@ export async function sendHtmlResponse(
 }
 
 async function encodeHtml(bytes: Buffer, encoding: AssetEncoding | undefined) {
-  return encoding === 'br'
-    ? await brotli(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } })
-    : encoding === 'gzip' ? await gzipBytes(bytes) : bytes;
+  if (encoding === 'br') return brotli(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } });
+  return encoding === 'gzip' ? await gzipBytes(bytes) : bytes;
 }

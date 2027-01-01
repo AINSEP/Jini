@@ -23,7 +23,7 @@ export function createRunArtifactAccess({ appId, runId }: Owner, _options = {}) 
       const output = outputs.get(input.claim);
       if (!output) return null;
       const { filename, bytes } = output;
-      if (input.maxBytes !== undefined && !(bytes.byteLength <= input.maxBytes)) return null;
+      if (input.maxBytes !== undefined && (Number.isNaN(input.maxBytes) || bytes.byteLength > input.maxBytes)) return null;
       return { runId, claim: input.claim, filename, bytes: bytes.slice() };
     },
   };

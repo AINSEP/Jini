@@ -40,13 +40,13 @@ export function replySegments({ events }: { events: readonly AgentEvent[] | unde
     if (newReplyBoundary({ event, seen })) {
       segments.push([]);
       started = false;
-      continue;
     }
-    // Repeated delivery receipts are bookkeeping, never content of the reply they already split.
-    if (isReplyBoundary({ event })) continue;
-    const lateResult = event.kind === 'usage' && !started && segments.length > 1;
-    started ||= producesReplyOutput({ event });
-    segments[segments.length - (lateResult ? 2 : 1)]!.push(event);
+    if (!isReplyBoundary({ event })) {
+      // Repeated delivery receipts are bookkeeping, never content of the reply they already split.
+      const lateResult = event.kind === 'usage' && !started && segments.length > 1;
+      started ||= producesReplyOutput({ event });
+      segments[segments.length - (lateResult ? 2 : 1)]!.push(event);
+    }
   }
   return segments;
 }
@@ -122,8 +122,7 @@ function accumulateCostAndStopReason({ total, event, agentId, sessions }: {
 export function turnUsage({ events }: { events: readonly AgentEvent[] | undefined }, { sessions = new Map<string, SessionCost>(), agentId = '', seen = new Set<string>() }: { seen?: Set<string>; sessions?: Map<string, SessionCost>; agentId?: string } = {}): UsageEvent | undefined {
   let total: UsageEvent | undefined;
   for (const event of events ?? []) {
-    if (event.kind !== 'usage') continue;
-    if (alreadyCharged(event, agentId, seen)) continue;
+    if (event.kind !== 'usage' || alreadyCharged(event, agentId, seen)) continue;
     total ??= { kind: 'usage' };
     addCounts({ total, from: event });
     accumulateCostAndStopReason({ total, event, agentId, sessions });

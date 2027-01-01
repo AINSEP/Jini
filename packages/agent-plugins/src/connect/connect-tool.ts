@@ -14,6 +14,8 @@ import type { AgentPluginMcpRecord, AgentPluginMcpProjections } from "./ports.js
 import type { McpServerConfig, RemoteMcpServerConfig } from "../lifecycle/manifest.js";
 import { titleCaseFromPluginId } from "../core/plugin-display-name.js";
 
+const NOT_DISPATCHED = 'not-dispatched';
+
 /**
  * @file agent_plugin_connect connects an Agent Plugin's account through
  * one shared host flow, so plugins do not need vendor-specific connect tools.
@@ -170,10 +172,10 @@ async function connectWithoutOAuth(
 ): Promise<AgentPluginConnectResult> {
   const tokens = selectPluginTokenServers(servers);
   if (tokens.length === 0) return connectDeclaredApiConnectionOrRefuse(routeDeps, surfaces, ctx, pluginId, optional);
-  if (tokens.length > 1) throw new ToolInputError({ dispatch: 'not-dispatched', message: routeDeps.host.messages.multipleTokenServers({ pluginId }) });
+  if (tokens.length > 1) throw new ToolInputError({ dispatch: NOT_DISPATCHED, message: routeDeps.host.messages.multipleTokenServers({ pluginId }) });
   const [serverKey, config] = tokens[0]!;
   const serverId = deriveAgentPluginConnectionId({ serverKey });
-  if (!serverId) throw new ToolInputError({ dispatch: 'not-dispatched', message: routeDeps.host.messages.connectionNotSetUp({ pluginId, serverKey }) });
+  if (!serverId) throw new ToolInputError({ dispatch: NOT_DISPATCHED, message: routeDeps.host.messages.connectionNotSetUp({ pluginId, serverKey }) });
   ctx.signal.throwIfAborted();
   const row = await routeDeps.mcp.repo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId });
   ctx.signal.throwIfAborted();
@@ -183,7 +185,7 @@ async function connectWithoutOAuth(
     await provisionAgentPluginMcpServers({ deps: routeDeps.mcp, workspaceId: routeDeps.workspaceId, pluginId, servers: { [serverKey]: config }, principalId: ctx.principal.id, ...routeDeps.host.federation }, { report: routeDeps.report });
     return { status: 'connected', note: CONNECTED_TOOLS_NOTE };
   }
-  if (!saveToken) throw new ToolInputError({ dispatch: 'not-dispatched', message: routeDeps.host.messages.noTokenCardAdapter() });
+  if (!saveToken) throw new ToolInputError({ dispatch: NOT_DISPATCHED, message: routeDeps.host.messages.noTokenCardAdapter() });
   const result = await saveToken({ ctx, pluginId }, optional);
   if (result.saved) return { status: "connected", next: result.next, note: CONNECTED_TOOLS_NOTE };
   return { status: "not-connected", reason: result.reason, ...(result.message ? { message: result.message } : {}) };
@@ -200,7 +202,7 @@ async function assertPluginCanConnect({ routeDeps, pluginId, ctx }: { routeDeps:
   // Declarations are read as data only, so a plugin with no sign-in is pointed at its key card.
   const plugin = await routeDeps.resolveInstalledPlugin(pluginId).catch(() => null);
   const signsIn = Object.values(plugin?.servers ?? {}).some(isOAuthServer);
-  throw new ToolInputError({ dispatch: 'not-dispatched', message: routeDeps.host.messages.pluginOff({ pluginId }, signsIn ? {} : { credentialCards: plugin?.credentialCards ?? [] }) });
+  throw new ToolInputError({ dispatch: NOT_DISPATCHED, message: routeDeps.host.messages.pluginOff({ pluginId }, signsIn ? {} : { credentialCards: plugin?.credentialCards ?? [] }) });
 }
 
 /**
@@ -231,7 +233,7 @@ export async function runAgentPluginConnect<Surfaces, Connection>(
 
   const plugin = await routeDeps.resolveInstalledPlugin(pluginId);
   if (!plugin) {
-    throw new ToolInputError({ dispatch: 'not-dispatched', message: routeDeps.host.messages.notInstalled({ pluginId }) });
+    throw new ToolInputError({ dispatch: NOT_DISPATCHED, message: routeDeps.host.messages.notInstalled({ pluginId }) });
   }
 
   const oauthServerKeys = Object.entries(plugin.servers)
@@ -435,10 +437,10 @@ async function connectDeclaredApiConnectionOrRefuse(
   const declared: readonly unknown[] = apiConnections ? await apiConnections.listConnections({ pluginId }) : [];
   const [connection] = declared;
   if (!apiConnections || !connection) {
-    throw new ToolInputError({ dispatch: 'not-dispatched', message: routeDeps.host.messages.noConnection({ pluginId }) });
+    throw new ToolInputError({ dispatch: NOT_DISPATCHED, message: routeDeps.host.messages.noConnection({ pluginId }) });
   }
   if (declared.length > 1) {
-    throw new ToolInputError({ dispatch: 'not-dispatched', message: routeDeps.host.messages.multipleApiConnections({ pluginId, count: declared.length }) });
+    throw new ToolInputError({ dispatch: NOT_DISPATCHED, message: routeDeps.host.messages.multipleApiConnections({ pluginId, count: declared.length }) });
   }
   const destination = await routeDeps.host.chooseDestination({ surfaces, ctx, pluginDisplayName: titleCaseFromPluginId({ pluginId }),
     available: apiConnections.sharingAvailable === true && ctx.principal.id === await routeDeps.ownerPrincipalId }, optional);

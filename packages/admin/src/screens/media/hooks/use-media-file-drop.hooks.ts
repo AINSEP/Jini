@@ -35,12 +35,13 @@ export function useMediaFileDrop({ takeFiles }: { takeFiles: (files: ArrayLike<F
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
   };
   const onDrop = (event: ReactDragEvent) => {
-    if (!carriesFiles(event)) return;
+    if (!carriesFiles(event)) return undefined;
     event.preventDefault();
     setDragging(false);
     const folder = mediaFolderDrop(event.dataTransfer);
     if (folder) return folder.then(({ files, errors }) => takeFiles(files, errors));
     takeFiles(event.dataTransfer.files);
+    return undefined;
   };
   return { dragging, dropHandlers: { onDragEnter: onDragOver, onDragOver, onDragLeave, onDrop } };
 }

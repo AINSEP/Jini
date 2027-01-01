@@ -571,7 +571,7 @@
    "AssistantHost": "interface:78fd36ac00",
    "AssistantHostRequired": "interface:07e7f8d3dd",
    "ComponentCatalogQuery": "interface:9bc6008005",
-   "ComputerProviderKeyOptions": "interface:e7cce7d26a",
+   "ComputerProviderKeyOptions": "interface:82e3d517ad",
    "ConversationStorePort": "interface:1f2e53e1ff",
    "ConversationSummary": "interface:568df3ff8f",
    "EngineCapabilities": "interface:796215674f",
@@ -595,7 +595,7 @@
    "TurnPlan": "type:62f5b5bd58",
    "buildReviewQueueTools": "function:b8b264ba89",
    "createAssistantHost": "function:08728549e3",
-   "createComputerProviderKeyStore": "function:5f8e0a13ea",
+   "createComputerProviderKeyStore": "function:5ca220bae7",
    "createRunToolViews": "function:0c9ba2bc58",
    "describeEngineCapabilities": "function:fe403aebda"
   }

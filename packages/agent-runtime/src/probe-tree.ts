@@ -50,11 +50,11 @@ export function killProbeTree(
   { ownGroup = false, signalProcess = process.kill, timedOut }: { timedOut?: boolean; ownGroup?: boolean; signalProcess?: typeof process.kill } = {},
 ): void {
   if (!child || hasEnded(child)) return;
-  rememberStop(child, timedOut);
+  rememberStop(child, timedOut ? 'timeout' : 'host');
   if (ownGroup && hasSignalablePid(child) && signalGroup({ pid: child.pid, signal, signalProcess })) return;
   signalChildAndDescendants({ child, signal });
 }
 
-function rememberStop(child: object, timedOut?: boolean) {
-  if (!probeStops.has(child)) probeStops.set(child, timedOut ? 'timeout' : 'host');
+function rememberStop(child: object, reason: 'timeout' | 'host') {
+  if (!probeStops.has(child)) probeStops.set(child, reason);
 }

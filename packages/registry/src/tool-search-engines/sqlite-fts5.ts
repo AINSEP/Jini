@@ -83,9 +83,8 @@ export function createSqliteFts5ToolSearchEngine({ db }: { db: ToolSearchFts5Db 
           const queryTerms = distinctTerms(terms);
           if (queryTerms.length === 0) return [];
           const matched = probeQuery(db, table, queryTerms);
-          const hits = (ranked.all(queryTerms.map(quoteTerm).join(' OR ')) as readonly { id: number; score: number }[])
+          return (ranked.all(queryTerms.map(quoteTerm).join(' OR ')) as readonly { id: number; score: number }[])
             .map(({ id, score }) => ({ id, score, matchedTerms: matched.get(id)! }));
-          return hits;
         },
       };
     },

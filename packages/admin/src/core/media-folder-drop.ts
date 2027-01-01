@@ -49,7 +49,8 @@ export function mediaFolderDrop(transfer: DataTransfer, { maxEntries = 1000, max
   async function visit(entries: Source[], depth: number) {
     for (const entry of entries) {
       if (remaining < 0) return;
-      if (--remaining < 0) {
+      remaining -= 1;
+      if (remaining < 0) {
         result.errors.push(`Skipped remaining items: limit of ${maxEntries} entries reached.`);
         return;
       }

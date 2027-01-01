@@ -320,10 +320,10 @@ function finishImport<W extends SiteImportWorkspace>(ctx: ImportBackendContext<W
   return ctx.exclusive({ reconcile: false, run: async () => {
     const row = ctx.registry.get(input);
     if (input.outcome !== "updated" && input.outcome !== "dropped") refusal({ code: "INVALID_INPUT", message: "Choose updated or dropped." });
-    if (row.status === "needs-owner") ctx.put({ ...row, status: input.outcome });
-    else if (row.status !== "updated" && row.status !== "dropped") {
+    if (row.status !== "needs-owner" && row.status !== "updated" && row.status !== "dropped") {
       refusal({ code: "INVALID_STATE", message: "Only a verified pending import can be finished." });
     }
+    if (row.status === "needs-owner") ctx.put({ ...row, status: input.outcome });
     // Save first. A retry after interrupted cleanup removes only this stage and keeps the first outcome.
     fs.rmSync(ctx.registry.stagePath(input), { recursive: true, force: true });
     return ctx.indexedView(ctx.registry.get(input));

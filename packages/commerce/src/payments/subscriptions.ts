@@ -37,8 +37,9 @@ interface SubscriptionHost {
 }
 
 function settled(payment: PaymentView, price: Money) {
-  return payment.status === 'succeeded' && payment.captured.currency === price.currency &&
-    payment.captured.minorUnits === price.minorUnits && payment.refunded.minorUnits === 0 &&
+  if (payment.status !== 'succeeded' || payment.captured.currency !== price.currency ||
+      payment.captured.minorUnits !== price.minorUnits) return false;
+  return payment.refunded.minorUnits === 0 &&
     payment.refundHeld.minorUnits === 0 && payment.disputed.minorUnits === 0;
 }
 
@@ -65,8 +66,8 @@ export function createTestSubscriptions(host: SubscriptionHost) {
 
   async function paid(period: SubscriptionPeriod, price: Money) {
     const payment = await host.payments.getPayment({ scope, paymentId: period.paymentId });
-    return payment && payment.id === period.paymentId && sameScope({ a: scope, b: payment.scope }) &&
-      payment.reference === period.reference && settled(payment, price);
+    if (!payment || payment.id !== period.paymentId) return false;
+    return sameScope({ a: scope, b: payment.scope }) && payment.reference === period.reference && settled(payment, price);
   }
 
   function releaseDate(period: SubscriptionPeriod, rule: SubscriptionContentRule) {
@@ -79,9 +80,9 @@ export function createTestSubscriptions(host: SubscriptionHost) {
     for (const period of await host.periods(memberId)) {
       const plan = plans.get(period.planId);
       if (period.memberId !== memberId || !plan?.entitlements.includes(rule.entitlement)) continue;
-      if (!periodActive(period, plan, now) || !await paid(period, plan.price)) continue;
-      const release = releaseDate(period, rule);
-      releaseAt = Math.min(releaseAt, release);
+      if (periodActive(period, plan, now) && await paid(period, plan.price)) {
+        releaseAt = Math.min(releaseAt, releaseDate(period, rule));
+      }
     }
     return { allowed: Number.isFinite(releaseAt) && now >= releaseAt, releaseAt: Number.isFinite(releaseAt) ? releaseAt : null };
   }

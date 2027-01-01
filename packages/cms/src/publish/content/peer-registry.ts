@@ -205,7 +205,7 @@ export async function updatePublishContentPeer(
     : requireBoundedField({ value: input.remoteWorkspaceId, field: "remoteWorkspaceId" });
   const now = nowIso({ clock: deps.clock });
   if (input.apiKey === undefined) {
-    const meta = input.baseUrl === undefined && input.remoteWorkspaceId === undefined ? undefined
+    const meta = keepsPeerAddress(input) ? undefined
       : deps.repo.binding.parseMeta({ meta: { ...current.meta, baseUrl, remoteWorkspaceId } });
     await updatePeerMetadata(deps, { current, label, meta, updatedAt: now });
     return toPeerSummary({ record: { ...existing, label, baseUrl, remoteWorkspaceId, updatedAt: now } });
@@ -478,4 +478,8 @@ async function updatePeerMetadata({ repo }: PublishContentPeerReadDeps, { curren
     if (!(err instanceof VaultError) && !isUniqueViolation({ err })) throw err;
     await rethrowPeerWriteError({ repo }, { err, workspaceId, label, excludeId: id });
   }
+}
+
+function keepsPeerAddress(input: UpdatePeerInput) {
+  return input.baseUrl === undefined && input.remoteWorkspaceId === undefined;
 }

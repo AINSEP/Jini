@@ -1,4 +1,4 @@
-import { recordRejection, type ModelRecovery } from './opencode-recovery.js';
+import { recoverOnClose, recordRejection, type ModelRecovery } from './opencode-recovery.js';
 import { watchOpenCode } from './opencode-diagnostics.js';
 import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
@@ -164,11 +164,9 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
   let controller: ReturnType<WireAcpLifecycleContext['attachAcpSession']> | null = null;
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
     state.cancelRequested = true;
-    if (ctx.live) { ctx.live.cancel(() => controller?.abort()); return; }
-    controller?.abort();
-    // The live ACP driver waits for the prompt response after session/cancel.
-    void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
+    cancelAcp(ctx, controller);
   } });
+
 
   const stopWatching = watchOpenCode(ctx, state, ctx.model, 'acp');
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {
@@ -188,11 +186,7 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
   else child.once('close', (code, signal) => { void finish(code, signal); });
 
   const options = acpSessionOptions({ ctx, state }, {});
-  // Once prompt delivery starts, no subsequent RPC error can authorize a replay.
-  if (ctx.modelRecovery && options) {
-    const ready = options.onPromptReady;
-    options.onPromptReady = () => { state.activity = true; ready?.(); };
-  }
+  trackPromptDelivery(ctx, state, options);
   controller = ctx.attachAcpSession({ child, prompt: ctx.prompt,
     send: createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }) }, live ? {
     ...options, live: { state: live.acpState, onTurnEnd: sessionId => queueMicrotask(() => live.finish(() => finish(0, null), sessionId)) },
@@ -206,6 +200,14 @@ function acpCloseStatus({ cancelRequested, getController }: {
   // An explicit cancellation takes precedence over the observed session outcome.
   if (cancelRequested) return 'cancelled';
   return getController()?.completedSuccessfully() ? 'succeeded' : 'failed';
+}
+
+function cancelAcp(ctx: WireAcpLifecycleContext, controller: ReturnType<WireAcpLifecycleContext['attachAcpSession']> | null) {
+  const { child, runId } = ctx;
+  if (ctx.live) { ctx.live.cancel(() => controller?.abort()); return; }
+  controller?.abort();
+  // The live ACP driver waits for the prompt response after session/cancel.
+  void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
 }
 
 async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal, getController }: {
@@ -223,12 +225,7 @@ async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output
   await stopRecordedDescendants({ ctx, state });
   // Guarded for the same reasons as the child-driven handler above.
   await cleanupStagedFilesSafely(ctx);
-  if (state.missing && ctx.modelRecovery) {
-    await output.release();
-    const repeated = await ctx.modelRecovery(state);
-    unsubscribeCancel();
-    if (repeated) return;
-  } else unsubscribeCancel();
+  if (await recoverOnClose(state, ctx.modelRecovery, output, unsubscribeCancel)) return;
   const finalStatus = state.exhausted ? 'failed' : acpCloseStatus({ cancelRequested: state.cancelRequested, getController });
   if (finalStatus === 'succeeded') ctx.startupTrace?.({ name: 'stream.turn-completed', phase: 'point' });
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
@@ -331,5 +328,13 @@ export async function runAcpDispatch({ input, deps }: { readonly input: RunAcpDi
     return deps.failBeforeSpawn(
       Object.defineProperty({ runId: input.runId, code: 'AGENT_SPAWN_FAILED' as const, message: `AgentExecutor: could not attach ACP session for agent "${input.agentId}": ${errorMessageOf({ error: err })}` }, 'cause', { value: err }),
     );
+  }
+}
+
+function trackPromptDelivery(ctx: WireAcpLifecycleContext, state: { activity?: boolean }, options: ReturnType<typeof acpSessionOptions>) {
+  // Once prompt delivery starts, no subsequent RPC error can authorize a replay.
+  if (ctx.modelRecovery && options) {
+    const ready = options.onPromptReady;
+    options.onPromptReady = () => { state.activity = true; ready?.(); };
   }
 }

@@ -67,7 +67,8 @@ export interface ToolStreamExecutor {
 
 function settleWrapped(result: WrappedResult, emitted: boolean): ToolExecutionResult {
   if (result.status !== 'unavailable') return result;
-  if (!emitted && result.dispatch === 'not-dispatched' && result.errorKind === 'validation' && !result.workSaved && !result.receiptId) {
+  const rejected = !emitted && result.dispatch === 'not-dispatched' && result.errorKind === 'validation';
+  if (rejected && !result.workSaved && !result.receiptId) {
     return { ...result, status: 'failed' };
   }
   throw new ToolRpcError({ code: 'TOOL_OUTCOME_UNKNOWN', message: 'The remote tool call outcome is unknown.' });

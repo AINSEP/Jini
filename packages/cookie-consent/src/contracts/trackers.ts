@@ -1,6 +1,10 @@
 /** @file Known tracker hosts, held until consent even when nobody declared them. */
 import type { Category, DeclaredScript } from '../contract.js';
 
+const liveChat = 'Provide live chat and record conversations';
+const interactions = 'Analyze interactions and replay sessions';
+const conversions = 'Measure campaign conversions';
+
 /** Pass a replacement list or [...KNOWN_TRACKERS, ...extra] per site. */
 export interface TrackerOptions { trackers?: readonly KnownTracker[] | undefined; choices?: HostChoices | undefined }
 export type TrackerCategory = Exclude<Category, 'necessary'>;
@@ -18,31 +22,31 @@ export const KNOWN_TRACKERS: readonly KnownTracker[] = [
   { host: 'google-analytics.com', name: 'Google Analytics', vendor: 'Google', purpose: 'Measure visits and site usage', category: 'analytics' },
   { host: 'googleadservices.com', name: 'Google Ads conversion tracking', vendor: 'Google', purpose: 'Measure advertising conversions', category: 'marketing' },
   { host: 'googleads.g.doubleclick.net', name: 'Google Ads remarketing', vendor: 'Google', purpose: 'Personalize remarketing', category: 'marketing' },
-  { host: 'connect.facebook.net', name: 'Meta Pixel', vendor: 'Meta', purpose: 'Measure campaign conversions', category: 'marketing' },
-  { host: 'facebook.com', path: '/tr', name: 'Meta Pixel', vendor: 'Meta', purpose: 'Measure campaign conversions', category: 'marketing' },
-  { host: 'analytics.tiktok.com', name: 'TikTok Pixel', vendor: 'TikTok', purpose: 'Measure campaign conversions', category: 'marketing' },
-  { host: 'snap.licdn.com', name: 'LinkedIn Insight Tag', vendor: 'LinkedIn', purpose: 'Measure campaign conversions', category: 'marketing' },
-  { host: 'px.ads.linkedin.com', name: 'LinkedIn Insight Tag', vendor: 'LinkedIn', purpose: 'Measure campaign conversions', category: 'marketing' },
-  { host: 'bat.bing.com', name: 'Microsoft Advertising', vendor: 'Microsoft', purpose: 'Measure campaign conversions', category: 'marketing' },
-  { host: 'static.ads-twitter.com', name: 'X Pixel', vendor: 'X', purpose: 'Measure campaign conversions', category: 'marketing' },
-  { host: 'sc-static.net', path: '/scevent.min.js', name: 'Snap Pixel', vendor: 'Snap', purpose: 'Measure campaign conversions', category: 'marketing' },
-  { host: 'ct.pinterest.com', name: 'Pinterest Tag', vendor: 'Pinterest', purpose: 'Measure campaign conversions', category: 'marketing' },
-  { host: 's.pinimg.com', path: '/ct/', name: 'Pinterest Tag', vendor: 'Pinterest', purpose: 'Measure campaign conversions', category: 'marketing' },
-  { host: 'hotjar.com', name: 'Hotjar', vendor: 'Hotjar', purpose: 'Analyze interactions and replay sessions', category: 'analytics' },
-  { host: 'clarity.ms', name: 'Microsoft Clarity', vendor: 'Microsoft', purpose: 'Analyze interactions and replay sessions', category: 'analytics' },
-  { host: 'fullstory.com', name: 'FullStory', vendor: 'FullStory', purpose: 'Analyze interactions and replay sessions', category: 'analytics' },
-  { host: 'cdn.logrocket.io', name: 'LogRocket', vendor: 'LogRocket', purpose: 'Analyze interactions and replay sessions', category: 'analytics' },
-  { host: 'cdn.lr-ingest.io', name: 'LogRocket', vendor: 'LogRocket', purpose: 'Analyze interactions and replay sessions', category: 'analytics' },
-  { host: 'cdn.mouseflow.com', name: 'Mouseflow', vendor: 'Mouseflow', purpose: 'Analyze interactions and replay sessions', category: 'analytics' },
-  { host: 'smartlook.com', name: 'Smartlook', vendor: 'Smartlook', purpose: 'Analyze interactions and replay sessions', category: 'analytics' },
-  { host: 'cdn.inspectlet.com', name: 'Inspectlet', vendor: 'Inspectlet', purpose: 'Analyze interactions and replay sessions', category: 'analytics' },
-  { host: 'script.crazyegg.com', name: 'Crazy Egg', vendor: 'Crazy Egg', purpose: 'Analyze interactions and replay sessions', category: 'analytics' },
-  { host: 'widget.intercom.io', name: 'Intercom chat', vendor: 'Intercom', purpose: 'Provide live chat and record conversations', category: 'functional' },
-  { host: 'js.driftt.com', name: 'Drift chat', vendor: 'Drift', purpose: 'Provide live chat and record conversations', category: 'functional' },
-  { host: 'client.crisp.chat', name: 'Crisp chat', vendor: 'Crisp', purpose: 'Provide live chat and record conversations', category: 'functional' },
-  { host: 'embed.tawk.to', name: 'Tawk.to chat', vendor: 'Tawk.to', purpose: 'Provide live chat and record conversations', category: 'functional' },
-  { host: 'code.tidio.co', name: 'Tidio chat', vendor: 'Tidio', purpose: 'Provide live chat and record conversations', category: 'functional' },
-  { host: 'cdn.livechatinc.com', name: 'LiveChat', vendor: 'LiveChat', purpose: 'Provide live chat and record conversations', category: 'functional' },
+  { host: 'connect.facebook.net', name: 'Meta Pixel', vendor: 'Meta', purpose: conversions, category: 'marketing' },
+  { host: 'facebook.com', path: '/tr', name: 'Meta Pixel', vendor: 'Meta', purpose: conversions, category: 'marketing' },
+  { host: 'analytics.tiktok.com', name: 'TikTok Pixel', vendor: 'TikTok', purpose: conversions, category: 'marketing' },
+  { host: 'snap.licdn.com', name: 'LinkedIn Insight Tag', vendor: 'LinkedIn', purpose: conversions, category: 'marketing' },
+  { host: 'px.ads.linkedin.com', name: 'LinkedIn Insight Tag', vendor: 'LinkedIn', purpose: conversions, category: 'marketing' },
+  { host: 'bat.bing.com', name: 'Microsoft Advertising', vendor: 'Microsoft', purpose: conversions, category: 'marketing' },
+  { host: 'static.ads-twitter.com', name: 'X Pixel', vendor: 'X', purpose: conversions, category: 'marketing' },
+  { host: 'sc-static.net', path: '/scevent.min.js', name: 'Snap Pixel', vendor: 'Snap', purpose: conversions, category: 'marketing' },
+  { host: 'ct.pinterest.com', name: 'Pinterest Tag', vendor: 'Pinterest', purpose: conversions, category: 'marketing' },
+  { host: 's.pinimg.com', path: '/ct/', name: 'Pinterest Tag', vendor: 'Pinterest', purpose: conversions, category: 'marketing' },
+  { host: 'hotjar.com', name: 'Hotjar', vendor: 'Hotjar', purpose: interactions, category: 'analytics' },
+  { host: 'clarity.ms', name: 'Microsoft Clarity', vendor: 'Microsoft', purpose: interactions, category: 'analytics' },
+  { host: 'fullstory.com', name: 'FullStory', vendor: 'FullStory', purpose: interactions, category: 'analytics' },
+  { host: 'cdn.logrocket.io', name: 'LogRocket', vendor: 'LogRocket', purpose: interactions, category: 'analytics' },
+  { host: 'cdn.lr-ingest.io', name: 'LogRocket', vendor: 'LogRocket', purpose: interactions, category: 'analytics' },
+  { host: 'cdn.mouseflow.com', name: 'Mouseflow', vendor: 'Mouseflow', purpose: interactions, category: 'analytics' },
+  { host: 'smartlook.com', name: 'Smartlook', vendor: 'Smartlook', purpose: interactions, category: 'analytics' },
+  { host: 'cdn.inspectlet.com', name: 'Inspectlet', vendor: 'Inspectlet', purpose: interactions, category: 'analytics' },
+  { host: 'script.crazyegg.com', name: 'Crazy Egg', vendor: 'Crazy Egg', purpose: interactions, category: 'analytics' },
+  { host: 'widget.intercom.io', name: 'Intercom chat', vendor: 'Intercom', purpose: liveChat, category: 'functional' },
+  { host: 'js.driftt.com', name: 'Drift chat', vendor: 'Drift', purpose: liveChat, category: 'functional' },
+  { host: 'client.crisp.chat', name: 'Crisp chat', vendor: 'Crisp', purpose: liveChat, category: 'functional' },
+  { host: 'embed.tawk.to', name: 'Tawk.to chat', vendor: 'Tawk.to', purpose: liveChat, category: 'functional' },
+  { host: 'code.tidio.co', name: 'Tidio chat', vendor: 'Tidio', purpose: liveChat, category: 'functional' },
+  { host: 'cdn.livechatinc.com', name: 'LiveChat', vendor: 'LiveChat', purpose: liveChat, category: 'functional' },
 ];
 
 function underPath(pathname: string, path: string): boolean {

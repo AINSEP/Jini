@@ -153,11 +153,11 @@ function findHeld(html: string, options: TrackerOptions, findings?: TrackerFindi
     recordPlaceholder(node, inventory);
     if (node.tagName === 'template') {
       nodes.push(...templateChildren(node, findings));
-      continue;
+    } else {
+      const match = heldElement(node, options, findings);
+      if (match) found.push(match);
+      else nodes.push(...node.childNodes.slice().reverse());
     }
-    const match = heldElement(node, options, findings);
-    if (match) found.push(match);
-    else nodes.push(...node.childNodes.slice().reverse());
   }
   return found.sort((a, b) => a.start - b.start);
 }
