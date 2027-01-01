@@ -96,3 +96,8 @@ export interface ApiKeysPort {
   check(input: ApiKeyTarget): Promise<boolean>;
   remove(input: ApiKeyTarget): Promise<boolean>;
 }
+
+/** Project explicitly at transport boundaries, including when a host returns a wider row. */
+export function apiKeyMetadata({ id, label, providerId, uses, availableUses, savedAt }: SavedApiKey): SavedApiKey {
+  return { id, label, providerId, uses: [...uses], availableUses: [...availableUses], savedAt };
+}
