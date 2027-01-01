@@ -38,9 +38,7 @@ import type {
   MembersWriteServiceDeps,
 } from "@jini-ai/user-management/members/ports";
 import { MemberSignInUnavailableError, MemberConflictError, MemberNotFoundError, MemberValidationError, type MemberRecord } from "@jini-ai/user-management/members/types";
-import { createMember } from "@jini-ai/user-management/members/member-sign-in";
 import { disableMember, enableMember, updateProfile } from "@jini-ai/user-management/members/member-admin-writes";
-import { requestSignInLink } from "@jini-ai/user-management/members/member-challenge-request";
 
 const MEMBER_MANAGE_PERMISSION = "member.manage" as const;
 
@@ -199,6 +197,7 @@ function memberProfileHandlers(deps: MembersToolDeps): Record<string, ToolHandle
       const input = requireInputRecord({ input: ctx.input });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: MEMBER_MANAGE_PERMISSION }, { entityType: "member" });
       ctx.signal.throwIfAborted();
+      const { createMember } = await import("@jini-ai/user-management/members/member-sign-in");
       const { member } = await createMember({ deps: { ...buildMembersWriteServiceDeps({ deps: { ...deps, orFallbackSync } }), onMemberCreated: ({ workspaceId, memberId, creationSource, initialState }) => {
         void deps.tracker?.capture({ name: "member_registered", userId: ctx.principal.id }, { properties: {
           eventId: `member-registered:${workspaceId}:${memberId}`, creationSource, initialState,
@@ -332,6 +331,7 @@ async function sendSignInLink(deps: MembersToolDeps, principalId: string, { emai
   }
 
   await deps.settleMailer?.();
+  const { requestSignInLink } = await import("@jini-ai/user-management/members/member-challenge-request");
   const result = await requestSignInLink({
     deps: buildMembersWriteServiceDeps({ deps: { ...deps, orFallbackSync, mailTransport: deps.mailTransport } }),
     input: {

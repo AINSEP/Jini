@@ -81,7 +81,12 @@ function recordedFailure(result: ToolExecutionResult): Error {
     }
     return copies.get(source.error);
   } });
-  return failure ?? reportedFailure(result);
+  if (!failure) return reportedFailure(result);
+  // Preserve the caller's incident text together with the original masked handler frames.
+  if (!failure.stack && result.error && readToolErrorId({ result })) {
+    failure.message = redactSecrets({ input: result.error }).slice(0, 32_768);
+  }
+  return failure;
 }
 
 /** The `tool.id` label for an id nobody registered. Observation starts before the registry has looked

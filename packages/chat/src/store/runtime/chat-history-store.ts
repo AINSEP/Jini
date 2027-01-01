@@ -1,7 +1,7 @@
 import type { AssistantReplyRedactionOptions } from '../assistant-reply-redaction.js';
 import type { RunIdPolicy } from "../../core/durable-runs/ports.js";
 import type { ChatOwnerScope, ChatStore } from "../ports.js";
-import { createSqliteChatStore } from "../sqlite/index.js";
+import { createSqliteChatStore } from "../sqlite/borrowed-kernel.js";
 // Owner isolation versus legacy project-only storage: packages/chat/src/store/sqlite/index.ts.
 import { createPgliteChatStore } from "../pglite/index.js";
 import { createPostgresChatStore } from "../postgres/index.js";

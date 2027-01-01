@@ -11,7 +11,7 @@ import {
   createProviderRegistry, type ProviderContext, type ProviderDefinition, type ProviderRegistry, type ProviderResult, type RegisteredProvider,
 } from "@jini-ai/core/provider-registry";
 import { reportSafely } from "./diagnostics.js";
-import { redactPiiPathSegments } from "./ingest.js";
+import { redactPiiPathSegments } from "./privacy.js";
 import type { AnalyticsHooks, AnalyticsSinkPort } from "./ports.js";
 import type { NormalizedHit } from "./types.js";
 

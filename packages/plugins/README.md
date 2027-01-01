@@ -43,7 +43,7 @@ The content-type grammar and create/write implementation remain host ports.
 ```ts
 import { validateManifest } from '@jini-ai/plugins/host';
 const result = validateManifest({
-  manifest, folderName, builtInIds,
+  manifest, folderName, builtInIds, identityNamespace,
   pluginSdkBinding, capabilityVocabulary, declarativeContentTypes, coreOwnerName,
 }, {});
 ```

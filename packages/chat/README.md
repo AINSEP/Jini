@@ -30,7 +30,7 @@ npm install @jini-ai/chat
 ```
 
 ```ts
-import { ChatMessage } from '@jini-ai/chat/core'; // or the bare '@jini-ai/chat' alias
+import type { ChatMessage } from '@jini-ai/chat/core'; // or the bare '@jini-ai/chat' alias
 ```
 
 Core needs no optional peers. `@jini-ai/agentic` is a regular dependency, pulled in for the

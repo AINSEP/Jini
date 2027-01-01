@@ -102,3 +102,15 @@ describe("createAppVersionLoader", () => {
     expect(loader.getSnapshot()).toEqual({ version: "v2", error: null });
   });
 });
+
+test("reads the version through a stateful preload bridge", async () => {
+  const bridge = {
+    version: "4.8.2",
+    async getAppVersion() { return this.version; },
+  };
+  const loader = createAppVersionLoader({ bridge });
+  const dispose = loader.start();
+  await settle();
+  expect(loader.getSnapshot()).toEqual({ version: bridge.version, error: null });
+  dispose();
+});

@@ -129,6 +129,7 @@ test('a settled handler failure keeps its masked cause and location only in the 
   expect(recorded.cause).toMatchObject({ message: expect.stringContaining('storage offline') });
   expect((recorded.cause as Error).cause).toMatchObject({ message: '[masked] disconnected' });
   expect(entries[0]?.meta?.diagnostic).toContain('readDocument');
+  expect(entries[0]?.meta?.diagnostic).toContain(result.error);
   expect([recorded.stack, (recorded.cause as Error).stack, JSON.stringify(entries)].join()).not.toContain('SECRETSECRET');
 });
 

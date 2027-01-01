@@ -3907,6 +3907,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/platform/object-store/site/registry` | `readBundledObjectStoreEnvDeclarations`, `loadObjectStoreRegistry`, `loadBundledObjectStoreRegistry`, `OBJECT_STORES_FILENAME`, `SiteObjectStoreProvider`, `LoadedObjectStoreRegistry` | node | A |
 | `@jini-ai/platform/object-store/site/setting` | `readMediaObjectStoreSetting`, `ensureMediaObjectStoreSetting`, `STORAGE_SETTINGS_NAMESPACE`, `MEDIA_OBJECT_STORE_KEY` | node | A |
 | `@jini-ai/platform/open-browser` | `openBrowser`, `OpenBrowserResult` | node | unscanned |
+| `@jini-ai/platform/process` | `isProcessZombie` | node | — |
 | `@jini-ai/platform/process` | `engineLiveness` | node | — |
 | `@jini-ai/platform/process` | `signalChildProcessTree` | node | — |
 | `@jini-ai/platform/process` | `HelperChild`, `HelperProcessLoss`, `HelperProcessState`, `HelperProcessSupervisor`, `HelperProcessSupervisorOptions`, `HelperProcessSupervisorPorts` | node | — |

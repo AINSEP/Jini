@@ -39,7 +39,10 @@ gone), `removeDaemonRegistryRecordIfCurrent`, `isProcessAlive`.
 
 ## Usage
 
+Install `@jini-ai/platform` alongside the sidecar package to use its atomic JSON writer.
+
 ```ts
+import { writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
 import {
   allocatePort,
   resolveDaemonRegistryPath,
@@ -50,7 +53,7 @@ import {
 
 const { port } = await allocatePort({}, { host: '127.0.0.1', label: 'daemon' });
 
-const registryPath = resolveDaemonRegistryPath({ dataDir: '/var/lib/example' });
+const registryPath = resolveDaemonRegistryPath({ dataDir: process.cwd() });
 const record: LocalDaemonRegistryRecord = {
   url: `http://127.0.0.1:${port}`,
   host: '127.0.0.1',
@@ -58,7 +61,7 @@ const record: LocalDaemonRegistryRecord = {
   pid: process.pid,
   startedAt: new Date().toISOString(),
 };
-await writeDaemonRegistryRecord({ registryPath, record });
+await writeDaemonRegistryRecord({ registryPath, record, writer: { writeJson: writeJsonFileAtomicAsync } });
 
 // Any other process, later — `null` when nothing is actually running.
 const live = await readLiveDaemonRegistryRecord({ registryPath });

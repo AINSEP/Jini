@@ -3,7 +3,7 @@ import { sql } from '../sql/kysely.js';
 import type { Kysely } from 'kysely';
 import type { ChatDatabase } from '../sql/tables.js';
 import type { ChatHistoryCompactionResult, ChatHistoryMaintenance } from '../ports.js';
-import { createSqliteChatMaintenance } from '../sqlite/index.js';
+import { createSqliteChatMaintenance } from '../sqlite/borrowed-kernel.js';
 import { createPgliteChatMaintenance } from '../pglite/index.js';
 import { createPostgresChatMaintenance } from '../postgres/index.js';
 import { compactAttemptBases, compactChatEvents } from './compact-events.js';

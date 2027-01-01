@@ -116,7 +116,11 @@ export function createDesktopUpdater<U extends DesktopNativeUpdater>({ ports }: 
     readyVersion: () => (state.controller ? state.readyVersion : null),
     loadUpdaterForCheck: () => loadUpdaterForCheck({ ...lifecycle, start }),
     async showReadyPrompt({ version }) {
-      if (await ports.promptUpdateReady({ version })) state.controller?.requestRestart();
+      const controller = state.controller;
+      if (!await ports.promptUpdateReady({ version })) return;
+      if (controller !== state.controller) return;
+      if (state.readyVersion !== null && state.readyVersion !== version) return;
+      controller?.requestRestart();
     },
   };
 }

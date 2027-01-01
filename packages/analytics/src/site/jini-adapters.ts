@@ -3,14 +3,12 @@ import type { BrowserAnalyticsSource, VisitorAnalyticsDeps } from "./contracts.j
 /** Host ports/presets around the shared ingestion engine; no normalization or buffer logic lives here. */
 import {
   createFanOutAnalyticsSink,
-  LocalBufferSink,
   type AnalyticsForwardLimiter,
   type AnalyticsForwardReport,
   type BoundAnalyticsForwarder,
-  type AnalyticsSaltContext,
-  type IngestHitDeps,
-  type IngestHitOptional,
-} from "../index.js";
+} from "../forwarding.js";
+import { LocalBufferSink } from "../repo.memory.js";
+import type { AnalyticsSaltContext, IngestHitDeps, IngestHitOptional } from "../index.js";
 import type { AnalyticsSinkPort, IngestDeps } from "./ports.js";
 import type { NormalizedHit } from "../index.js";
 
