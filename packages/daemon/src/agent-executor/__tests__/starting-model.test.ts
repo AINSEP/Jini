@@ -224,3 +224,43 @@ it.each(['resume', 'unsupported effort'] as const)('keeps the refusal for %s wit
     { reasoning: 'high', ...(scenario === 'resume' ? { resumeSessionId: 'prior' } : {}) }))
     .rejects.toMatchObject({ code: 'AGENT_MODEL_UNRESOLVED', ...(scenario === 'resume' ? {} : { message: expect.stringContaining("Unknown effort 'high'") }) });
 });
+
+/** Starts a run that stops at the spawn, and returns its argv or its refusal. */
+async function resumedRun(optional: NonNullable<Parameters<ReturnType<typeof createAgentExecutor>['run']>[1]>, change: Partial<RuntimeAgentDef> = {}) {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const args: string[][] = [];
+  // The real launch resolver, over a CLI that lists no models and names no default.
+  const agent: RuntimeAgentDef = { id: 'fixture', name: 'Fixture', bin: 'fixture', versionArgs: [], streamFormat: 'plain', promptViaStdin: true,
+    fallbackModels: [{ id: 'default', label: 'Default' }],
+    buildArgs: (_required, { options = {} } = {}) => options.model ? ['--model', options.model] : [], ...change };
+  const spawn = ((_command: string, argv: readonly string[]) => { args.push([...argv]); throw new Error('Stop at spawn'); }) as unknown as typeof nodeSpawn;
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn }),
+    agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
+  const { run } = await lifecycle.start({ contextRef: 'resume' });
+  const error = await executor.run({ runId: run.id, agentId: agent.id, cwd: process.cwd(), prompt: 'hello' },
+    { resumeSessionId: 'prior', ...optional }).then(() => undefined, (reason: unknown) => reason as AgentExecutorError);
+  const codes: unknown[] = [];
+  await lifecycle.stream({ runId: run.id, onEvent: event => { if (event.kind === 'error') codes.push((event.payload.error as { code?: unknown } | undefined)?.code); } });
+  return { args, code: error?.code, codes };
+}
+
+describe('resuming a session', () => {
+  const parities = [{ cliParity: false }, { cliParity: true, permissionMode: 'bypass' as const }];
+
+  it.each(parities)('names the saved model on the command line, so the CLI cannot switch it: %o', async parity => {
+    expect((await resumedRun({ ...parity, resumedModelId: 'vendor-model-9' })).args).toEqual([['--model', 'vendor-model-9']]);
+  });
+
+  it.each(parities)('resumes on the CLI default when the session started there: %o', async parity => {
+    for (const saved of [{ resumedModelId: 'default' }, { resumedModelId: 'default', resumedModelWasDefault: true }, { resumedModelWasDefault: true }]) {
+      expect((await resumedRun({ ...parity, ...saved })).args).toEqual([[]]);
+    }
+  });
+
+  it('asks the CLI record when the host saved nothing, and refuses with its own code when that is silent', async () => {
+    const recorded = await resumedRun({ cliParity: false }, { readSessionModel: async ({ sessionId }) => `recorded-for-${sessionId}` });
+    expect(recorded.args).toEqual([['--model', 'recorded-for-prior']]);
+    const unknown = await resumedRun({ cliParity: false }, { readSessionModel: async () => undefined });
+    expect(unknown).toEqual({ args: [], code: 'AGENT_RESUMED_MODEL_UNKNOWN', codes: ['AGENT_RESUMED_MODEL_UNKNOWN'] });
+  });
+});

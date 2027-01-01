@@ -5,6 +5,7 @@ import { resolveNativeCapabilityDenies, resolveNativeToolDenies } from '../../na
 import { CLAUDE_FILESYSTEM_MINIMUM_VERSION } from './filesystem-version.js';
 import { claudeFilesystemSettings, validateFilesystemLaunch, validateReadOnlyExtraDirs } from '../../claude-filesystem-policy.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
+import { readClaudeSessionModel } from './session-model.js';
 // Reasoning's synthetic Default keeps its own label, separate from the model default: that was
 // the old picker. The picker levels and per-model defaults now live in effort.ts, with no Default.
 import { CLAUDE_DEFAULT_EFFORT, CLAUDE_REASONING_OPTIONS, claudeDefaultEffort } from './effort.js';
@@ -178,6 +179,7 @@ const CLAUDE_DISPLAY_NAME = 'Claude Code';
 export const claudeAgentDef = {
   ...createAgentModelDiscovery('claude', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => claudeAgentDef.fallbackModels }),
     id: 'claude',
+    readSessionModel: required => readClaudeSessionModel(required),
     nativeSkills: { label: CLAUDE_DISPLAY_NAME, locations: [
       { root: 'workspace', path: '.claude/skills' },
       { root: 'home', path: '.claude/skills' },

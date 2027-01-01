@@ -17,7 +17,8 @@ import type {
   ModelProbeResult,
 } from '@jini-ai/core/contracts/agents';
 import type { AgentDiscoveryConfiguration, ModelDiscoveryProbes, VerifiedModelSettings } from './model-discovery-types.js';
-import { RuntimeSelectionError } from '@jini-ai/core/contracts/agents';
+import { ResumedModelUnknownError, RuntimeSelectionError } from '@jini-ai/core/contracts/agents';
+import { resumedLaunchContext } from './resumed-model.js';
 import { readModelConfiguration } from './model-discovery-config.js';
 import { ModelProbeError, validateRuntimeModelSelection, modelIdentityKind, modelReasoningOptions, normalizeReasoningSelection, normalizeDiscoveredModels } from './core/model-discovery-shared.js';
 import { inDiscoveryTurn, withAgentTurn } from './agent-turns.js';
@@ -34,7 +35,7 @@ const DISK_CATALOG_AGENTS = ['codex', 'opencode', 'claude', 'codebuddy'];
 /** Agents whose config-file selection outranks native rpc default metadata. */
 const CONFIG_FIRST_AGENTS = ['claude', 'codebuddy'];
 const NO_CONCRETE_EVIDENCE = 'The configured selection has no concrete model evidence.';
-const RESUMED_MODEL_REQUIRED: DefaultModelResolution = { status: 'unresolved', reason: 'Resumed session model metadata is required.' };
+const RESUMED_MODEL_REQUIRED = { status: 'unresolved', reason: 'Resumed session model metadata is required.' } as const satisfies DefaultModelResolution;
 
 type ScopedConfiguration = Awaited<ReturnType<typeof readModelConfiguration>>;
 
@@ -354,6 +355,7 @@ export type ModelDiscoveryDefinition = Partial<AgentModelDiscoveryPort> & {
   supportsCustomModel?: boolean;
   keepsSavedModel?: boolean;
   validateLaunchModel?: NonNullable<RuntimeAgentDef['validateLaunchModel']>;
+  readSessionModel?: NonNullable<RuntimeAgentDef['readSessionModel']>;
   supportsConcreteModelSelection?: boolean;
   reasoningOptions?: RuntimeReasoningOption[];
   defaultReasoning?: string;
@@ -482,7 +484,7 @@ type LaunchModel = { model: string; catalog: ModelCatalogSnapshot; resolution: D
 export function resolveModelForLaunch(required: LaunchModelRequest, optional: ModelLaunchOptions = {}): Promise<LaunchModel> {
   const { id: agentId } = required.def;
   const work = () => {
-    if (!isOpenCodeAgent(agentId)) return resolveLaunchModel(required, optional);
+    if (!isOpenCodeAgent(agentId)) return resolveResumable(required, optional);
     const { model, ...rest } = required.context;
     const context = model && model !== 'default' ? required.context : rest;
     return resolveLaunchModel({ ...required, context }, optional);
@@ -493,6 +495,7 @@ export function resolveModelForLaunch(required: LaunchModelRequest, optional: Mo
 function unresolvedLaunch({ def, context, effort }: LaunchModelRequest, catalog: ModelCatalogSnapshot,
   resolution: Extract<DefaultModelResolution, { status: 'unresolved' }>, options: ModelLaunchOptions): LaunchModel {
   if (isOpenCodeAgent(def.id)) throw new RuntimeSelectionError(OPENCODE_NO_FREE_MODEL);
+  if (resolution.reason === RESUMED_MODEL_REQUIRED.reason) throw new ResumedModelUnknownError(resolution.reason);
   const requested = hasRequestedLaunch(context);
   if (!(options.allowCliDefault ?? Boolean(effort)) || requested || options.catalogSelection) {
     throw new Error(resolution.reason);
@@ -503,15 +506,37 @@ function unresolvedLaunch({ def, context, effort }: LaunchModelRequest, catalog:
   return { model: 'default', catalog, resolution, ...(effort ? { effort } : {}) };
 }
 
-async function resolveLaunchModel({ def, context, deps, effort }: LaunchModelRequest, optional: ModelLaunchOptions): Promise<LaunchModel> {
+/** A resumed session keeps its model; one that started on the CLI default launches like a new one. */
+async function resolveResumable(required: LaunchModelRequest, optional: ModelLaunchOptions): Promise<LaunchModel> {
+  const { context, fresh } = await resumedLaunchContext(required);
+  const pin = context.resumeSessionId && !context.model ? context.resumedModelId : undefined;
+  if (pin === undefined) return resolveLaunchModel({ ...required, context }, optional);
+  return resolveLaunchModel({ ...required, context }, { ...optional, resumedPin: { id: pin, fresh } });
+}
+
+/** The session's own model, where the catalog cannot vouch for it. */
+function resumedLaunch({ def, deps, effort }: LaunchModelRequest, catalog: ModelCatalogSnapshot,
+  { id, fresh }: ResumedPin, optional: ModelLaunchOptions): Promise<LaunchModel> | LaunchModel | undefined {
+  if (fresh) return resolveLaunchModel({ def, context: fresh, deps, effort }, optional);
+  return takesUnlistedId(def) ? unverifiedLaunch({ def, pinned: id, catalog, deps, effort }) : undefined;
+}
+
+type ResumedPin = { id: string; fresh: ModelDiscoveryContext | undefined };
+
+async function resolveLaunchModel({ def, context, deps, effort }: LaunchModelRequest, { resumedPin, ...optional }: ModelLaunchOptions & { resumedPin?: ResumedPin } = {}): Promise<LaunchModel> {
   if (def.supportsConcreteModelSelection === false) throw new Error('This CLI cannot pin a concrete starting model.');
   const discovery = modelDiscoveryForDef({ def, deps });
   const { catalogSelection, ...probeOptions } = optional;
   const catalog = await launchCatalog({ def, context, deps, discovery, probeOptions }, catalogSelection ? { catalogSelection } : {});
   checkLaunchModel({ def, model: context.model, catalog });
-  const pinned = unverifiedPin({ def, model: context.model, catalog }, optional);
+  // A resumed session's model is a fact, so the caller's matching policy for a pick does not apply to it.
+  const pinned = resumedPin ? unverifiedPin({ def, model: resumedPin.id, catalog }, {}) : unverifiedPin({ def, model: context.model, catalog }, optional);
   if (pinned) return unverifiedLaunch({ def, pinned, catalog, deps, effort });
   const resolution = await launchResolution({ def, context, catalog, deps, discovery }, optional);
+  if (resolution.status !== 'resolved') {
+    const resumed = resumedPin && await resumedLaunch({ def, context, deps, effort }, catalog, resumedPin, optional);
+    if (resumed) return resumed;
+  }
   if (resolution.status !== 'resolved') return unresolvedLaunch({ def, context, deps, effort }, catalog, resolution, optional);
   const launchEffort = launchEffortFor({ def, catalog, resolution, effort }, { selectedFromCatalog: Boolean(catalogSelection && context.model) });
   const model = launchModelId({ context, catalog, resolution });

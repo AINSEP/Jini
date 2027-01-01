@@ -134,6 +134,8 @@ export type AgentExecutorErrorCode =
   /** The run needs consent for the tools in `details.keys`; a host can ask and start again. */
   | 'NATIVE_TOOL_APPROVAL_REQUIRED'
   | 'AGENT_MODEL_UNRESOLVED'
+  /** Nothing says which model the resumed session ran on; a host can start a new session with the chat history. */
+  | 'AGENT_RESUMED_MODEL_UNKNOWN'
   | 'AGENT_PERMISSION_MODE_INVALID'
   | 'EXTERNAL_DRIVER_DISABLED'
   | 'AGENT_NOT_FOUND'

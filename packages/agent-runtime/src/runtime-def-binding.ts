@@ -4,6 +4,7 @@ import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { AgentRuntimeState } from './runtime-state.js';
 import { buildCodexArgs, codexAgentDef } from './defs/codex/index.js';
 import type { CodexDefOptions } from './defs/codex/options.js';
+import { readCodexSessionModel } from './defs/codex/session-model.js';
 
 /** Bind model probes and the argument builder to the host transport, capability state and plugin policy.
  * The Codex config reaches only the Codex definition, through its own argument; nothing vendor-specific is
@@ -18,7 +19,9 @@ export function bindRuntimeAgentDef({ def, state }: { def: RuntimeAgentDef; stat
   const buildArgs: RuntimeAgentDef['buildArgs'] = codex && def.buildArgs === codexAgentDef.buildArgs
     ? (required, optional = {}) => buildCodexArgs(required, { ...optional, codex })
     : def.buildArgs;
-  return { ...def, ...(boundFetchModels ? { fetchModels: boundFetchModels } : {}), buildArgs: (required, optional = {}) => buildArgs(required, {
+  const readSessionModel: RuntimeAgentDef['readSessionModel'] = codex && def.readSessionModel === codexAgentDef.readSessionModel
+    ? required => readCodexSessionModel(required, { sqliteHome: codex.sqliteHome }) : def.readSessionModel;
+  return { ...def, ...(boundFetchModels ? { fetchModels: boundFetchModels } : {}), ...(readSessionModel ? { readSessionModel } : {}), buildArgs: (required, optional = {}) => buildArgs(required, {
     ...optional, options: { ...optional.options, capabilities: state.capabilities.get(def.id) ?? {} },
   }) };
 }

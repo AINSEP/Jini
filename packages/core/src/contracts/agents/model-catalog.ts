@@ -175,9 +175,11 @@ export interface ModelDiscoveryContext {
   /** Opt into preserving admitted aliases and choosing the first concrete catalog model for new unpinned launches. */
   launchPolicy?: 'preserve-or-first-concrete';
   resumeSessionId?: string;
-  /** Host-supplied authoritative metadata for the resumed session. */
+  /** Host-supplied authoritative metadata for the resumed session: the `model` its launch returned.
+   * `default` resumes on the CLI's current default. Any other id is kept and never replaced. */
   resumedModelId?: string;
-  /** A recorded automatic selection may be replaced when its offer disappears. */
+  /** A recorded automatic selection may be replaced when its offer disappears. On its own it says the
+   * session started on the CLI default. */
   resumedModelWasDefault?: boolean;
   /** Confirmed local rejection forces a new listing even during the normal cache lifetime. */
   rejectedOpenCodeModel?: string;
@@ -218,6 +220,12 @@ export interface ModelDiscoveryDeps {
 /** A refusal assembled by the shared selection validator, safe to show instead of provider errors. */
 export class RuntimeSelectionError extends Error {}
 
+/** A resumed session whose starting model neither the host nor the agent's own session record names.
+ * Starting it anyway could switch its model, so a host starts a new session with the chat history. */
+export class ResumedModelUnknownError extends RuntimeSelectionError {
+  readonly code = 'AGENT_RESUMED_MODEL_UNKNOWN';
+}
+
 export const OPENCODE_NO_FREE_MODEL = 'No free OpenCode model was found. Pick a model to continue.';
 
 /** Both launch transports share one catalog and default model policy. */
@@ -231,7 +239,8 @@ export interface LaunchModelDefaults {
 }
 
 export interface ResumedModelOptions {
-  /** Authoritative starting model from the resumed OpenCode chat, when known. */
+  /** Authoritative starting model of the resumed session, when known: the `model` its launch returned,
+   * `default` included. Without it, Codex and Claude sessions are looked up in the CLI's own record. */
   readonly resumedModelId?: string;
   /** Set only when the recorded session model came from Default. */
   readonly resumedModelWasDefault?: boolean;

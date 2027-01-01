@@ -5,6 +5,7 @@ import { DEFAULT_MODEL_OPTION } from '../shared.js';
 import { PICKER_REASONING_LEVEL_IDS, pickerReasoningLevels } from '../../core/model-discovery-shared.js';
 import type { RuntimeModelOption, RuntimeReasoningOption, RuntimeAgentDef, RuntimeBuildOptions, RuntimeContext, NativeCapabilities } from '@jini-ai/core/contracts/agents';
 import type { CodexDefOptions } from './options.js';
+import { readCodexSessionModel } from './session-model.js';
 
 /**
  * The `visibility` values that mean "reachable by id, but do not render in a picker".
@@ -436,6 +437,7 @@ export function buildCodexArgs(
 export const codexAgentDef = {
   ...createAgentModelDiscovery('codex', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => codexAgentDef.fallbackModels, args: ['debug', 'models'], parse: parseCodexDebugModels }),
     id: 'codex',
+    readSessionModel: required => readCodexSessionModel(required),
     nativeSkills: { label: 'Codex CLI', locations: [
       { root: 'workspace', path: '.agents/skills' },
       { root: 'home', path: '.agents/skills' },
