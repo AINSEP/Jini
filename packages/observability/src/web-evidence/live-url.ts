@@ -1,5 +1,5 @@
 import { settleTracker } from '@jini-ai/core/errors/idioms';
-import { redactSecrets, withPrivateCause } from '@jini-ai/core/redaction';
+import { redactThrownText, withPrivateCause } from '@jini-ai/core/redaction';
 import { ToolInputError } from "@jini-ai/core";
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 import {
@@ -165,8 +165,8 @@ function resolveLivePath({ path, origin, reservedSegments }: { path: string; ori
   try { return resolveSitePath({ raw: path, base: origin, reservedSegments }); }
   catch (error) {
     if (error instanceof PublishedPagePathError) {
-      const detail = redactSecrets({ input: error.message });
-      throw withPrivateCause({ error: new ToolInputError({ message: `fetch_live_url: ${detail}` }), cause: error });
+      const { message } = redactThrownText({ error }, { causes: false });
+      throw withPrivateCause({ error: new ToolInputError({ message: `fetch_live_url: ${message ?? 'Invalid live path'}` }), cause: error });
     }
     throw error;
   }

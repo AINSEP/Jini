@@ -213,14 +213,6 @@ function ShellHeader({
   );
 }
 
-function sidebarOptions(sidebar: PreviewModalShellProps['sidebar']) {
-  return {
-    sidebarDefaultOpen: sidebar?.defaultOpen,
-    sidebarOnToggle: sidebar?.onToggle,
-    sidebarContentKey: sidebar?.contentKey,
-  };
-}
-
 function usePanelId(count: number) {
   const id = useId();
   return count > 1 ? id : undefined;
@@ -475,4 +467,12 @@ function ErrorStage({
       ) : null}
     </div>
   );
+}
+
+function sidebarOptions(sidebar: PreviewModalSidebar | undefined) {
+  return {
+    sidebarDefaultOpen: sidebar?.defaultOpen,
+    sidebarOnToggle: sidebar?.onToggle,
+    sidebarContentKey: sidebar?.contentKey,
+  };
 }

@@ -74,6 +74,7 @@ export interface WorkbookAdapters {
   observability?: Parameters<typeof recordFallback>[0]['port'];
   sheetLimits?: SheetLimits;
   sheets?: Sheets;
+  onCalculationFailure?: (failure: { error: unknown; step: string }) => void;
   calculate?: (document: SheetDocument) => Promise<SheetDocument>;
   /** Allow row and column deletions to leave #REF! in surviving formulas. */
   allowBrokenReferences?: boolean | undefined;
@@ -160,16 +161,19 @@ function missingResults(content: WorkbookContent, sheet: string | undefined) {
     .map(cell => `${tab.name}!${columnName(cell.column)}${cell.row + 1}`);
 }
 
-async function prepareCsv(content: WorkbookContent, sheet: string | undefined, { calculate, observability }: WorkbookAdapters) {
+async function prepareCsv(content: WorkbookContent, sheet: string | undefined, { calculate, observability, onCalculationFailure }: WorkbookAdapters) {
   let missing = missingResults(content, sheet);
   if (missing.length && calculate) {
     // Keep the saved values and identify every blank formula result in the exported tab.
     const result = await orFallback({ step: 'Calculate workbook for CSV', fallback: { content, missing }, work: async () => {
       const calculated = { ...content, workbook: await calculate(structuredClone(content.workbook)) };
       return { content: calculated, missing: missingResults(calculated, sheet) };
-    } }, { observe: ({ error }) => recordFallback({
-      port: observability, error, wanted: 'spreadsheet.calculate', used: 'saved-values', reasonCode: 'CALCULATION_UNAVAILABLE',
-    }) });
+    } }, { observe: failure => {
+      recordFallback({
+        port: observability, error: failure.error, wanted: 'spreadsheet.calculate', used: 'saved-values', reasonCode: 'CALCULATION_UNAVAILABLE',
+      });
+      onCalculationFailure?.(failure);
+    } });
     content = result.content;
     missing = result.missing;
   }

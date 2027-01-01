@@ -20,10 +20,6 @@ export interface RunAcceptancePorts {
   readonly attach: (required: DurableRun, optional: {}) => void;
 }
 
-function readyForDispatch(run: DurableRun) {
-  return run.message.runStatus === "queued" && run.recoveryCount === 0 && !run.cancelReason;
-}
-
 function observeAcceptance(ports: RunAcceptancePorts, run: DurableRun, runId: string, request: AcceptedRunRequest) {
   if (run.runId !== runId && ports.sameInput && !ports.sameInput({ saved: run.request, incoming: request })) {
     throw new RunInputConflictError({ runId: run.runId });
@@ -32,6 +28,10 @@ function observeAcceptance(ports: RunAcceptancePorts, run: DurableRun, runId: st
     try { ports.onAccepted?.({ run }, {}); }
     catch { /* An optional observer cannot prevent dispatch of a committed run. */ }
   }
+}
+
+function readyForDispatch(run: DurableRun) {
+  return run.message.runStatus === "queued" && run.recoveryCount === 0 && !run.cancelReason;
 }
 
 export function createRunAcceptance(ports: RunAcceptancePorts, _optional = {}) {

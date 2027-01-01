@@ -212,10 +212,15 @@ describe('XLSX export of the new formatting', () => {
 });
 
 it.each(['available', 'absent', 'failed'])('exports uncached formulas with calculation %s', async mode => {
+  const failures: unknown[] = [];
+  const reports: unknown[] = [];
+  const failure = new Error('Calculation failed');
   const port = createWorkbookPort(createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets'), {
     encode: encodeWorkbook(processor),
+    observability: { reportError: report => { reports.push(report); } },
+    onCalculationFailure: ({ error }) => { failures.push(error); },
     ...(mode === 'available' && { calculate: calculateWorkbook }),
-    ...(mode === 'failed' && { calculate: async () => { throw new Error('Calculation failed'); } }),
+    ...(mode === 'failed' && { calculate: async () => { throw failure; } }),
   });
   await port.create({ ref, title: 'Budget', workbook: { format: 'xlsx', worksheets: [
     { name: 'Totals', rows: 1, columns: 2, cells: [
@@ -223,6 +228,14 @@ it.each(['available', 'absent', 'failed'])('exports uncached formulas with calcu
     ] },
   ] } });
   const file = await port.export({ ref, format: 'csv' });
+  expect(failures).toHaveLength(mode === 'failed' ? 1 : 0);
+  if (mode === 'failed') expect(failures[0]).toBe(failure);
+  expect(reports).toHaveLength(mode === 'failed' ? 1 : 0);
+  if (mode === 'failed') {
+    expect(reports[0]).toMatchObject({ context: { operation: 'fallback', level: 'warning',
+      attributes: { wanted: 'spreadsheet.calculate', used: 'saved-values', reasonCode: 'CALCULATION_UNAVAILABLE' } } });
+    expect((reports[0] as { error: unknown }).error).toBe(failure);
+  }
   if (mode === 'available') {
     expect(new TextDecoder().decode(file.bytes)).toContain('3,6');
     expect(file.warnings).toBeUndefined();
