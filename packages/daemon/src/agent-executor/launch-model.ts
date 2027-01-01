@@ -12,6 +12,8 @@ function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorR
   return {
     executable: launch.launchPath, cwd: input.cwd, env: spawnEnv,
     ...(input.model && input.model !== 'default' ? { model: input.model } : {}),
+    ...(input.resumedModelWasDefault && input.resumeSessionId && input.resumedModelId
+      ? { resumedModelId: input.resumedModelId, resumedModelWasDefault: true } : {}),
     ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
     ...(input.settingSources ? { settingSources: input.settingSources } : {}),
     ...(input.settings ? { settings: input.settings } : {}),
@@ -23,7 +25,7 @@ type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: Agen
 /** Pin known choices before the launch environment is scoped to the provider. */
 export function prepareOpenCodeModel(input: LaunchSelectionInput, hostDefault?: string) {
   if (!isOpenCodeAgent(input.agentId)) return;
-  const resumed = input.resumeSessionId ? input.resumedModelId : undefined;
+  const resumed = !input.resumedModelWasDefault && input.resumeSessionId ? input.resumedModelId : undefined;
   const chosen = [input.model, resumed, hostDefault].find(id => id?.trim() && id !== 'default');
   if (chosen) input.model = chosen;
   else delete input.model;
@@ -37,7 +39,7 @@ function usesCliModel({ input, def, trace }: {
   // Runs pin the picker's concrete ID before any prompt is sent. Explicitly requested parity keeps
   // the CLI's configured default unless an explicit effort needs the same advertised-choice check.
   if (!input.keepCliDefaults) return false;
-  if (isOpenCodeAgent(def.id) && !input.model) return false;
+  if (isOpenCodeAgent(def.id)) return false;
   if (input.model === 'default') delete input.model;
   if (input.reasoning) return false;
   // A runtime can require current catalog evidence even for an explicit model in parity mode.
@@ -73,7 +75,7 @@ export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
     const selection = await timeStartupWork({ name: 'model.discovery', trace, work });
     requireOpenCodeSelection(def.id, selection);
     // A concrete pin can come from discovery alone. Preserve that distinction for CLI defaults.
-    if (!required.context.model && !input.reasoning) input.selectionSource = 'discovery';
+    if (!required.context.model && (!input.reasoning || isOpenCodeAgent(def.id))) input.selectionSource = 'discovery';
     if (selection.resolution.status === 'unresolved') delete input.model;
     else input.model = selection.model;
     // The resolved level replaces an empty or legacy effort, so buildArgs always names a real level.

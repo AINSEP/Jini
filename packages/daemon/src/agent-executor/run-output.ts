@@ -114,7 +114,7 @@ function closingError({ agentName, seen, keeps, explain }: { agentName: string; 
 export function observeRunOutput(
   { lifecycle, runId, agentName }: { lifecycle: RunLifecycle; runId: string; agentName: string },
   { plainStdout = false }: { plainStdout?: boolean } = {},
-): { settle(input: { status: TerminalRunOutcome }, options?: SettleOptions): Promise<TerminalRunOutcome> } {
+): { release(): Promise<void>; settle(input: { status: TerminalRunOutcome }, options?: SettleOptions): Promise<TerminalRunOutcome> } {
   const seen: OutputSeen = { text: false, tool: false, error: false, noReply: false, diagnostic: undefined };
   const tails = { stdout: '', stderr: '' };
   const subscription = lifecycle.stream({ runId, onEvent: event => {
@@ -130,6 +130,10 @@ export function observeRunOutput(
   const report = (data: RunErrorPayload) => afterSettled({ promise: lifecycle.emit({ runId, input: { event: 'error', data } }) });
 
   return {
+    async release() {
+      const observer = await subscription;
+      if (observer?.kind === 'ok') observer.unsubscribe();
+    },
     async settle({ status }, { explain, terminalReason } = {}) {
       const observer = await subscription;
       // Without observation, missing events cannot prove an empty run; keep its real outcome.

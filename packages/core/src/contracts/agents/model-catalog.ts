@@ -176,6 +176,10 @@ export interface ModelDiscoveryContext {
   resumeSessionId?: string;
   /** Host-supplied authoritative metadata for the resumed session. */
   resumedModelId?: string;
+  /** A recorded automatic selection may be replaced when its offer disappears. */
+  resumedModelWasDefault?: boolean;
+  /** Confirmed local rejection forces a new listing even during the normal cache lifetime. */
+  rejectedOpenCodeModel?: string;
   settingSources?: readonly string[];
   settings?: string;
 }
@@ -190,6 +194,7 @@ export interface ModelProbeResult {
   coverage: ModelCatalogSnapshot['coverage'];
 }
 export interface ModelCacheEntry {
+  rejectedOffers?: Map<string, number>;
   good?: ModelCatalogSnapshot;
   retryAt?: number;
   failed?: ModelCatalogSnapshot;

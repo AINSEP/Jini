@@ -1,5 +1,5 @@
 import { isOpenCodeAgent, OPENCODE_NO_FREE_MODEL } from '@jini-ai/core/contracts/agents';
-import { openCodePin } from './defs/opencode/model-policy.js';
+import { currentOffers, openCodePin } from './defs/opencode/model-policy.js';
 import { recordFallback } from '@jini-ai/core/errors/idioms';
 import { createHash } from 'node:crypto';
 import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime/startup-timing';
@@ -327,6 +327,8 @@ async function discover({ env, context, deps, signal, force, staleWhileRevalidat
   }
   const now = deps.clock.now();
   const scope: Scope = { context, deps, signal, ...state, cached: deps.cache.get(state.key) || {}, now, trace };
+  // A probe already in flight predates the local rejection.
+  if (context.rejectedOpenCodeModel && scope.cached.pending) await scope.cached.pending;
   const hit = cachedAnswer({ cached: scope.cached, now }, { force, staleWhileRevalidate });
   const readsDisk = staleWhileRevalidate && readsDiskFirst(env, scope);
   if (hit && !readsDisk) return observeCachedAnswer({ answer: hit, trace });
@@ -489,7 +491,8 @@ async function launchCatalog({ def, context, deps, discovery, probeOptions }: {
 }, { catalogSelection }: Pick<ModelLaunchOptions, 'catalogSelection'>): Promise<ModelCatalogSnapshot> {
   if (isOpenCodeAgent(def.id) && !openCodePin(context)) {
     try {
-      return await discovery.discoverModels({ context }, { ...probeOptions, deps, force: true, staleWhileRevalidate: false });
+      const listing = await discovery.discoverModels({ context }, { ...probeOptions, deps, force: true, staleWhileRevalidate: false });
+      return currentOffers(listing, context, deps);
     } catch {
       probeOptions.signal?.throwIfAborted();
       throw new RuntimeSelectionError(OPENCODE_NO_FREE_MODEL);

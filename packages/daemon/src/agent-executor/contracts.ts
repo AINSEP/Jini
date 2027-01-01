@@ -213,6 +213,8 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   readonly model?: string;
   /** Authoritative starting model from the resumed OpenCode chat, when known. */
   readonly resumedModelId?: string;
+  /** Set only when the recorded session model came from Default. */
+  readonly resumedModelWasDefault?: boolean;
   /** Optional host-selected reasoning effort, forwarded to runtime argv builders. */
   readonly reasoning?: string;
   /**
@@ -342,7 +344,7 @@ export interface AgentExecutor {
    * underlying run is always already transitioned to `'failed'` via
    * `lifecycle.finish()` before this rejects (see index.ts module doc's Invariant).
    */
-  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "approvedSchedule" | "approvals" | "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "resumedModelId" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
+  run(requiredArgs: Pick<AgentExecutorRunInput, "runId" | "agentId" | "prompt" | "cwd">, optionalArgs?: Pick<AgentExecutorRunInput, "approvedSchedule" | "approvals" | "liveChat" | "warmChat" | "filesystemRoot" | "filesystemAccess" | "model" | "resumedModelId" | "resumedModelWasDefault" | "reasoning" | "nativeToolAccess" | "nativeCapabilities" | "cliParity" | "permissionMode" | "imagePaths" | "imageContents" | "extraAllowedDirs" | "readOnlyExtraDirs" | "uploadRoot" | "credentialEnv" | "env" | "resumeSessionId" | "coldStartContext" | "newSessionId" | "disallowedTools" | "allowedTools" | "disableNativeBuiltins" | "settingSources" | "settings" | "chromeIntegration" | "subagentStartContext" | "argvPromptVariants" | "systemPromptOverlay" | "replyLength"> & AgentConfigHomeOptions): Promise<void>;
   /**
    * Delivers a message the human sent while `runId` is going straight into its live agent process
    * (see {@link UserMessageDelivery} for each outcome). A stream-json agent queues the message

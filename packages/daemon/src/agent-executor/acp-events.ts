@@ -1,3 +1,4 @@
+import { isLocalRejection, type ModelRecovery } from './opencode-recovery.js';
 import { watchOpenCode } from './opencode-diagnostics.js';
 import { isOpenCodeAgent } from '@jini-ai/core/contracts/agents';
 import type { StartupTrace } from '@jini-ai/core/contracts/runtime';
@@ -21,6 +22,7 @@ import type { LiveTurn } from './live-chat/session.js';
 type LiveRpc = NonNullable<LiveTurn['rpc']>;
 
 interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
+  readonly modelRecovery?: ModelRecovery | undefined;
   readonly live?: LiveRpc | undefined;
   readonly registerMessageRelay?: (relay: RunMessageRelay) => void;
   readonly startupTrace?: StartupTrace | undefined;
@@ -168,7 +170,7 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
     void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
   } });
 
-  const stopWatching = watchOpenCode(ctx, state, ctx.model);
+  const stopWatching = watchOpenCode(ctx, state, ctx.model, 'acp');
   const finish = (code: number | null, signal: NodeJS.Signals | null) => {
     stopWatching();
     // Release a held final line or stderr tail onto the queue before the run's end is written.
@@ -203,7 +205,7 @@ function acpCloseStatus({ cancelRequested, getController }: {
 
 async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal, getController }: {
   ctx: WireAcpLifecycleContext;
-  state: { exhausted?: boolean; cancelRequested: boolean; capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean; descendantPids: number[]; terminalReason?: string | undefined };
+  state: { missing?: boolean; exhausted?: boolean; cancelRequested: boolean; capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean; descendantPids: number[]; terminalReason?: string | undefined };
   getTail: ReturnType<typeof createRunEventQueue>['getTail']; unsubscribeCancel: () => void;
   output: ReturnType<typeof observeRunOutput>; code: number | null; signal: NodeJS.Signals | null;
   getController: () => ReturnType<WireAcpLifecycleContext['attachAcpSession']> | null;
@@ -213,10 +215,15 @@ async function finishAcpOnClose({ ctx, state, getTail, unsubscribeCancel, output
   // The ACP close listener can flush a final unterminated frame and enqueue the failure in this same turn.
   await Promise.resolve();
   await getTail();
-  unsubscribeCancel();
   await stopRecordedDescendants({ ctx, state });
   // Guarded for the same reasons as the child-driven handler above.
   await cleanupStagedFilesSafely(ctx);
+  if (state.missing && ctx.modelRecovery) {
+    await output.release();
+    const repeated = await ctx.modelRecovery(state);
+    unsubscribeCancel();
+    if (repeated) return;
+  } else unsubscribeCancel();
   const finalStatus = state.exhausted ? 'failed' : acpCloseStatus({ cancelRequested: state.cancelRequested, getController });
   if (finalStatus === 'succeeded') ctx.startupTrace?.({ name: 'stream.turn-completed', phase: 'point' });
   ctx.startupTrace?.({ name: 'run.complete', phase: 'point' });
@@ -264,7 +271,7 @@ function acpSessionRef({ ctx, state, controller }: {
 
 function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
   ctx: WireAcpLifecycleContext;
-  state: { exhausted?: boolean; cancelRequested: boolean; capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean };
+  state: { missing?: boolean; exhausted?: boolean; cancelRequested: boolean; capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean };
   modelReceipt: ReturnType<typeof createModelReceiptTracker>;
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
 }, _options = {}): Parameters<WireAcpLifecycleContext['attachAcpSession']>[0]['send'] {
@@ -276,6 +283,11 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
       return;
     }
     if (event === 'error') {
+      if (ctx.modelRecovery && isLocalRejection(payload, ctx.model)) {
+        state.missing = true;
+        return;
+      }
+      if (state.exhausted) return;
       enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'error', data: translateAcpError({ payload }) } }));
     }
   };
@@ -287,7 +299,7 @@ type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
 > & { readonly mcpBridge: McpBridgeDelivery | null };
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,
-  keyof TerminateChildTreeDeps | 'registerMessageRelay' | 'lifecycle' | 'attachAcpSession' |
+  keyof TerminateChildTreeDeps | 'modelRecovery' | 'registerMessageRelay' | 'lifecycle' | 'attachAcpSession' |
   'identityKind' | 'onPermissionRequest' | 'personalToolPermission' | 'onCleanupFailure' | 'reportIo' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure' | 'shouldWarnUnsupportedModel' | 'shouldWarnMcpServer' | 'startupTrace'
 > & {
   readonly releaseStagedResources: () => Promise<void>;

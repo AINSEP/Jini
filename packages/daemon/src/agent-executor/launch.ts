@@ -22,6 +22,7 @@ import { markUnattendedRun } from '../run-approval-timing.js';
 import { overlayWithRuntimeGuidance } from './run-guidance.js';
 import { traceAgentLaunch } from './startup-timing.js';
 import { assertMcpServerName, requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
+import { modelRecovery, type ModelRecovery } from './opencode-recovery.js';
 import { prepareOpenCodeModel, selectRunModel } from './launch-model.js';
 import { applyImagePromptDelivery, type ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
@@ -70,7 +71,7 @@ type RuntimeLockHold = Awaited<ReturnType<typeof acquireRuntimeLockIfConfigured>
 type RunOverlay = ReturnType<typeof resolveRunOverlay>;
 type RunRuntimeContext = ReturnType<typeof withPrivateMcpJsonPath>;
 
-interface AdmittedLaunch {
+export interface AdmittedLaunch {
   readonly input: MutableRunInput;
   readonly def: RuntimeAgentDef;
   readonly streamFormat: SupportedStreamFormat;
@@ -145,6 +146,7 @@ export interface StagedLaunch {
 }
 
 export interface ExecutorScope {
+  readonly modelRecovery?: ModelRecovery | undefined;
   readonly warm?: LiveChatRegistry;
   readonly startupTrace?: StartupTrace;
   readonly options: CreateAgentExecutorOptions;
@@ -225,7 +227,7 @@ export async function stageLogFile({ input, deps }: { readonly input: { readonly
   }
 }
 
-export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { agentBehavior?: AgentBehaviorSettings; keepCliDefaults?: boolean; cliIsolation?: 'app' | 'inherit-user'; filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
+export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { selectionSource?: 'discovery'; agentBehavior?: AgentBehaviorSettings; keepCliDefaults?: boolean; cliIsolation?: 'app' | 'inherit-user'; filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
 
 /** Validates launch input and selects the definition synchronously before yielding. */
 async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope: ExecutorScope;
@@ -692,7 +694,8 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
         const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
         const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
         const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });
-        await handoffLaunch({ scope: runScope, staged });
+        const recovery = modelRecovery(runScope, admitted, model => run(requiredArgs, { ...optionalArgs, model }));
+        await handoffLaunch({ scope: { ...runScope, modelRecovery: recovery }, staged });
       } finally {
         // Peer messages taken into this prompt go back to the chat's queue unless the prompt was dispatched.
         scope.warm?.settlePrompt({ runId: requiredArgs.runId, delivered: false });

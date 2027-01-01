@@ -11,6 +11,7 @@ interface Diagnostics {
   env: NodeJS.ProcessEnv;
   read: RuntimeAgentDef['readQuietFailure'];
   line?: (value: string) => void;
+  ordinary?: (value: string) => void;
 }
 
 const pipes = new WeakMap<ChildProcess, Diagnostics>();
@@ -27,9 +28,12 @@ export function captureOpenCode(child: ChildProcess, info: Diagnostics) {
   let overflow = false;
   const consume = (line: string) => {
     if (/^(?:timestamp=|(?:DEBUG|INFO|WARN|ERROR|TRACE)\s)/.test(line)) info.line?.(line);
-    else ordinary.write(line);
+    else {
+      info.ordinary?.(line.trim());
+      ordinary.write(line);
+    }
   };
-  source.setEncoding('utf8');
+  source.setEncoding?.('utf8');
   source.on('data', (text: string) => {
     const lines = (pending + text).split('\n');
     pending = lines.pop()!;
@@ -53,7 +57,7 @@ interface Watch extends TerminateChildTreeDeps {
   onCleanupFailure: (context: AgentCleanupFailureContext) => void;
   resumeSessionId?: string | null | undefined;
 }
-type Signals = { capturedSessionId: string | undefined; cancelRequested: boolean; exhausted?: boolean };
+type Signals = { capturedSessionId: string | undefined; cancelRequested: boolean; exhausted?: boolean; missing?: boolean; activity?: boolean };
 const exhausted = /^(?:AI_APICallError:\s*)?Free usage limit reached\b/i;
 
 function quotaFor(line: string, model: string | undefined, session?: string) {
@@ -77,22 +81,31 @@ function failQuota(ctx: Watch, signals: Signals, model: string) {
   if (!child.killed) child.kill();
 }
 
-export function watchOpenCode(ctx: Watch, signals: Signals, model: string | undefined, fallback?: Diagnostics) {
+export function watchOpenCode(ctx: Watch, signals: Signals, model: string | undefined, fallback?: Diagnostics | 'acp') {
   const { child, lifecycle, runId } = ctx;
-  const info = pipes.get(child) ?? fallback;
+  const acp = fallback === 'acp';
+  const info = pipes.get(child) ?? (acp ? undefined : fallback);
   if (!info) return () => {};
   let since = Date.now();
   let quotaAt: number | undefined;
   const progress = () => { since = Date.now() + 1; quotaAt = undefined; };
-  child.stdout?.on('data', progress);
+  // ACP produces handshake frames before it accepts a prompt. Its request
+  // tracker alone can confirm a local refusal. CLI stdout has no such proof.
+  const output = () => { if (!acp) signals.activity = true; progress(); };
+  child.stdout?.on('data', output);
+  info.ordinary = line => {
+    if (!acp && model && line.replace(/^Error: /i, '') === 'model not found: ' + model) signals.missing = true;
+  };
   child.stderr?.on('data', progress);
   info.line = line => {
+    if (/message=(?:"?stream\b|"llm runtime selected"|"?tool)|service=llm\b/.test(line)) signals.activity = true;
     if (quotaFor(line, model, signals.capturedSessionId ?? ctx.resumeSessionId ?? undefined)) quotaAt ??= Date.now();
   };
   const stop = () => {
     clearInterval(timer);
     delete info.line;
-    child.stdout?.off('data', progress);
+    delete info.ordinary;
+    child.stdout?.off('data', output);
     child.stderr?.off('data', progress);
   };
   // A provider may never close stdout. Report the classified reason once without killing a child

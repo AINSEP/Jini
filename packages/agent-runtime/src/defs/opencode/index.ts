@@ -1,4 +1,4 @@
-import { openCodeCatalog, resolveOpenCodeModel } from './model-policy.js';
+import { currentOffers, resolveOpenCodeModel } from './model-policy.js';
 import { OPENCODE_PROVIDER_KEYS } from '../../provider-keys.js';
 import { parseOpenCodeModels } from './model-listing.js';
 import { readOpenCodeServiceFailure } from '../../opencode-log.js';
@@ -38,7 +38,7 @@ const discovery = createAgentModelDiscovery('opencode', { fallbackModels: (): re
 
 export const opencodeAgentDef = {
     async discoverModels(...args: Parameters<typeof discovery.discoverModels>) {
-      return openCodeCatalog(await discovery.discoverModels(...args), args[0].context);
+      return currentOffers(await discovery.discoverModels(...args), args[0].context, args[1]?.deps);
     },
     resolveDefaultModel: resolveOpenCodeModel,
     id: 'opencode',

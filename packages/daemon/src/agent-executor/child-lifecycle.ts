@@ -25,6 +25,7 @@ import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailu
   ContinuationOptions, ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
 
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
+  readonly modelRecovery?: import('./opencode-recovery.js').ModelRecovery | undefined;
   readonly warm?: import('./live-chat/session.js').LiveTurn | undefined;
   readonly scratchSession?: boolean | undefined;
   /** The CLI session handle this run resumes; absent on a fresh run. */
@@ -74,6 +75,8 @@ export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
 
 export interface ChildRunSignals {
   exhausted?: boolean;
+  missing?: boolean;
+  activity?: boolean;
   cancelRequested: boolean;
   // Gap 5 (session resume) — the last session/thread id a 'status' event reported, threaded into
   // finish()'s sessionRef below. `streamFormat === 'plain'` defs have no structured parser and
@@ -324,10 +327,15 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   if (signals.cancelRequested) await tools.cancelUnresolvedToolCalls();
   const subscribedTools = await tools.toolSubscription;
   if (subscribedTools?.kind === 'ok') subscribedTools.unsubscribe();
-  unsubscribeCancel();
   // Both of the next two steps are guarded: neither a failed cleanup nor a rejecting host
   // classifier may prevent the terminal transition below — see each helper's own doc.
   await cleanupStagedFilesSafely(ctx);
+  if (signals.missing && ctx.modelRecovery && !bridge.bridgeUnavailable) {
+    await output.release();
+    const repeated = await ctx.modelRecovery(signals);
+    unsubscribeCancel();
+    if (repeated) return;
+  } else unsubscribeCancel();
   const closed = await closedStatus({ ctx, signals, bridge, code, signal });
   const status = await output.settle({ status: closed.status },
     { terminalReason: signals.terminalReason, explain: () => readRunFailure({ ctx, signals, since: startedAt }) });
@@ -345,7 +353,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
 async function closedStatus({ ctx, signals, bridge, code, signal }: {
   ctx: WireChildLifecycleContext; signals: ChildRunSignals; bridge: ChildBridgeState; code: number | null; signal: NodeJS.Signals | null;
 }, _options = {}) {
-  const status = signals.exhausted || bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal });
+  const status = signals.exhausted || signals.missing || bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal });
   const unready = await reportUnreadyDeleteHook({ ctx, status });
   return { status: unready ? 'failed' as const : status, unready };
 }

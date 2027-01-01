@@ -84,3 +84,16 @@ it('exposes the effective default separately from paid configuration and exclude
   const host = await opencodeAgentDef.discoverModels({ context: { ...context, openCodeDefaultModel: paid } }, { deps });
   expect(host.defaultSelectionId).toBe(paid);
 });
+
+it('excludes a locally rejected default from a repeated listing and both pickers', async () => {
+  const { context, deps } = fixture();
+  await resolveModelForLaunch({ def: opencodeAgentDef, context }, { deps });
+  const refreshed = { ...context, rejectedOpenCodeModel: preferred };
+  const result = await resolveModelForLaunch({ def: opencodeAgentDef, context: refreshed }, { deps });
+  expect(result.model).toBe('opencode/alternative-free');
+  for (const def of [opencodeAgentDef, opencodeAcpAgentDef]) {
+    const catalog = await def.discoverModels({ context }, { deps });
+    expect(catalog.models.some(row => row.id === preferred)).toBe(false);
+    expect(catalog.defaultSelectionId).toBe('opencode/alternative-free');
+  }
+});

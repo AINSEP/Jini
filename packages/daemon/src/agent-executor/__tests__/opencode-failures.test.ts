@@ -92,3 +92,22 @@ for (const def of [opencodeAgentDef, opencodeAcpAgentDef]) {
   }
 }
 
+
+it.each(['provider', 'tool', 'twice'])('limits a CLI retry after %s', async activity => {
+  const result = await runFake(opencodeAgentDef, {}, (child, model) => {
+    if (activity === 'provider') child.diagnostics.write('INFO message=stream providerID=opencode modelID=beam-free small=false\n');
+    if (activity === 'tool') child.stdout.write('{"type":"tool_use","part":{"type":"tool","tool":"example"}}\n');
+    child.diagnostics.write('Error: model not found: ' + model + '\n');
+    child.exit(1);
+    return true;
+  });
+  expect(result.cli.environments).toHaveLength(activity === 'twice' ? 2 : 1);
+  expect(result.probes).toBeGreaterThan(1);
+  expect(result.terminal.state).toBe('failed');
+});
+
+it('revalidates a recorded automatic choice on resume', async () => {
+  const saved = { resumeSessionId: 'ses_saved', resumedModelId: 'opencode/retired-free', resumedModelWasDefault: true };
+  const result = await runFake(opencodeAgentDef, saved, () => false);
+  expect(result.cli.turns[0]).toMatchObject({ session: 'load', model: gone });
+});

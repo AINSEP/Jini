@@ -42,6 +42,14 @@ export function handleRpcError({
   if (isUnexpectedInternalError({ state, obj, error })) {
     return;
   }
+  // Only the reply to the outstanding model control proves that no prompt has gone out.
+  if (isOpenCodeAgent(effects.agentId) && isRejectedModelReply({ state, obj, effects })
+      && missingSelection(rpcErr, effects.model)) {
+    effects.fail('OpenCode model not found: ' + effects.model, {
+      details: { kind: 'opencode_missing_before_prompt', model: effects.model }, retryable: false,
+    });
+    return;
+  }
   const details = rpcErrorData({ raw: obj });
   const promoted = promotedOpenCodeSessionErrorPayload({ data: details, fallbackMessage: rpcErr });
   if (promoted) { effects.failWithPayload(promoted); return; }
@@ -438,4 +446,9 @@ export function routeResultById({
   if (awaitingModelSelectionReply({ state, obj })) {
     handleModelSetAck({ state, effects, result });
   }
+}
+
+function missingSelection(message: string, model: string | null | undefined) {
+  const match = /^(?:json-rpc id \d+: )?(?:(?:internal )?error: )?model not found: (\S+)$/i.exec(message);
+  return !!match && match[1] === model;
 }
