@@ -37,7 +37,7 @@ function readThread(path: string, threadId: string): { model: unknown } | undefi
 }
 
 export function readCodexSessionModel({ sessionId, env }: { sessionId: string; env: RuntimeEnv },
-  { sqliteHome }: { sqliteHome?: string | undefined } = {}): Promise<string | undefined> {
+  { sqliteHome, ...observer }: { sqliteHome?: string; observe?: (required: { error: unknown }) => void } = {}): Promise<string | undefined> {
   return orFallback({ step: 'read a Codex session model', fallback: undefined, work: async () => {
     const home = THREAD_ID.test(sessionId) ? sqliteHome ?? await nativeIndexHome(env) : undefined;
     for (const path of home === undefined ? [] : await indexPaths(home)) {
@@ -46,5 +46,5 @@ export function readCodexSessionModel({ sessionId, env }: { sessionId: string; e
       if (thread) return recordedModel({ value: thread.model });
     }
     return undefined;
-  } });
+  } }, observer);
 }

@@ -18,7 +18,7 @@ import type {
 } from '@jini-ai/core/contracts/agents';
 import type { AgentDiscoveryConfiguration, ModelDiscoveryProbes, VerifiedModelSettings } from './model-discovery-types.js';
 import { ResumedModelUnknownError, RuntimeSelectionError } from '@jini-ai/core/contracts/agents';
-import { resumedLaunchContext } from './resumed-model.js';
+import { resumedLaunchContext, resumedPin } from './resumed-model.js';
 import { readModelConfiguration } from './model-discovery-config.js';
 import { ModelProbeError, validateRuntimeModelSelection, modelIdentityKind, modelReasoningOptions, normalizeReasoningSelection, normalizeDiscoveredModels } from './core/model-discovery-shared.js';
 import { inDiscoveryTurn, withAgentTurn } from './agent-turns.js';
@@ -476,7 +476,7 @@ async function launchCatalog({ def, context, deps, discovery, probeOptions }: {
   return refused ? read(false) : lastGood;
 }
 
-type LaunchModelRequest = { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; effort?: string | undefined };
+type LaunchModelRequest = { def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; effort?: string | undefined; fresh?: ModelDiscoveryContext | undefined };
 type LaunchModel = { model: string; catalog: ModelCatalogSnapshot; resolution: DefaultModelResolution; effort?: string };
 
 /** Resolve against the actual launch scope, pinning the same ID shown by the picker. A run is waiting on
@@ -484,7 +484,7 @@ type LaunchModel = { model: string; catalog: ModelCatalogSnapshot; resolution: D
 export function resolveModelForLaunch(required: LaunchModelRequest, optional: ModelLaunchOptions = {}): Promise<LaunchModel> {
   const { id: agentId } = required.def;
   const work = () => {
-    if (!isOpenCodeAgent(agentId)) return resolveResumable(required, optional);
+    if (!isOpenCodeAgent(agentId)) return resumedLaunchContext(required).then(resumed => resolveLaunchModel({ ...required, ...resumed }, optional));
     const { model, ...rest } = required.context;
     const context = model && model !== 'default' ? required.context : rest;
     return resolveLaunchModel({ ...required, context }, optional);
@@ -506,38 +506,25 @@ function unresolvedLaunch({ def, context, effort }: LaunchModelRequest, catalog:
   return { model: 'default', catalog, resolution, ...(effort ? { effort } : {}) };
 }
 
-/** A resumed session keeps its model; one that started on the CLI default launches like a new one. */
-async function resolveResumable(required: LaunchModelRequest, optional: ModelLaunchOptions): Promise<LaunchModel> {
-  const { context, fresh } = await resumedLaunchContext(required);
-  const pin = context.resumeSessionId && !context.model ? context.resumedModelId : undefined;
-  if (pin === undefined) return resolveLaunchModel({ ...required, context }, optional);
-  return resolveLaunchModel({ ...required, context }, { ...optional, resumedPin: { id: pin, fresh } });
-}
-
-/** The session's own model, where the catalog cannot vouch for it. */
-function resumedLaunch({ def, deps, effort }: LaunchModelRequest, catalog: ModelCatalogSnapshot,
-  { id, fresh }: ResumedPin, optional: ModelLaunchOptions): Promise<LaunchModel> | LaunchModel | undefined {
+/** A resumed session keeps its own model where the catalog cannot vouch for it. An automatic choice is made again. */
+function resumedLaunch({ def, deps, effort, fresh, context }: LaunchModelRequest, catalog: ModelCatalogSnapshot, optional: ModelLaunchOptions) {
   if (fresh) return resolveLaunchModel({ def, context: fresh, deps, effort }, optional);
-  return takesUnlistedId(def) ? unverifiedLaunch({ def, pinned: id, catalog, deps, effort }) : undefined;
+  const pinned = resumedPin({ context });
+  return pinned !== undefined && takesUnlistedId(def) ? unverifiedLaunch({ def, pinned, catalog, deps, effort }) : undefined;
 }
 
-type ResumedPin = { id: string; fresh: ModelDiscoveryContext | undefined };
-
-async function resolveLaunchModel({ def, context, deps, effort }: LaunchModelRequest, { resumedPin, ...optional }: ModelLaunchOptions & { resumedPin?: ResumedPin } = {}): Promise<LaunchModel> {
+async function resolveLaunchModel(request: LaunchModelRequest, optional: ModelLaunchOptions): Promise<LaunchModel> {
+  const { def, context, deps, effort } = request;
   if (def.supportsConcreteModelSelection === false) throw new Error('This CLI cannot pin a concrete starting model.');
   const discovery = modelDiscoveryForDef({ def, deps });
   const { catalogSelection, ...probeOptions } = optional;
   const catalog = await launchCatalog({ def, context, deps, discovery, probeOptions }, catalogSelection ? { catalogSelection } : {});
   checkLaunchModel({ def, model: context.model, catalog });
   // A resumed session's model is a fact, so the caller's matching policy for a pick does not apply to it.
-  const pinned = resumedPin ? unverifiedPin({ def, model: resumedPin.id, catalog }, {}) : unverifiedPin({ def, model: context.model, catalog }, optional);
+  const pinned = unverifiedPin({ def, model: context.model, catalog }, optional) ?? unverifiedPin({ def, model: resumedPin({ context }), catalog }, {});
   if (pinned) return unverifiedLaunch({ def, pinned, catalog, deps, effort });
   const resolution = await launchResolution({ def, context, catalog, deps, discovery }, optional);
-  if (resolution.status !== 'resolved') {
-    const resumed = resumedPin && await resumedLaunch({ def, context, deps, effort }, catalog, resumedPin, optional);
-    if (resumed) return resumed;
-  }
-  if (resolution.status !== 'resolved') return unresolvedLaunch({ def, context, deps, effort }, catalog, resolution, optional);
+  if (resolution.status !== 'resolved') return resumedLaunch(request, catalog, optional) ?? unresolvedLaunch(request, catalog, resolution, optional);
   const launchEffort = launchEffortFor({ def, catalog, resolution, effort }, { selectedFromCatalog: Boolean(catalogSelection && context.model) });
   const model = launchModelId({ context, catalog, resolution });
   return { model, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };

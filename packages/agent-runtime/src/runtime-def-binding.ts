@@ -6,6 +6,13 @@ import { buildCodexArgs, codexAgentDef } from './defs/codex/index.js';
 import type { CodexDefOptions } from './defs/codex/options.js';
 import { readCodexSessionModel } from './defs/codex/session-model.js';
 
+/** A host that owns the Codex index names its directory; the login's own home is read otherwise. */
+function boundSessionModel(def: RuntimeAgentDef, codex: CodexDefOptions | undefined): Pick<RuntimeAgentDef, 'readSessionModel'> {
+  if (codex?.sqliteHome === undefined || def.readSessionModel !== codexAgentDef.readSessionModel) return {};
+  const { sqliteHome } = codex;
+  return { readSessionModel: (required, optional = {}) => readCodexSessionModel(required, { ...optional, sqliteHome }) };
+}
+
 /** Bind model probes and the argument builder to the host transport, capability state and plugin policy.
  * The Codex config reaches only the Codex definition, through its own argument; nothing vendor-specific is
  * added to the neutral build options. Returns a definition copy without mutating the registry. @complexity O(1). */
@@ -19,9 +26,7 @@ export function bindRuntimeAgentDef({ def, state }: { def: RuntimeAgentDef; stat
   const buildArgs: RuntimeAgentDef['buildArgs'] = codex && def.buildArgs === codexAgentDef.buildArgs
     ? (required, optional = {}) => buildCodexArgs(required, { ...optional, codex })
     : def.buildArgs;
-  const readSessionModel: RuntimeAgentDef['readSessionModel'] = codex && def.readSessionModel === codexAgentDef.readSessionModel
-    ? required => readCodexSessionModel(required, { sqliteHome: codex.sqliteHome }) : def.readSessionModel;
-  return { ...def, ...(boundFetchModels ? { fetchModels: boundFetchModels } : {}), ...(readSessionModel ? { readSessionModel } : {}), buildArgs: (required, optional = {}) => buildArgs(required, {
+  return { ...def, ...(boundFetchModels ? { fetchModels: boundFetchModels } : {}), ...boundSessionModel(def, codex), buildArgs: (required, optional = {}) => buildArgs(required, {
     ...optional, options: { ...optional.options, capabilities: state.capabilities.get(def.id) ?? {} },
   }) };
 }
