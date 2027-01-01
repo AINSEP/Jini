@@ -13,7 +13,7 @@ import { browserObservabilityBatchBytes, browserObservabilityBatchSize } from '@
 export { browserObservabilityBatchBytes, browserObservabilityBatchSize };
 const queueCapacity = browserObservabilityBatchSize * 4;
 type Payload = { json: string; bytes: number };
-type QueuedEvent = { priority: boolean; payload?: Payload; ready?: Promise<void> };
+type QueuedEvent = { priority: boolean; errorKey?: string; payload?: Payload; ready?: Promise<void> };
 
 /** The part of the page the port watches, so queued events leave before the page goes away. */
 export interface BrowserPage {
@@ -37,15 +37,34 @@ export type BrowserObservabilityEvent =
   | { type: 'metric'; input: MetricInput; options: MetricOptions }
   | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
 
+function outboundFailed({ statusCode, error }: { statusCode?: number | undefined; error?: string }): boolean {
+  return error !== undefined || (statusCode ?? 0) >= 400;
+}
+
 function priorityEvent(event: BrowserObservabilityEvent): boolean {
   switch (event.type) {
     case 'error': return event.context.level !== 'warning';
     case 'finished':
     case 'operation': return event.outcome.failed;
-    case 'request': return event.outcome.failed === true;
-    case 'agent': return event.outcome.status === 'failed';
+    case 'agent': return ['failed', 'interrupted'].includes(event.outcome.status);
+    case 'request': return event.outcome.failed === true || event.outcome.statusCode >= 500;
+    case 'db': return event.outcome.error !== undefined;
+    case 'outbound': return outboundFailed(event.outcome);
     default: return false;
   }
+}
+
+/** Prefer losing a repeat to losing the only report of a different failure. */
+function evictionIndex(queue: QueuedEvent[], incoming: QueuedEvent): number {
+  const seen = new Set([incoming.errorKey]);
+  let oldest = 0;
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const key = queue[i]!.errorKey;
+    if (key === undefined) continue;
+    if (seen.has(key)) oldest = i;
+    seen.add(key);
+  }
+  return oldest;
 }
 
 /** Maintain FIFO within each priority. A routine event cannot displace a failure. */
@@ -59,7 +78,7 @@ function insertEvent(queue: QueuedEvent[], item: QueuedEvent): 'inserted' | 'evi
     // Drop the oldest, not the newest event when capacity is exhausted, preserving queued events in order:
     // the newest ones describe what is happening now.
     if (firstRoutine === queue.length) {
-      queue.shift();
+      queue.splice(evictionIndex(queue, item), 1);
       firstRoutine--;
     } else {
       queue.splice(firstRoutine, 1);
@@ -150,7 +169,10 @@ function createBrowserDelivery(path: string, send: typeof fetch, ready: (event: 
   }
   function enqueue(event: BrowserObservabilityEvent): boolean {
     const wait = ready(event);
-    const item: QueuedEvent = { priority: priorityEvent(event) };
+    const item: QueuedEvent = {
+      priority: priorityEvent(event),
+      ...(event.type === 'error' ? { errorKey: JSON.stringify([event.context.operation, event.error]) } : {}),
+    };
     if (wait === undefined) {
       const payload = serialize(event);
       if (!fits(payload)) { dropped++; return false; }

@@ -46,7 +46,8 @@ export function closeWithinBound(
       resolve();
     }, timeoutMs);
     timer.unref();
-    close().then(
+    // Start closing immediately. A synchronous driver can throw before returning a promise.
+    new Promise<void>(accept => accept(close())).then(
       () => {
         clearTimeout(timer);
         resolve();
