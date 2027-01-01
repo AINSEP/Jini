@@ -26,8 +26,9 @@ test("retains published subpaths, installs HTML libraries, and keeps SQL and the
     // with no optional-peer branch (README, docs/spec/api.spec.md); only the ./web HTML set stays opt-in.
     // kysely is likewise an opt-in peer: only the ./mail/sql repositories need it.
     // Assert the shape (which packages, which major), not an exact patch range that every dependency bump invalidates.
-    expect(Object.keys(manifest.dependencies).sort()).toEqual(["@jini-ai/core", "undici", ...Object.keys(htmlLibraries)].sort());
+    expect(Object.keys(manifest.dependencies).sort()).toEqual(["@jini-ai/core", "undici", "sms-segments-calculator", ...Object.keys(htmlLibraries)].sort());
     expect(manifest.dependencies).toMatchObject(htmlLibraries);
+    expect(manifest.dependencies["sms-segments-calculator"]).toBe("1.3.1");
     expect(manifest.dependencies["@jini-ai/core"]).toBe("workspace:^");
     expect(manifest.dependencies.undici).toMatch(/^\^7\./);
     expect(manifest.devDependencies.undici).toBe(manifest.dependencies.undici);
