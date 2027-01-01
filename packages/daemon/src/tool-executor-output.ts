@@ -183,13 +183,16 @@ function legacyFailureResult(
   const error = guidance ? `${auditDetail}\n\n${guidance}` : auditDetail;
   return { auditDetail, result: {
     executionId, status: 'failed', error, errorKind,
-    ...(err instanceof ToolInputError && err.dispatch && { dispatch: err.dispatch }),
-    ...(normalizationNotes.length ? { normalizationNotes } : {}), ...validationRecordIds(err),
+    ...(normalizationNotes.length ? { normalizationNotes } : {}), ...validationMetadata(err),
   } };
 }
 
-function validationRecordIds(error: unknown): Pick<ToolExecutionResult, 'recordIds'> {
-  return error instanceof ToolInputError && error.recordIds ? { recordIds: error.recordIds } : {};
+function validationMetadata(error: unknown): Pick<ToolExecutionResult, 'recordIds' | 'dispatch'> {
+  if (!(error instanceof ToolInputError)) return {};
+  return {
+    ...(error.recordIds && { recordIds: error.recordIds }),
+    ...(error.dispatch && { dispatch: error.dispatch }),
+  };
 }
 
 type InjectedValidation = Exclude<ToolOutputValidation, { mode: 'json-schema' }>;
