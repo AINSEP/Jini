@@ -320,7 +320,7 @@ describe('launch selection refuses before dispatch', () => {
     const { run } = await lifecycle.start({ contextRef: 'selection' });
     const result = executor.run({ runId: run.id, agentId: def.id, cwd: scratch, prompt: 'hello' }, { reasoning: 'ultra' });
     await expect(result).rejects.toThrow(validated ? 'Available effort levels: high' : 'choose a concrete model and supported effort');
-    expect(select).toHaveBeenCalledWith(expect.objectContaining({ effort: 'ultra' }));
+    expect(select).toHaveBeenCalledWith(expect.objectContaining({ effort: 'ultra' }), { startupTrace: undefined, allowCliDefault: true });
     expect(spawn).not.toHaveBeenCalled();
     expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
     const events: unknown[] = [];
