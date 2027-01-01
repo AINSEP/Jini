@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { fetchImage, validateImageBytes, MediaImportValidationError } from "../index.js";
 import type { FetchImageRequired } from "../ports.js";
+import { mp4Bytes } from "../../__tests__/iso-bmff-fixture.js";
 
 function setup(): FetchImageRequired {
   const bytes = new Uint8Array([1, 2, 3, 4]);
@@ -44,4 +45,26 @@ test("caller MIME denial and clipping reject before accepting or sniffing", () =
   const sniff = vi.fn(required.sniffer.sniff);
   assert.throws(() => validateImageBytes({ ...required, sniffer: { sniff }, source: required.url, bytes: new Uint8Array([1]), bytesTruncated: true }), /exceeds the 4-byte import limit/);
   assert.equal(sniff.mock.calls.length, 0);
+});
+
+const validateAs = (contentType: string, bytes: Uint8Array) => validateImageBytes({
+  source: "voice.m4a", bytes, bytesTruncated: false, maxBytes: 10_000, allowedContentTypes: new Set([contentType]), sniffer: { sniff: () => contentType },
+});
+
+test.each([
+  ["isom", ["isom", "M4A "]], ["mp42", ["M4A ", "mp42"]], ["M4B ", ["isom"]], ["M4A ", ["isom"]],
+] as const)("audio in an MP4 container with main brand %s is accepted as audio/mp4", (major, compatible) => {
+  assert.equal(validateAs("audio/mp4", mp4Bytes({ major, compatible, handlers: ["soun"] })), "audio/mp4");
+});
+
+test("a video is refused as audio/mp4, whatever the host's sniffer says", () => {
+  for (const compatible of [["isom", "M4A "], ["isom", "mp41"]]) {
+    const video = mp4Bytes({ major: "isom", compatible, handlers: ["soun", "vide"] });
+    assert.throws(() => validateAs("audio/mp4", video), /Declared type 'audio\/mp4' does not match 'video\/mp4'/);
+    assert.equal(validateAs("video/mp4", video), "video/mp4");
+  }
+});
+
+test("an audio-only MP4 is still accepted under the container's general type", () => {
+  assert.equal(validateAs("video/mp4", mp4Bytes({ major: "isom", compatible: ["isom", "M4A "], handlers: ["soun"] })), "video/mp4");
 });

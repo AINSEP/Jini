@@ -23,7 +23,8 @@
  * module does not attempt general-purpose HTML/XML sniffing beyond that.
  *
  * Detection windows: every binary signature check below only ever reads the first
- * 12 bytes; the markup checks decode up to {@link TEXT_SNIFF_WINDOW} leading bytes
+ * 12 bytes, except that an MP4 naming `M4A ` as a compatible brand has its box headers followed
+ * (`mp4-tracks.ts`); the markup checks decode up to {@link TEXT_SNIFF_WINDOW} leading bytes
  * (the same 512-byte order of magnitude the WHATWG MIME Sniffing Standard uses for
  * its "read the first N bytes" unknown-type algorithms —
  * https://mimesniff.spec.whatwg.org/#reading-the-resource-header — this module
@@ -31,6 +32,7 @@
  */
 
 import { hasPngSignature, hasJpegSignature, hasGifSignature, hasWebpSignature, hasAvifSignature } from '@jini-ai/core/primitives';
+import { isAudioOnlyMp4 } from "./mp4-tracks.js";
 
 /** Recognized outputs. Anything not covered here falls back to the network's
  * default-safe unknown-binary label — see {@link sniffContentType}'s doc. */
@@ -105,6 +107,10 @@ const QUICKTIME_BRANDS = ["qt  "] as const;
  * major brand (common for HandBrake output) stays `video/mp4`. */
 const M4V_BRANDS = ["M4V ", "M4VH", "M4VP"] as const;
 
+/** Apple audio brands: plain, audiobook (`M4B `) and protected (`M4P `). Such a file may also hold chapter
+ * images, so its tracks are not checked. */
+const AUDIO_BRANDS = ["M4A ", "M4B ", "M4P "] as const;
+
 function hasMajorBrand(bytes: Uint8Array, brands: readonly string[]): boolean {
   return isIsoBmffFtyp(bytes) && brands.some((brand) => asciiEqualAt(bytes, FTYP_MAJOR_BRAND_OFFSET, brand));
 }
@@ -173,12 +179,15 @@ const BINARY_SIGNATURES: ReadonlyArray<readonly [(bytes: Uint8Array) => boolean,
   // otherwise claim every AVIF as video/mp4 (the 2026-09-06 regression).
   [(body) => hasAvifSignature({ body }), "image/avif"],
   // Audio support (owner-approved mediawidget, 2026-10-10/11) shares the original-byte
-  // path. Distinguish explicit M4A brands before the existing ISO-BMFF video fallback.
-  [(bytes) => isIsoBmffFtyp(bytes) && asciiEqualAt(bytes, 8, "M4A "), "audio/mp4"],
+  // path. Distinguish explicit audio brands before the existing ISO-BMFF video fallback.
+  [(bytes) => hasMajorBrand(bytes, AUDIO_BRANDS), "audio/mp4"],
   // Brand-specific video labels, also ahead of the brand-blind MP4 fallback (and after AVIF, so an
   // image whose compatible brands name `avif` is still an image).
   [(bytes) => hasMajorBrand(bytes, QUICKTIME_BRANDS), "video/quicktime"],
   [(bytes) => hasMajorBrand(bytes, M4V_BRANDS), "video/x-m4v"],
+  // A generic major brand does not say what the file holds. Only a readable track list without
+  // pictures makes it audio, so a video is never labelled as audio.
+  [(bytes) => isIsoBmffFtyp(bytes) && isAudioOnlyMp4({ bytes }), "audio/mp4"],
   [isIsoBmffFtyp, "video/mp4"],
   [isWebm, "video/webm"],
   [(bytes) => asciiEqualAt(bytes, 0, "RIFF") && asciiEqualAt(bytes, 8, "WAVE"), "audio/wav"],
@@ -200,7 +209,8 @@ const BINARY_SIGNATURES: ReadonlyArray<readonly [(bytes: Uint8Array) => boolean,
  * than falls back to, precisely so a caller can treat them as hostile rather than merely unknown
  * (see file header).
  *
- * @complexity O(1) — every binary check reads at most 12 bytes; the textual checks decode at most
+ * @complexity O(1), or O(boxes) for an MP4 that names an audio brand as compatible — every other
+ * binary check reads at most 12 bytes; the textual checks decode at most
  * {@link TEXT_SNIFF_WINDOW} bytes, a fixed constant independent of `bytes.length`.
  * @overallScore 100
  */
