@@ -309,13 +309,13 @@ function rankHits(
   });
   hits.sort((a, b) => b.score * weights[b.index]! - a.score * weights[a.index]! || a.index - b.index);
   if (!filterCommon || words.length < 2) return hits;
-  return relevantHits(hits, raw, documents.length);
+  return relevantHits(hits, raw, documents);
 }
 
-function relevantHits(hits: ToolSearchHit[], raw: readonly ToolSearchEngineHit[], size: number): ToolSearchHit[] {
+function relevantHits(hits: ToolSearchHit[], raw: readonly ToolSearchEngineHit[], documents: readonly (readonly AnalyzedField[])[]): ToolSearchHit[] {
   // Keep common-only searches usable, and keep corroborating matches on more than one term.
   const complete = hits.some(hit => hit.matchedTermCoverage === 1);
-  if (!complete && raw.some(hit => hit.matchedTerms.length > 1)) return hits;
+  if (!complete) return hits;
   const frequency = new Map<string, number>();
   const singles = new Map<number, string>();
   for (const { id, matchedTerms } of raw) {
@@ -324,7 +324,8 @@ function relevantHits(hits: ToolSearchHit[], raw: readonly ToolSearchEngineHit[]
   }
   return hits.filter(hit => {
     const term = singles.get(hit.index);
-    return term === undefined || (frequency.get(term) ?? 0) <= size / 2;
+    return term === undefined || (frequency.get(term) ?? 0) <= documents.length / 2 ||
+      documents[hit.index]!.some(field => field.positions.size === 1 && field.positions.has(term));
   });
 }
 
