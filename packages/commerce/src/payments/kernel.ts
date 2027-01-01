@@ -46,3 +46,4 @@ export type { ReconcileCounts, ReconcileReport } from "./ops/reconciler.js";
 export type { ResolveUnknownRequired, ResolveUnknownResult } from "./ops/operator.js";
 
 export * from "./ingest/settlement-worker.js";
+export { createTestSubscriptions, type SubscriptionPlan, type SubscriptionPeriod, type SubscriptionContentRule } from './subscriptions.js';

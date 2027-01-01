@@ -44,9 +44,37 @@ export function createCalendarEventSource({ store, onOmitted }) {
   });
 }
 
+function supportedId(id, sourceContext) {
+  if (id === 'workspace-calendar') return true;
+  return typeof sourceContext === 'function' && typeof id === 'string' &&
+    !['workspace', 'workspace_calendar'].includes(id) && /^[a-z][a-z0-9_]{0,63}$/.test(id);
+}
+
+function externalDefinition(defineProviderContribution, definition, sourceContext, input) {
+  const { plugin, descriptor: { id } } = input;
+  return defineProviderContribution({
+    contract: 'calendar.event-source',
+    filename: definition.filename,
+    parse: definition.parse,
+    validate({ exported }) {
+      if (typeof exported !== 'function') return 'Invalid calendar provider';
+      // Each factory receives only the bindings supplied for its own plugin and source.
+      const bindings = sourceContext({ pluginId: plugin.pluginId, id });
+      if (bindings == null) return 'Calendar source unavailable';
+      const source = exported(bindings);
+      if (source?.id !== id || typeof source.list !== 'function') return 'Invalid calendar source';
+      return Object.freeze({
+        id, list: source.list.bind(source),
+        ...(typeof source.get === 'function' && { get: source.get.bind(source) }),
+        ...(typeof source.label === 'string' && { label: source.label }),
+      });
+    },
+  });
+}
+
 // The host supplies the existing contribution owner so the plugin never imports
 // executable files on its own or reaches into another workspace's registry.
-export function calendarSourceContribution({ defineProviderContribution, store, onOmitted }) {
+export function calendarSourceContribution({ defineProviderContribution, store, onOmitted, sourceContext }) {
   const definition = defineProviderContribution({
     contract: 'calendar.event-source',
     filename: 'jini-calendar-sources.json',
@@ -63,12 +91,12 @@ export function calendarSourceContribution({ defineProviderContribution, store, 
         Array.isArray(sources) &&
         sources.every(
           (item) =>
-            item?.id === 'workspace-calendar' &&
+            supportedId(item?.id, sourceContext) &&
             item.module === 'providers/event-source.mjs' &&
             typeof item.label === 'string'
         );
       // Registry keys allow underscores only. Preserve the portable id on the source.
-      const descriptors = valid ? sources.map((item) => ({ ...item, id: 'workspace_calendar' })) : [];
+      const descriptors = valid ? sources.map((item) => item.id === 'workspace-calendar' ? { ...item, id: 'workspace_calendar' } : item) : [];
       return valid ? { ok: true, descriptors } : { ok: false, reason: 'Invalid calendar sources' };
     },
     validate({ exported }) {
@@ -88,6 +116,11 @@ export function calendarSourceContribution({ defineProviderContribution, store, 
   return {
     ...definition,
     async load(input) {
+      const { id } = input.descriptor;
+      if (id !== 'workspace_calendar') {
+        if (!supportedId(id, sourceContext) || id === 'workspace-calendar') return 'Invalid calendar source';
+        return externalDefinition(defineProviderContribution, definition, sourceContext, input).load(input);
+      }
       const result = await definition.load(input);
       const provider = result.definition?.provider;
       return provider?.ok === false ? provider.reason : result;
