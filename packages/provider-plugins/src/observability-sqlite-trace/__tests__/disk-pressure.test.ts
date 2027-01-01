@@ -14,7 +14,8 @@ async function fixture() {
   const { sqlite, db } = openTestTraceDatabase(path);
   const store = createSqliteTraceStore({ path, tags: { app: 'test', scenario: 'disk', commit: 'one' }, open: () => db });
   await store.open();
-  const report = (id: string, at: number) => store.recordError({ errorId: id, operation: 'save', occurredAt: at,
+  // Spread receipts across five operations so repeat folding cannot hide a missing write.
+  const report = (id: string, at: number) => store.recordError({ errorId: id, operation: 'save.' + (at % 5), occurredAt: at,
     message: id === 'rare' ? 'Invoice failed' : 'Refresh failed' });
   return { path, store, sqlite, report, async [Symbol.asyncDispose]() {
     await store.close({});
@@ -90,4 +91,25 @@ it('counts refused records on a full trace file and can write again after space 
   expect(f.store.droppedWrites({})).toBe(0);
   expect(f.sqlite.prepare('SELECT count(*) AS n FROM errors').get()).toEqual({ n: 161 });
   expect(f.sqlite.prepare("SELECT message FROM errors WHERE error_id = 'rare'").get()).toEqual({ message: 'Invoice failed' });
+});
+
+it('retries a folded burst and preserves every occurrence alongside the rare incident', async () => {
+  await using f = await fixture();
+  using lock = openTestTraceDatabase(f.path);
+  f.sqlite.exec('PRAGMA busy_timeout = 10');
+  lock.sqlite.exec('BEGIN IMMEDIATE');
+  for (let i = 0; i < 160; i++) f.report(String(i), 100);
+  f.report('rare', 100);
+  await f.store.flush({});
+  expect(f.sqlite.prepare('SELECT count(*) AS n FROM errors').get()).toEqual({ n: 0 });
+  lock.sqlite.exec('ROLLBACK');
+  await f.store.flush({});
+  expect(f.store.droppedWrites({})).toBe(0);
+  const totals = f.sqlite.prepare(`SELECT message, count(*) AS rows,
+    sum(coalesce(json_extract(attributes, '$."error.occurrences"'), 1)) AS total
+    FROM errors GROUP BY message ORDER BY message`).all();
+  expect(totals).toEqual([
+    { message: 'Invoice failed', rows: 1, total: 1 },
+    { message: 'Refresh failed', rows: 128, total: 160 },
+  ]);
 });
