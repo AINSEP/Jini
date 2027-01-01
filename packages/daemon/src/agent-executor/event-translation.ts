@@ -255,6 +255,12 @@ export function translateTurnEndEvent({ rawEvent }: { readonly rawEvent: Record<
  * `translateAgentRuntimeEvent` itself is just a lookup plus the two upfront guards.
  */
 const EVENT_TYPE_TRANSLATORS: Readonly<Record<string, (rawEvent: Record<string, unknown>) => AgentRuntimeEventTranslation>> = {
+  generated_image: ({ id, contentId, status, origin }) => {
+    if (typeof id !== 'string' || !/^[\w.-]{1,256}$/.test(id)) return { kind: 'ignored' };
+    if (typeof contentId !== 'string' || !/^(?:sha256:[a-f0-9]{64}|file:[\w.-]{1,256})$/.test(contentId)) return { kind: 'ignored' };
+    if (origin !== 'codex' || status !== 'completed') return { kind: 'ignored' };
+    return { kind: 'agent', payload: { type: 'generated_image', id, contentId, status, origin } };
+  },
   status: rawEvent => translateStatusEvent({ rawEvent }),
   text_delta: translateTextDeltaEvent,
   thinking_start: translateThinkingStartEvent,

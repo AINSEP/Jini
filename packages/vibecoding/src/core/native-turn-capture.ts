@@ -190,10 +190,12 @@ type BinaryUndoWrite = { path: string; before: TurnContentValue; after: Exclude<
 /** Pure inverse planning. The host binds confirmation and applies writes under revision CAS,
  * text and binary together.
  */
-export function planTurnUndo({ receipt, current, approvedUnverifiedPaths }: {
+export function planTurnUndo({ receipt, current, approvedUnverifiedPaths, unverifiedPolicy }: {
   receipt: TurnChangeReceipt;
   // A binary current value needs only its hash and size to verify the receipt.
   current: ReadonlyMap<string, TurnContentIdentity>;
+  /** Defaults to exact path confirmation. Ordinary restores still require matching current content. */
+  unverifiedPolicy?: 'confirm' | 'block' | 'restore';
   approvedUnverifiedPaths?: readonly string[];
 }): TurnUndoPlan {
   const conflicts = receipt.changes.filter(change => change.interleaved || !sameTurnContent(current.get(change.id), afterContent(change))).map(change => change.id);
@@ -201,6 +203,12 @@ export function planTurnUndo({ receipt, current, approvedUnverifiedPaths }: {
     return { status: 'blocked', conflicts, ...(receipt.untrackedChanges && { untracked: true }) };
   }
   const paths = receipt.changes.filter(change => change.unverified).map(change => change.id);
+  if (paths.length) {
+    const deletions = receipt.changes.filter(change => beforeContent(change) === null && afterContent(change) !== null);
+    if (deletions.length) return { status: 'blocked', conflicts: deletions.map(change => change.id) };
+    if (unverifiedPolicy === 'block') return { status: 'blocked', conflicts: paths };
+    if (unverifiedPolicy === 'restore') return restorePlan(receipt.changes);
+  }
   if (!matchesApproval(paths, approvedUnverifiedPaths)) return { status: 'confirm', paths };
   return restorePlan(receipt.changes);
 }

@@ -1,3 +1,4 @@
+import { handleImageItem } from './generated-image.js';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { StartupStage, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { fromThrown } from '@jini-ai/core/redaction';
@@ -7,6 +8,7 @@ import { boundToolInput, capToolEventText, dispatchFrame, extractErrorMessage, g
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, UsageFields } from '../../json-event-stream-shared.js';
 
 export type CodexStreamState = {
+  images?: Set<string>;
   toolUses: Set<string>;
   errorEmitted: boolean;
   threadId?: string;
@@ -368,6 +370,7 @@ function codexItemFrame(
   return (obj, onEvent, state) => {
     const item = getRecord({ value: obj.item });
     if (!item) return false;
+    if (handleImageItem({ item, frame: obj.type, state: state.codex, onEvent })) return true;
     if (item.type === 'collab_tool_call' && hasStringId(item)) {
       return emitCodexCollabToolCall(item, obj.type === 'item.completed', onEvent, state);
     }

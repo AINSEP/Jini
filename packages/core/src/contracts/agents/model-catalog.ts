@@ -100,6 +100,7 @@ export interface ProviderModelsRequest {
 export type ProviderModelsKind = ConnectionTestKind | 'no_models' | 'unsupported_protocol';
 
 export interface ProviderModelsResponse {
+  source?: 'provider-api' | 'offline-fallback';
   ok: boolean;
   kind: ProviderModelsKind;
   latencyMs: number;

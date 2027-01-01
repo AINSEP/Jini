@@ -18,3 +18,11 @@ it('carries a typed no-reply reason to the run error without copying wire detail
     kind: 'error', payload: { message, error: { code: 'NO_REPLY', message } },
   });
 });
+
+it('only forwards the image receipt fields to the run', () => {
+  const payload = { type: 'generated_image', id: 'item-1', status: 'completed', origin: 'codex', contentId: 'file:file-1' };
+  expect(translateAgentRuntimeEvent({ rawEvent: { ...payload, result: 'private', url: 'https://example.invalid' } }))
+    .toEqual({ kind: 'agent', payload });
+  expect(translateAgentRuntimeEvent({ rawEvent: { ...payload, contentId: 'https://example.invalid' } }))
+    .toEqual({ kind: 'ignored' });
+});
