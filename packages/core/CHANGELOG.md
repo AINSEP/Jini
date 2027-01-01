@@ -1,3 +1,84 @@
+## 0.7.70
+
+- Continue and Retry keep working after a rerender of the same conversation. A failed Connect clears once a key is saved another way, and a key the provider refuses with 401 is said in plain words: the probe routes now answer `providerStatus`. A host with no API chat mode can set `byokRuntime.keySaved` so the API row reads "Key saved". The gap trailer may carry a note: `JINI GAP: <text>`.
+
+- Expose structured types, codes and source frames for browser errors and their causes without including message text in those facts.
+
+- Keep the existing cards-only matching.
+
+- Record the native completion event and masked, shortened error text for each failed child thread in the existing tool trace. Trace destinations keep their configured error text policy.
+
+- Share control action classification while preserving browser and desktop approval decisions.
+
+- Add updated and dropped import outcomes and a retryable finishImport call to free a staging slot after a copy update or discard.
+
+- Add an optional Email tab for form notification rules, validate and preserve routing, and deliver answers to matching recipients. Enable hosts to create, find and separate reusable HTML blocks through the widgets library and page editors.
+
+- Record helper exits with start and stop information. Apps can pass an observability port to runProgram or use startProcessTrace with an existing launcher. MCP sessions can read a fresh traceparent for each request. Trace reads and span exports include result and reasonCode while retaining existing outcome fields. AI traces identify recovered and terminal failures.
+
+- Let Claude choose its own effort when the launch specifies neither a model nor an effort.
+
+- Share error locations and live wire types without requiring the full session and launch modules.
+
+- Keep masked tool diagnostics and matching HTTP references, mark rejected calls as failed and signal store close failures. Bound interrupted reply recovery, show draft slugs as text and guard term and newsletter edits against stale versions.
+
+- Share a run's trace read across panels and include failed tools outside a truncated SQLite timeline.
+
+- Preserve underlying read, parsing and validation failures without changing public messages. Reserve room for cause codes and locations when recording long stacks.
+
+- Prefer live Bedrock and media provider model lists supplied by host clients. Identify offline choices explicitly and respect successful empty lists.
+
+- Local SQLite traces now keep metadata by default, including in development. To keep masked prompt, response and tool text, pass `capture: 'full'` to openAppTrace, openDefaultLocalTrace or the direct store, or set capture to full in the SQLite provider settings for each sink. Existing rows are unchanged. Error text still defaults to redacted independently.
+
+- Filter timing and observability reads by architecture and literal computer model prefix. Hosts can supply both filters to the observability page. Include launch details on crashes. Support strict oldest-first retention and recording every database query as opt-in settings. Carry trace parents over worker and child messages, including isolated SQLite reads. Explain comparison failures in plain language. Keep a separate local failure record in the default SQLite server preset and in installed Electron apps with full tracing off.
+
+- Allow hosts to mark a request as failed while preserving its HTTP response code through browser and server tracking.
+
+- Opening an AI run now lists its failed tool calls with the tool name, the recorded input and the error message, and a table row no longer offers to open when there would be nothing to show. A trace read gives a failed call's input as it was recorded and masked; custom tables can show the same detail through the optional `rowDetail` property.
+
+- A host can start OpenCode in a private config home with full access: `permissionMode: 'bypass'` with `openCodeIsolatedProviders`. A tool that is on runs, one switched off or named in `disallowedTools` is denied, and deletes still wait for the approval card.
+
+- Share process measurements and fallback reporting without loading host adapters or changing the process entry point.
+
+- Register the read-only product usage tool when the host supplies the reader.
+
+- Make key cards shorter and easier to use: the "Get a key" address is a real link to the page that makes the key, repeated CLI and provider rows are gone, and an empty status line no longer leaves a gap under the buttons. Card details accept `format: 'link'`, and provider keys accept `helpKind: 'docs'` when only documentation is known.
+
+- Surface a quiet OpenCode stream error before the inactivity timeout.
+
+- Keep reported currency and token totals through chat replay, reconcile session snapshots by unit, and count repeated result IDs once.
+
+- Keep useful matches for sparse searches while filtering generic actions shared by a majority of tools.
+
+- Apply the CMS `posts-published-at.sql` migration before saving editorial publication dates on posts and imports. Existing posts can still be listed and saved before migration. Future dates use scheduled publishing.
+
+- Keep request-specific incident storage in Node hosts and share accepted receipts across HTTP and telemetry callbacks.
+
+- A definition can set `keepsSavedModel` to keep a saved model id while offering no free-text entry. It is reported by detection, the inventory and the daemon's agent list, and replaces a check on one agent's id. `validateRuntimeSelection` takes an optional `savedModelId`. With a live list, a newly chosen id that is not on it is refused and the saved one stays valid; the CMS selection write passes it.
+
+- The shared secret shape covers more `sk-` key types. A new root key file and its folder are flushed to disk. The history secret scan considers every path a file's contents had. OpenCode's personal tool approval applies alongside the person's existing permission rules. An MCP server passed to the agent harness can be marked `hostGated` when the host asks about its tools itself.
+
+- Share incoming event recording and retry helpers through the core Node entry. Preserve the integrations webhook API and keep commerce independent of its adapters.
+
+- Apply shared redaction to the API key form's status text and to provider tool loop run events.
+
+- Allow hosts to limit OpenCode subagent tools while keeping the main session and the default tool set unchanged.
+
+- Allow separate trace table ages and byte budgets with a fixed pruning order under overall storage pressure.
+
+- Filter unsupported common-word matches consistently across BM25F and SQLite FTS5.
+
+- Remove weak one-word results behind complete two-word tool matches.
+
+- Report fallback decisions through the error port and expose recorder connections, loss categories and the most recent successful write in readLosses. A burst of identical queued errors can share an occurrence count to leave room for distinct failures. For an isolated test server, verifyObservability from @jini-ai/core/errors/testing checks the saved evidence and recorder isolation.
+
+- Retain verified user attribution in post and taxonomy revision history.
+
+- Allow a host or conversion caller to select an available H.264 encoder.
+
+- Moved from 0.7.69 to 0.7.70 because they share the release version: @jini-ai/admin, @jini-ai/agent-door, @jini-ai/agent-harness, @jini-ai/agent-plugins, @jini-ai/agent-runtime, @jini-ai/agentic, @jini-ai/analytics, @jini-ai/artifacts, @jini-ai/canvas, @jini-ai/capability-providers, @jini-ai/chat, @jini-ai/cli, @jini-ai/cms, @jini-ai/commerce, @jini-ai/computer-use, @jini-ai/connectors, @jini-ai/cookie-consent, @jini-ai/core, @jini-ai/daemon, @jini-ai/db, @jini-ai/desktop-host, @jini-ai/devops, @jini-ai/diagnostics, @jini-ai/file-processor, @jini-ai/http-kit, @jini-ai/infra, @jini-ai/integrations, @jini-ai/mcp, @jini-ai/memory, @jini-ai/node-adapters, @jini-ai/oauth, @jini-ai/observability, @jini-ai/office, @jini-ai/opencode, @jini-ai/platform, @jini-ai/plugin-catalog, @jini-ai/plugins, @jini-ai/protocol, @jini-ai/provider-plugins, @jini-ai/registry, @jini-ai/sandbox, @jini-ai/search, @jini-ai/server, @jini-ai/sidecar, @jini-ai/theming, @jini-ai/ui, @jini-ai/ui-kit, @jini-ai/user-management, @jini-ai/vibecoding, @jini-ai/voice.
+  Stayed on an independent version because they were outside the 0.7.69 release group: @jini-ai/cms-forms@0.7.12, @jini-ai/rn-app-modules@0.1.1.
+
 ## 0.7.68
 
 - A person can save a key for any provider OpenCode supports (the models.dev catalog, shipped as a snapshot), including providers that need several values. New `@jini-ai/core/provider-keys` for provider pickers, `opencodeProviderKeyTables` in `@jini-ai/agent-runtime/provider-env` for a fresher catalog, and a `providerKeys` option on the native runtime.

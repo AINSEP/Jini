@@ -1,3 +1,13 @@
+## 0.7.70
+
+- Quote semicolons, pipes and tabs in CSV fields so reopening a single-column export preserves the complete value.
+
+- Set `maxBytes` on lossless image scrubbing and inspection. Catch `MalformedExifError` for unreadable EXIF while retaining the existing invalid-image code.
+
+- Preserve speaker note line breaks, blank paragraphs and indentation when importing PowerPoint presentations.
+
+- Keep native Word equations as editable LaTeX text in document imports, text extraction and media previews. Mark approximate conversions explicitly.
+
 ## 0.7.65
 
 - AVIF attachments: pass `convertImage: convertImageForModels` (from `@jini-ai/file-processor/metadata/image`, needs `sharp`) to the attachment routes to store AVIF pictures as JPEG or PNG, which the assistant can open. A picture that cannot be converted is refused with a message asking for a JPEG or PNG. Without a converter the file is stored as before and the assistant is told to ask the person for a JPEG or PNG.

@@ -45,6 +45,9 @@ export function listSourceFiles({ dir }: { dir: string }, options: { includeJava
   }
   for (const entry of entries) {
     if (['node_modules', 'dist', '.git'].includes(entry)) continue;
+    // readme-contracts.test.mjs compiles README examples in short-lived `.readme-*` folders inside packages;
+    // a walk running at the same time would read a file that is already gone.
+    if (entry.startsWith('.readme-')) continue;
     const full = join(dir, entry);
     const st = statSync(full);
     if (st.isDirectory()) {

@@ -1,5 +1,11 @@
 # @jini-ai/sidecar
 
+## 0.7.70
+
+- Correct the page discovery imports, registry writer, plugin namespace and loopback receiver options in the package examples.
+
+- Recognize exited Linux children before their parent collects them. Shutdown polling no longer waits for those processes, and sidecar discovery stops returning their daemon records.
+
 ## 0.7.58
 
 - Leave the error reference out of a message when no incident was recorded, instead of quoting the all-zero placeholder.

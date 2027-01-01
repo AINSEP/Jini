@@ -1,3 +1,9 @@
+## 0.7.70
+
+- Filter timing and observability reads by architecture and literal computer model prefix. Hosts can supply both filters to the observability page. Include launch details on crashes. Support strict oldest-first retention and recording every database query as opt-in settings. Carry trace parents over worker and child messages, including isolated SQLite reads. Explain comparison failures in plain language. Keep a separate local failure record in the default SQLite server preset and in installed Electron apps with full tracing off.
+
+- Allow scheduled SQLite writes to read an active human approval for the schedule and database. A change to the SQL requires fresh approval.
+
 ## 0.7.65
 
 - Provide a host helper that drains database operations, closes live connections for SQLite snapshot restore, and reopens them before admitting new work.

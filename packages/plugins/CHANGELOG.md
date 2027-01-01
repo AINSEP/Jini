@@ -1,3 +1,9 @@
+## 0.7.70
+
+- Correct the page discovery imports, registry writer, plugin namespace and loopback receiver options in the package examples.
+
+- Carry the current trace parent on isolated plugin requests and scope the receiving call when the host supplies tracing.
+
 ## 0.7.65
 
 - Let hosts describe their first-install activation policy in the `plugins_install` tool catalog. Hosts that omit the option get the existing guidance.

@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/opencode",
-  "version": "0.7.69",
+  "version": "0.7.70",
   "description": "Bundled OpenCode for own-key chat in Node and Electron.",
   "type": "module",
   "license": "Apache-2.0",

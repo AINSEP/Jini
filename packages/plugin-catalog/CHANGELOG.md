@@ -1,3 +1,9 @@
+## 0.7.70
+
+- Start Expo builds in the cloud and retry typed capacity refusals on a Mac.
+
+- Bundle the calendar time zone library with the plugin and refresh the catalog of shipped files.
+
 ## 0.7.59
 
 - Page through PDF signing suggestions and through blank IDs on a dense page. The Office viewer follows suggestion pages, and painted rule and checkbox processing yields on dense PDFs.

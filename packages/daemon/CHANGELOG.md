@@ -1,3 +1,69 @@
+## 0.7.70
+
+- Allow assistant hosts to supply a confirmation delegate. Refuse calls requiring confirmation immediately when the host cannot ask.
+
+- Record the native completion event and masked, shortened error text for each failed child thread in the existing tool trace. Trace destinations keep their configured error text policy.
+
+- Allow new CLI runs with tool restrictions or an explicit effort to use the CLI default when discovery cannot identify it.
+
+- Allow a durable host card store to close interrupted confirmations on startup and reject late answers.
+
+- Publish metadata-only Codex image completion events for exec and live runs.
+
+- Separate live chat identity and session contracts from process launch so event handlers can use them without loading the registry.
+
+- Keep live turns serialized when the last waiting message is cancelled.
+
+- Record helper exits with start and stop information. Apps can pass an observability port to runProgram or use startProcessTrace with an existing launcher. MCP sessions can read a fresh traceparent for each request. Trace reads and span exports include result and reasonCode while retaining existing outcome fields. AI traces identify recovered and terminal failures.
+
+- Use TSX for admin examples, supply required panel and host options, and show typed callbacks for conversation references and tool confirmation.
+
+- Let Claude choose its own effort when the launch specifies neither a model nor an effort.
+
+- Share error locations and live wire types without requiring the full session and launch modules.
+
+- Keep masked tool diagnostics and matching HTTP references, mark rejected calls as failed and signal store close failures. Bound interrupted reply recovery, show draft slugs as text and guard term and newsletter edits against stale versions.
+
+- Preserve underlying read, parsing and validation failures without changing public messages. Reserve room for cause codes and locations when recording long stacks.
+
+- Bound live chat shutdown by the host deadline and keep peer storage open until worker shutdown succeeds.
+
+- A host can start OpenCode in a private config home with full access: `permissionMode: 'bypass'` with `openCodeIsolatedProviders`. A tool that is on runs, one switched off or named in `disallowedTools` is denied, and deletes still wait for the approval card.
+
+- Use the selected OpenCode provider’s opted-in environment key for model validation and chat runs, including private configurations.
+
+- Keep writes to the same item in order while independent calls continue during confirmation. Hosts can identify resources for opaque tool inputs with writeKeys.
+
+- Record ownership of temporary launch directories and remove abandoned directories at daemon startup when the process identity can be checked.
+
+- Surface a quiet OpenCode stream error before the inactivity timeout.
+
+- Keep reported currency and token totals through chat replay, reconcile session snapshots by unit, and count repeated result IDs once.
+
+- Add Responses provider tool turns and allow hosts to include a supported retired agent ID in their inventory. Export attachCliSession for replay and cleanup of terminal streams.
+
+- Pass the run ID and tool input as operation when presenting a SQLite confirmation. Use resumeOperation for both live and restarted dispatch. Only the matching confirmed operation can be claimed, even across connections.
+
+- Keep the incident label alongside masked handler frames in host diagnostics when a tool fails.
+
+- Read RSS, Atom and JSON feeds with guarded conditional requests and routine deduplication.
+
+- Use generatedMediaOwnerRef when generating media and readGeneratedMedia with the task ID to retrieve completed output bytes for the same app and run.
+
+- A definition can set `keepsSavedModel` to keep a saved model id while offering no free-text entry. It is reported by detection, the inventory and the daemon's agent list, and replaces a check on one agent's id. `validateRuntimeSelection` takes an optional `savedModelId`. With a live list, a newly chosen id that is not on it is refused and the saved one stays valid; the CMS selection write passes it.
+
+- Persist owner-approved site folder reads and apply them at folder-limited launch.
+
+- Preserve private startup causes without changing the enumerable launch failure fields or loading session coordination from HTTP.
+
+- Preserve structured startup failures through agent launch and protocol attachment. Save the failure on the terminal run even when the error event cannot be delivered.
+
+- Keep masked handler stacks and causes in tool incidents without changing the text callers receive.
+
+- Keep the caller's incident text in the saved tool diagnostic alongside the masked handler stack and causes.
+
+- Opt into JSON Schema output checks with field-only diagnostics and saved-write notices.
+
 ## 0.7.68
 
 - The delete approval check now looks at shell and file-write access as well as personal MCP, so a full-access run that has no way to show a delete approval card is refused when any of them is on, unless the user has waived the card.

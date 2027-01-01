@@ -1,3 +1,35 @@
+## 0.7.70
+
+- The calendar event list no longer returns `end: undefined` or `timeZone: undefined` for an event with no duration, so hosts that check tool results as strict JSON accept the list.
+
+- Allow hosts to supply per-plugin bindings for read-only calendar sources through the existing contribution loader.
+
+- Add occurrence listing, free/busy and meeting time queries to the in-memory and SQLite calendar stores. Use Temporal for daylight-saving transitions.
+
+- Support owner deletion of saved CLI provider fields through the host credential store.
+
+- Quote semicolons, pipes and tabs in CSV fields so reopening a single-column export preserves the complete value.
+
+- Start Expo builds in the cloud and retry typed capacity refusals on a Mac.
+
+- Keep repeating all-day events busy on dates when daylight saving skips the rule's clock time.
+
+- Save pending PDF form edits through the Office close guard.
+
+- Ship declarations for the existing Office page factories and scheduler notification modules so strict TypeScript hosts can import them.
+
+- Bundle the calendar time zone library with the plugin and refresh the catalog of shipped files.
+
+- Make key cards shorter and easier to use: the "Get a key" address is a real link to the page that makes the key, repeated CLI and provider rows are gone, and an empty status line no longer leaves a gap under the buttons. Card details accept `format: 'link'`, and provider keys accept `helpKind: 'docs'` when only documentation is known.
+
+- Keep existing host implementations compatible while exposing save failures, IPC peers and calendar availability on the supplied implementations.
+
+- Reuse verified manifest identities across individual installs while checking for new and changed revisions.
+
+- Exclude plugins marked Soon from assistant enable offers.
+
+- Allow a host or conversion caller to select an available H.264 encoder.
+
 ## 0.7.68
 
 - A person can save a key for any provider OpenCode supports (the models.dev catalog, shipped as a snapshot), including providers that need several values. New `@jini-ai/core/provider-keys` for provider pickers, `opencodeProviderKeyTables` in `@jini-ai/agent-runtime/provider-env` for a fresher catalog, and a `providerKeys` option on the native runtime.

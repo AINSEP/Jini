@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.70
+
+- Keep native member and analytics operations out of browser startup. Use portable timers and POSIX path checks when inspecting backup projections and connection declarations.
+
+- Add opt-in visitor experiments with consent checks and per-arm results.
+
 ## 0.7.48
 
 - `createAnonymousProductAnalytics` sends product events with no user or device id, behind a host-supplied off switch.

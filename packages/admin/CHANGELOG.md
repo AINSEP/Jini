@@ -1,3 +1,43 @@
+## 0.7.70
+
+- Load one language for the dock confirmation. Add loadAdminLocale for common copy, posts, plugins, security, shared controls and the dock.
+
+- Continue and Retry keep working after a rerender of the same conversation. A failed Connect clears once a key is saved another way, and a key the provider refuses with 401 is said in plain words: the probe routes now answer `providerStatus`. A host with no API chat mode can set `byokRuntime.keySaved` so the API row reads "Key saved". The gap trailer may carry a note: `JINI GAP: <text>`.
+
+- The docked chat takes the space between messages from the message list's gap alone. The chat pane's own bottom margin no longer adds to it, which had set each answer far below its question.
+
+- Allow a host to open its own API settings from the assistant dock.
+
+- Name field and attribute removal buttons with their row without changing the visible label.
+
+- Add an optional Email tab for form notification rules, validate and preserve routing, and deliver answers to matching recipients. Enable hosts to create, find and separate reusable HTML blocks through the widgets library and page editors.
+
+- Use TSX for admin examples, supply required panel and host options, and show typed callbacks for conversation references and tool confirmation.
+
+- Show completed job attempts by name and result in background job timings.
+
+- Keep masked tool diagnostics and matching HTTP references, mark rejected calls as failed and signal store close failures. Bound interrupted reply recovery, show draft slugs as text and guard term and newsletter edits against stale versions.
+
+- Preserve a cleared token limit when autosave refreshes the execution settings form.
+
+- Preserve question marks inside query values when redirecting legacy admin bookmarks.
+
+- Filter timing and observability reads by architecture and literal computer model prefix. Hosts can supply both filters to the observability page. Include launch details on crashes. Support strict oldest-first retention and recording every database query as opt-in settings. Carry trace parents over worker and child messages, including isolated SQLite reads. Explain comparison failures in plain language. Keep a separate local failure record in the default SQLite server preset and in installed Electron apps with full tracing off.
+
+- Read dropped media folders in bounded batches and report skipped entries.
+
+- Let media hosts supply their own content label and description while retaining translated defaults.
+
+- Handle failed media reads and cancelled permanent deletes, and allow host review in place of the default dialog.
+
+- Apply the CMS `posts-published-at.sql` migration before saving editorial publication dates on posts and imports. Existing posts can still be listed and saved before migration. Future dates use scheduled publishing.
+
+- Apply shared redaction to the API key form's status text and to provider tool loop run events.
+
+- Link post settings and visitor assistant tabs to their panels and identify the active label.
+
+- Recognize wildcard tool grants when comparing saved and live MCP tools.
+
 ## 0.7.68
 
 - Add screen assembly helpers for plugins, agent plugins, providers, and external MCP settings. Hosts supply their ports, themes, product copy, and components from other packages.

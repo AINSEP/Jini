@@ -1,3 +1,13 @@
+## 0.7.70
+
+- Avoid repeating preview words when punctuation is typed during dictation.
+
+- Release the microphone even when stopping live recognition fails.
+
+- Close the live words response when the server returns no stream. Remove HTTP disconnect listeners when a live recording ends.
+
+- Show the reason a hold failed in a note above the composer. Show microphone start failures in the existing tooltip while retaining the host notice for assistive technology.
+
 ## 0.7.68
 
 - The microphone's recording dot shows whole. The composer no longer clips the mic button the way it clips a long label in the same footer slot, and the dot has a ring in the recording colour so it stays visible on light and dark surfaces.

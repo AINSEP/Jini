@@ -1,3 +1,25 @@
+## 0.7.70
+
+- Attach glue modules through feature activation and contribution admission with reversible setup and detach.
+
+- Combine simultaneous matching approval requests in one single-use card.
+
+- Log synchronous store close failures with their cause and allow shutdown to finish.
+
+- Record helper exits with start and stop information. Apps can pass an observability port to runProgram or use startProcessTrace with an existing launcher. MCP sessions can read a fresh traceparent for each request. Trace reads and span exports include result and reasonCode while retaining existing outcome fields. AI traces identify recovered and terminal failures.
+
+- Keep masked tool diagnostics and matching HTTP references, mark rejected calls as failed and signal store close failures. Bound interrupted reply recovery, show draft slugs as text and guard term and newsletter edits against stale versions.
+
+- Filter timing and observability reads by architecture and literal computer model prefix. Hosts can supply both filters to the observability page. Include launch details on crashes. Support strict oldest-first retention and recording every database query as opt-in settings. Carry trace parents over worker and child messages, including isolated SQLite reads. Explain comparison failures in plain language. Keep a separate local failure record in the default SQLite server preset and in installed Electron apps with full tracing off.
+
+- A definition can set `keepsSavedModel` to keep a saved model id while offering no free-text entry. It is reported by detection, the inventory and the daemon's agent list, and replaces a check on one agent's id. `validateRuntimeSelection` takes an optional `savedModelId`. With a live list, a newly chosen id that is not on it is refused and the saved one stays valid; the CMS selection write passes it.
+
+- Accept a host-provided surface exchange store when binding approval cards at daemon startup.
+
+- Report fallback decisions through the error port and expose recorder connections, loss categories and the most recent successful write in readLosses. A burst of identical queued errors can share an occurrence count to leave room for distinct failures. For an isolated test server, verifyObservability from @jini-ai/core/errors/testing checks the saved evidence and recorder isolation.
+
+- Separate duplicate usage checks from session cost accounting, keep dispatch eligibility explicit and treat HTML list tags as read-only.
+
 ## 0.7.66
 
 - Approval cards follow one rule by name: deletes, payments, and anything sent or posted to other people.

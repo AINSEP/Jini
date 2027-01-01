@@ -1,3 +1,11 @@
+## 0.7.70
+
+- Record the native completion event and masked, shortened error text for each failed child thread in the existing tool trace. Trace destinations keep their configured error text policy.
+
+- Publish metadata-only Codex image completion events for exec and live runs.
+
+- Keep reported currency and token totals through chat replay, reconcile session snapshots by unit, and count repeated result IDs once.
+
 ## 0.7.58
 
 - Allow hosts to record a timing summary on completed runs. Assistant replies keep the summary alongside the saved transcript.

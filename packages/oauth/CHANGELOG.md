@@ -1,5 +1,9 @@
 # @jini-ai/oauth
 
+## 0.7.70
+
+- Correct the page discovery imports, registry writer, plugin namespace and loopback receiver options in the package examples.
+
 ## 0.7.58
 
 - A web page at one protected resource metadata location no longer stops discovery.

@@ -1,3 +1,55 @@
+## 0.7.70
+
+- Add a bounded SQLite source for the existing server log reader with masked writes, paging, expiry and clear.
+
+- Prioritize failed requests, queries, outbound calls and interrupted agent runs over routine browser events.
+
+- Preserve safe loopback origins and report connection refusal and timeout reasons without copying transport messages.
+
+- Keep distinct browser errors when repeated failures fill the delivery queue.
+
+- Expose structured types, codes and source frames for browser errors and their causes without including message text in those facts.
+
+- Optionally expire inactive log generations by modification age on writes.
+
+- Allow spreadsheet hosts to observe calculation failures during CSV export and use the shared error formatter for rejected page paths.
+
+- Record helper exits with start and stop information. Apps can pass an observability port to runProgram or use startProcessTrace with an existing launcher. MCP sessions can read a fresh traceparent for each request. Trace reads and span exports include result and reasonCode while retaining existing outcome fields. AI traces identify recovered and terminal failures.
+
+- Merge history from another read-only SQLite trace file through the active provider. Existing rows win on duplicate keys.
+
+- Keep masked tool diagnostics and matching HTTP references, mark rejected calls as failed and signal store close failures. Bound interrupted reply recovery, show draft slugs as text and guard term and newsletter edits against stale versions.
+
+- Share a run's trace read across panels and include failed tools outside a truncated SQLite timeline.
+
+- Preserve underlying read, parsing and validation failures without changing public messages. Reserve room for cause codes and locations when recording long stacks.
+
+- Filter timing and observability reads by architecture and literal computer model prefix. Hosts can supply both filters to the observability page. Include launch details on crashes. Support strict oldest-first retention and recording every database query as opt-in settings. Carry trace parents over worker and child messages, including isolated SQLite reads. Explain comparison failures in plain language. Keep a separate local failure record in the default SQLite server preset and in installed Electron apps with full tracing off.
+
+- Keep numeric loopback origins usable and describe outbound failures with a host and a short reason.
+
+- Keep loopback calls identifiable and show bounded network failure reasons in timings.
+
+- Allow hosts to mark a request as failed while preserving its HTTP response code through browser and server tracking.
+
+- Opening an AI run now lists its failed tool calls with the tool name, the recorded input and the error message, and a table row no longer offers to open when there would be nothing to show. A trace read gives a failed call's input as it was recorded and masked; custom tables can show the same detail through the optional `rowDetail` property.
+
+- `ObservabilityPage` takes `actions`, the host's own buttons, and shows them beside Refresh. A host that placed a button above the page can pass it here.
+
+- A tab picked with the mouse no longer gets a focus box at the next key press. Keyboard focus still shows its ring.
+
+- Isolate optional measurements from delivery, document usage filters and preserve spreadsheet values when recalculation fails.
+
+- Register the read-only product usage tool when the host supplies the reader.
+
+- Keep request-specific incident storage in Node hosts and share accepted receipts across HTTP and telemetry callbacks.
+
+- The shared secret shape covers more `sk-` key types. A new root key file and its folder are flushed to disk. The history secret scan considers every path a file's contents had. OpenCode's personal tool approval applies alongside the person's existing permission rules. An MCP server passed to the agent harness can be marked `hostGated` when the host asks about its tools itself.
+
+- Report fallback decisions through the error port and expose recorder connections, loss categories and the most recent successful write in readLosses. A burst of identical queued errors can share an occurrence count to leave room for distinct failures. For an isolated test server, verifyObservability from @jini-ai/core/errors/testing checks the saved evidence and recorder isolation.
+
+- Report a browser event once per destination when frame and page listeners overlap.
+
 ## 0.7.68
 
 - The Product usage table keeps the Count column beside the event name on a narrow screen, instead of moving it into the opened row. On a narrow screen the sort arrow also stays on the same line as its heading.

@@ -1045,6 +1045,8 @@
  "sonarjs/no-unenclosed-multiline-block packages/office/src/slides/react/useDeckController.ts": 1,
  "sonarjs/no-unenclosed-multiline-block packages/platform/src/fs/owned-temp-root.ts": 1,
  "sonarjs/no-unenclosed-multiline-block packages/provider-plugins/src/charts-recharts/mount.tsx": 1,
+ "sonarjs/no-unsafe-unzip packages/cms/src/media/plugins/document-text/docx-equations.ts": 1,
+ "sonarjs/no-unsafe-unzip packages/file-processor/src/read/docx-equations.ts": 1,
  "sonarjs/no-unsafe-unzip packages/file-processor/src/read/pptx.ts": 1,
  "sonarjs/no-unsafe-unzip packages/file-processor/src/read/xlsx-preflight.ts": 1,
  "sonarjs/no-unsafe-unzip packages/file-processor/src/write/docx.ts": 1,

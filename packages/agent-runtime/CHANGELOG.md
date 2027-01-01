@@ -1,3 +1,61 @@
+## 0.7.70
+
+- Deliver the final stream result when a child exits without a trailing newline.
+
+- Run evaluation flows with a host chat driver and a muted, version-checked Chromium instance. Close the browser after evidence collection or a failed setup.
+
+- Record the native completion event and masked, shortened error text for each failed child thread in the existing tool trace. Trace destinations keep their configured error text policy.
+
+- Allow new CLI runs with tool restrictions or an explicit effort to use the CLI default when discovery cannot identify it.
+
+- Publish metadata-only Codex image completion events for exec and live runs.
+
+- Let Claude choose its own effort when the launch specifies neither a model nor an effort.
+
+- Preserve underlying read, parsing and validation failures without changing public messages. Reserve room for cause codes and locations when recording long stacks.
+
+- Prefer live Bedrock and media provider model lists supplied by host clients. Identify offline choices explicitly and respect successful empty lists.
+
+- Expose paged vendor model discovery with optional metadata from models.dev. Live CLI pickers use their last successful discovery or the CLI default, preserving saved selections. Chat lists leave out models that are not for chat even when a listing does not say what a model is, and `isOpenAiChatModelId` is exported for that test. Catalog models are listed newest first with `releasedAt`. The shared models.dev copy refreshes after an hour and keeps the last good copy if that fails. `getModelInfo` reports no effort levels for a model that only takes a thinking budget, except Google's.
+
+- Preserve offline model choices, avoid eager platform command setup, and keep the bundled delete hook self-contained.
+
+- The OpenCode delete approval plugin is staged as one self-contained file, so it loads when a host bundles this package or ships it inside an archive. No host setup is needed.
+
+- A host can start OpenCode in a private config home with full access: `permissionMode: 'bypass'` with `openCodeIsolatedProviders`. A tool that is on runs, one switched off or named in `disallowedTools` is denied, and deletes still wait for the approval card.
+
+- Seed private OpenCode runs with the model catalog used by the picker so newly listed models can launch.
+
+- Use the selected OpenCode provider’s opted-in environment key for model validation and chat runs, including private configurations.
+
+- Record ownership of temporary launch directories and remove abandoned directories at daemon startup when the process identity can be checked.
+
+- Share process measurements and fallback reporting without loading host adapters or changing the process entry point.
+
+- Offer an optional timing callback for model listing and connection probes. Emit only the operation, elapsed milliseconds and available HTTP status.
+
+- Make key cards shorter and easier to use: the "Get a key" address is a real link to the page that makes the key, repeated CLI and provider rows are gone, and an empty status line no longer leaves a gap under the buttons. Card details accept `format: 'link'`, and provider keys accept `helpKind: 'docs'` when only documentation is known.
+
+- Explain incomplete and empty API replies, preserve provider stream errors, and let Stop settle a turn while a tool is pending. Show Google and Ollama stream error details and preserve the output limit reported by Responses.
+
+- Surface a quiet OpenCode stream error before the inactivity timeout.
+
+- Keep reported currency and token totals through chat replay, reconcile session snapshots by unit, and count repeated result IDs once.
+
+- Retain the session and redacted provider reason through OpenCode retries and distinguish disconnected streams.
+
+- Add Responses provider tool turns and allow hosts to include a supported retired agent ID in their inventory. Export attachCliSession for replay and cleanup of terminal streams.
+
+- A definition can set `keepsSavedModel` to keep a saved model id while offering no free-text entry. It is reported by detection, the inventory and the daemon's agent list, and replaces a check on one agent's id. `validateRuntimeSelection` takes an optional `savedModelId`. With a live list, a newly chosen id that is not on it is refused and the saved one stays valid; the CMS selection write passes it.
+
+- The shared secret shape covers more `sk-` key types. A new root key file and its folder are flushed to disk. The history secret scan considers every path a file's contents had. OpenCode's personal tool approval applies alongside the person's existing permission rules. An MCP server passed to the agent harness can be marked `hostGated` when the host asks about its tools itself.
+
+- Scope credential reads and child environments to the selected provider and report missing keys in strict mode.
+
+- Apply shared redaction to the API key form's status text and to provider tool loop run events.
+
+- Report fallback decisions through the error port and expose recorder connections, loss categories and the most recent successful write in readLosses. A burst of identical queued errors can share an occurrence count to leave room for distinct failures. For an isolated test server, verifyObservability from @jini-ai/core/errors/testing checks the saved evidence and recorder isolation.
+
 ## 0.7.68
 
 - A person can save a key for any provider OpenCode supports (the models.dev catalog, shipped as a snapshot), including providers that need several values. New `@jini-ai/core/provider-keys` for provider pickers, `opencodeProviderKeyTables` in `@jini-ai/agent-runtime/provider-env` for a fresher catalog, and a `providerKeys` option on the native runtime.

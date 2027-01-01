@@ -1,3 +1,45 @@
+## 0.7.70
+
+- Record the native completion event and masked, shortened error text for each failed child thread in the existing tool trace. Trace destinations keep their configured error text policy.
+
+- Show a single job state when a new release finishes an attempt in the same millisecond as the previous report.
+
+- Record helper exits with start and stop information. Apps can pass an observability port to runProgram or use startProcessTrace with an existing launcher. MCP sessions can read a fresh traceparent for each request. Trace reads and span exports include result and reasonCode while retaining existing outcome fields. AI traces identify recovered and terminal failures.
+
+- Merge history from another read-only SQLite trace file through the active provider. Existing rows win on duplicate keys.
+
+- Keep a failed job and its reason in historical totals when a successful retry falls after the selected period.
+
+- Show completed job attempts by name and result in background job timings.
+
+- Share a run's trace read across panels and include failed tools outside a truncated SQLite timeline.
+
+- Local SQLite traces now keep metadata by default, including in development. To keep masked prompt, response and tool text, pass `capture: 'full'` to openAppTrace, openDefaultLocalTrace or the direct store, or set capture to full in the SQLite provider settings for each sink. Existing rows are unchanged. Error text still defaults to redacted independently.
+
+- Filter timing and observability reads by architecture and literal computer model prefix. Hosts can supply both filters to the observability page. Include launch details on crashes. Support strict oldest-first retention and recording every database query as opt-in settings. Carry trace parents over worker and child messages, including isolated SQLite reads. Explain comparison failures in plain language. Keep a separate local failure record in the default SQLite server preset and in installed Electron apps with full tracing off.
+
+- Keep loopback calls identifiable and show bounded network failure reasons in timings.
+
+- Allow hosts to mark a request as failed while preserving its HTTP response code through browser and server tracking.
+
+- Preserve newly masked evidence during background cleanup of large traces.
+
+- Opening an AI run now lists its failed tool calls with the tool name, the recorded input and the error message, and a table row no longer offers to open when there would be nothing to show. A trace read gives a failed call's input as it was recorded and masked; custom tables can show the same detail through the optional `rowDetail` property.
+
+- Describe untyped crashes in plain language when reading SQLite traces and retain the original reason and error code.
+
+- Mark empty go-live passes idle so local traces retain only slow or failed idle passes.
+
+- Retry queued trace writes when SQLite is busy or out of space without waiting on the application thread.
+
+- Honor the optional recordAiCost setting when opening a packaged SQLite trace.
+
+- Allow separate trace table ages and byte budgets with a fixed pruning order under overall storage pressure.
+
+- Report fallback decisions through the error port and expose recorder connections, loss categories and the most recent successful write in readLosses. A burst of identical queued errors can share an occurrence count to leave room for distinct failures. For an isolated test server, verifyObservability from @jini-ai/core/errors/testing checks the saved evidence and recorder isolation.
+
+- Separate trace admission and batch accounting from connection lifetime and share the retention policy between pruning paths.
+
 ## 0.7.65
 
 - Record anonymous page-view counts locally in the standard observability server. Use a shared per-user trace location when a host omits its data directory. Report when retained page timings cannot supply a view count, and populate the version selector from retained versions.

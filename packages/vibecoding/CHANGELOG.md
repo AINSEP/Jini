@@ -1,3 +1,9 @@
+## 0.7.70
+
+- Let hosts select how changed hints, attachment transfers and unverified restores are handled. Block deletion in unverified undo batches.
+
+- Reuse verified revision objects across captures and byte reads while checking for disk changes.
+
 ## 0.7.58
 
 - A file-tree turn may now change any number of files by default. Hosts can set `limits.maxChanges`.

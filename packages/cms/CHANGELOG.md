@@ -1,3 +1,75 @@
+## 0.7.70
+
+- Allow callers to retain authored embed text alongside resolved media and plugins and on empty widgets. Keep fallback content on resolver errors.
+
+- Continue and Retry keep working after a rerender of the same conversation. A failed Connect clears once a key is saved another way, and a key the provider refuses with 401 is said in plain words: the probe routes now answer `providerStatus`. A host with no API chat mode can set `byokRuntime.keySaved` so the API row reads "Key saved". The gap trailer may carry a note: `JINI GAP: <text>`.
+
+- Connect vendor discovery to the execution and CMS model lists and omit declared non-chat outputs.
+
+- Allow the first slug claim to carry the inserted term version and advance it atomically.
+
+- Retain media with an unreadable tombstone date until the grace period can be verified. Keep the current credential and its displayed suffix when renaming a publishing peer.
+
+- Add optional locale resolution, alternate links and translation storage.
+
+- Accept an optional providerId query for execution credential status and removal. Return only public credential fields.
+
+- Restore form drafts to the exact named control.
+
+- Keep earlier answers when encoded form drafts exceed the browser cookie limit.
+
+- Preserve leading blank lines in textarea defaults and form retries.
+
+- Preserve complete emoji at form draft cutoffs.
+
+- Add an optional Email tab for form notification rules, validate and preserve routing, and deliver answers to matching recipients. Enable hosts to create, find and separate reusable HTML blocks through the widgets library and page editors.
+
+- Keep masked tool diagnostics and matching HTTP references, mark rejected calls as failed and signal store close failures. Bound interrupted reply recovery, show draft slugs as text and guard term and newsletter edits against stale versions.
+
+- Count notification deliveries by literal submission prefix across database collations.
+
+- Filter timing and observability reads by architecture and literal computer model prefix. Hosts can supply both filters to the observability page. Include launch details on crashes. Support strict oldest-first retention and recording every database query as opt-in settings. Carry trace parents over worker and child messages, including isolated SQLite reads. Explain comparison failures in plain language. Keep a separate local failure record in the default SQLite server preset and in installed Electron apps with full tracing off.
+
+- Check recognized media headers and raster dimensions before upload, replacement and import.
+
+- Support named crawler overrides and serialize robots directives one line at a time.
+
+- Accept existing SQL post rows that predate the editorial publication date.
+
+- Insert page metadata and host markup at actual document boundaries.
+
+- Use actual document titles when applying page metadata.
+
+- Apply featured-first ordering before paging published previews in memory and SQL.
+
+- Use the post slug validator for empty assistant updates as well as creation and whitespace-only values.
+
+- Add paginated post history, single-version reads, field comparisons and version-checked restore for stored documents, with optional routes and assistant registrations.
+
+- Apply the CMS `posts-published-at.sql` migration before saving editorial publication dates on posts and imports. Existing posts can still be listed and saved before migration. Future dates use scheduled publishing.
+
+- Allow a host to grant access to one generated binary in the current run for files_copy.
+
+- Mark empty go-live passes idle so local traces retain only slow or failed idle passes.
+
+- Serve metadata-free video copies through a replaceable FFmpeg adapter and report fallback to the host.
+
+- Offer verified user attribution after a host upgrades its revision ledger.
+
+- A definition can set `keepsSavedModel` to keep a saved model id while offering no free-text entry. It is reported by detection, the inventory and the daemon's agent list, and replaces a check on one agent's id. `validateRuntimeSelection` takes an optional `savedModelId`. With a live list, a newly chosen id that is not on it is refused and the saved one stays valid; the CMS selection write passes it.
+
+- Allow term renames to set a taxonomy-scoped slug through the service, admin route and assistant. SQL hosts using slugs should add a nullable text column named `slug` to their terms table and a unique index named `terms_taxonomy_slug` on `(workspace_id, taxonomy_id, slug)` before accepting slug writes. Custom repositories should implement `listByTaxonomy` and enforce the same uniqueness on write.
+
+- A v2 theme can declare `allowedVendorFolders` as an optional array of folder names. Hosts can read the list from the manifest without maintaining their own list for each theme.
+
+- Separate duplicate usage checks from session cost accounting, keep dispatch eligibility explicit and treat HTML list tags as read-only.
+
+- Retain verified user attribution in post and taxonomy revision history.
+
+- Allow a host or conversion caller to select an available H.264 encoder.
+
+- Keep native Word equations as editable LaTeX text in document imports, text extraction and media previews. Mark approximate conversions explicitly.
+
 ## 0.7.66
 
 - The media cleanup pass looks rows up by content hash. `MediaRepoPort` gains two optional methods, `listBySha256` and `listPage`, so a store that caps its whole listing can still run cleanup. Repos that implement neither behave as before.
