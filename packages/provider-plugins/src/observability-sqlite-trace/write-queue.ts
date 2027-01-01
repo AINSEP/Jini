@@ -273,6 +273,43 @@ function takeBatch(pending: QueuedWrite[], size: number): QueuedWrite[] {
   return pending.splice(0, boundary < 0 ? size : Math.max(1, boundary));
 }
 
+function queueAccounting(pending: QueuedWrite[]) {
+  const stats = { dropped: 0, refused: 0, cutShort: 0, failedToSave: 0, lastSavedAt: null as number | null };
+  const losses: LossCounter = { dropped: 0, persisted: 0 };
+
+  function accountForLoss(size: number, lost: number, cause: unknown, committed: boolean) {
+    // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
+    losses.dropped += lost;
+    if (!committed) {
+      if (refusesOneRecord(cause)) stats.refused += lost;
+      else stats.failedToSave += lost;
+      if (lost < size) stats.lastSavedAt = Date.now();
+    }
+  }
+
+  function handleOverflow(create: QueuedWrite, closing: boolean): boolean {
+    if (!closing && replaceRepeat(pending, create)) {
+      stats.cutShort++;
+      return true;
+    }
+    // A full queue still loses the individual receipt. Retain the observation
+    // on a pending row of the same kind, even after another kind took its slot.
+    if (!closing) coalesce(pending, create, 1);
+    losses.dropped += 1;
+    stats.dropped += 1;
+    return false;
+  }
+
+  const counters = {
+    recordingStats: () => ({ ...stats }),
+    countCut: () => { stats.cutShort += 1; },
+    countRefused: () => { stats.refused += 1; losses.dropped += 1; },
+    droppedWrites: () => losses.dropped,
+    countLost: (count = 1) => { losses.dropped += count; },
+  };
+  return { stats, losses, accountForLoss, handleOverflow, counters };
+}
+
 export function createWriteQueue(options: WriterOptions) {
   const pending: QueuedWrite[] = [];
   const incidents = new WeakSet<QueuedWrite>();
@@ -284,8 +321,7 @@ export function createWriteQueue(options: WriterOptions) {
   let retry: NodeJS.Timeout | undefined;
   let pressure: SqliteTraceFailure | undefined;
   let inFlight = 0;
-  const stats = { dropped: 0, refused: 0, cutShort: 0, failedToSave: 0, lastSavedAt: null as number | null };
-  const losses: LossCounter = { dropped: 0, persisted: 0 };
+  const { stats, losses, accountForLoss, handleOverflow, counters } = queueAccounting(pending);
   const quiet = createIdleCheckpoint(() => {
     const db = link.current();
     // Close waits for it, as for `use`, without retaining earlier results.
@@ -301,16 +337,6 @@ export function createWriteQueue(options: WriterOptions) {
     if (!pressure) options.report({ error: failure });
     pressure = failure;
     return true;
-  }
-
-  function accountForLoss(size: number, lost: number, cause: unknown, committed: boolean) {
-    // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
-    losses.dropped += lost;
-    if (!committed) {
-      if (refusesOneRecord(cause)) stats.refused += lost;
-      else stats.failedToSave += lost;
-      if (lost < size) stats.lastSavedAt = Date.now();
-    }
   }
 
   async function writeBatch() {
@@ -370,25 +396,12 @@ export function createWriteQueue(options: WriterOptions) {
     return barrier.flush();
   }
 
-  function handleOverflow(create: QueuedWrite): boolean {
-    if (!closing && replaceRepeat(pending, create)) {
-      stats.cutShort++;
-      return true;
-    }
-    // A full queue still loses the individual receipt. Retain the observation
-    // on a pending row of the same kind, even after another kind took its slot.
-    if (!closing) coalesce(pending, create, 1);
-    losses.dropped += 1;
-    stats.dropped += 1;
-    return false;
-  }
-
   function enqueue(create: QueuedWrite, incident = false): boolean {
     const limit = incident ? CAPACITY : CAPACITY - INCIDENT_RESERVE;
     // A record offered after shutdown started is as lost as one refused under load.
     // Include in-flight writes so opening a slow database cannot bypass backpressure.
     if (closing || pending.length + inFlight >= limit) {
-      return handleOverflow(create);
+      return handleOverflow(create, !!closing);
     }
     if (coalesce(pending, create)) {
       stats.cutShort++;
@@ -423,11 +436,7 @@ export function createWriteQueue(options: WriterOptions) {
     write: (create: () => Statement, incident = false) => enqueue(statements(() => [create()]), incident),
     writeGroup: (create: CreateStatements, incident = false) => enqueue(statements(create), incident),
     writeRecord: enqueue,
-    recordingStats: () => ({ ...stats }),
-    countCut: () => { stats.cutShort += 1; },
-    countRefused: () => { stats.refused += 1; losses.dropped += 1; },
-    droppedWrites: () => losses.dropped,
-    countLost: (count = 1) => { losses.dropped += count; },
+    ...counters,
     opened: link.opened,
     flush,
     close: () => {

@@ -57,9 +57,9 @@ import { liveChatControls, sweepEndedAttachmentFolders, useChatAttachmentFolder 
 import { computeRuntimeContext, enforceFilesystemRuntime, loadAgentBehavior, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
 import type { AcpPersonalServer } from './acp-personal-tools.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
-import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
+import { createFilesystemCleanup } from './event-cleanup.js';
 import { createArgvPromptComposer } from './argv-prompt-variants.js';
-import { DEFAULT_BUFFERED_STDOUT_MAX_BYTES } from './child-stdout.js';
+import { resolveMiscExecutorDeps } from './launch-defaults.js';
 import { defaultRemoveMcpJsonFile, JINI_MCP_SERVER_KEY } from './mcp-json-file.js';
 import type { StagedConfigDir } from './staged-config-dir.js';
 
@@ -172,17 +172,6 @@ export interface ExecutorScope {
   readonly configDirIsolation: CreateAgentExecutorOptions['claudeConfigDirIsolation'];
 }
 
-
-/**
- * Resolves the two remaining defaultable options. Split out of `createAgentExecutor`: a flat `options.x ?? default` sequence was
- * that function's cyclomatic-complexity excess (one branch point per default). Pure.
- */
-function resolveMiscExecutorDeps(options: CreateAgentExecutorOptions) {
-  return {
-    onCleanupFailure: options.onCleanupFailure ?? defaultCleanupFailureSink,
-    bufferedStdoutMaxBytes: options.bufferedStdoutMaxBytes ?? DEFAULT_BUFFERED_STDOUT_MAX_BYTES,
-  };
-}
 
 // ---------------------------------------------------------------------------
 // run() phases
