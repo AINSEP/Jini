@@ -4,7 +4,8 @@
  * saved-key source (`savedKeys` in `@jini-ai/agent-runtime/provider-env`) reads it back on every run.
  */
 // A provider that needs more than one value gets one card field each; the model sees none of them.
-import { requireInputRecord, ToolInputError, type ToolExecutionContext, type ToolHandler } from '@jini-ai/core';
+import { readCardInput } from './card-input.js';
+import { ToolInputError, type ToolExecutionContext, type ToolHandler } from '@jini-ai/core';
 import type { RuntimeProviderKey, RuntimeProviderKeyField } from '@jini-ai/core/contracts/agents';
 import type { SurfaceCardApp, SurfaceCardSecretDeps, SurfaceCardSecretForm, SurfaceCardSecretRun, SurfaceCardsPort } from '@jini-ai/core/contracts/cards';
 import { isProviderKeySaved, providerKeyFields, searchProviderKeys } from '@jini-ai/core/provider-keys';
@@ -161,7 +162,7 @@ async function removeKey(deps: CliProviderKeySaveDeps, ctx: ToolExecutionContext
 /** The `cliProviderKey` adapter for `createCredentialSaveTools`. */
 export function createCliProviderKeySaveAdapter(deps: CliProviderKeySaveDeps): ToolHandler {
   return async (ctx, optional = {}) => {
-    const input = requireInputRecord({ input: ctx.input });
+    const input = readCardInput(ctx.input, fields => fields);
     if (input.action === 'delete') return removeKey(deps, ctx, input.target);
     let prepared: Target | undefined;
     const card = deps.cards.defineSecretCardTool<Target, null, Result>({

@@ -389,3 +389,10 @@ it('selects the direct key server and reports why a proxy-only key cannot be sav
   await expect(resolve()).rejects.toThrow("this host does not use the plugin's sign-in proxy");
   expect(deps.mcp.saveServer).not.toHaveBeenCalled();
 });
+
+it('identifies a malformed token card request before creating the form', async () => {
+  const f = cardFlow();
+  await expect(f.run([])).rejects.toMatchObject({ dispatch: 'not-dispatched', message: 'input must be an object' });
+  expect(f.authorize).not.toHaveBeenCalled();
+  expect(f.forms).toEqual([]);
+});

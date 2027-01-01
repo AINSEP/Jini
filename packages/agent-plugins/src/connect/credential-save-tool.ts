@@ -1,3 +1,4 @@
+import { readCardInput } from './card-input.js';
 import type { ToolExecutionOptions } from "@jini-ai/core";
 import { loadPluginCredentialCardsSafely } from "./plugin-credential-card.js";
 import type { PluginCredentialCard } from '@jini-ai/core/contracts/credentials';
@@ -196,21 +197,12 @@ interface CredentialSaveRegistrationInput {
   readonly savedResult?: (input: { result: unknown }) => Promise<unknown>;
 }
 
-function prepareSave(input: unknown, adapters: CredentialSaveAdapters, toolId: string) {
-  try {
-    return selectSave({ input: requireInputRecord({ input }), adapters, toolId });
-  } catch (error) {
-    if (!(error instanceof ToolInputError)) throw error;
-    throw new ToolInputError({ message: error.message, dispatch: 'not-dispatched' }, { cause: error });
-  }
-}
-
 /** Route one save call to its domain owner; a plugin-provider save first resolves the plugin's declared card. */
 async function runCredentialSave({ ctx, options, toolId, oauthRefusal, hooks }: {
   ctx: ToolExecutionContext; options: ToolExecutionOptions; toolId: string; oauthRefusal: string; hooks: CredentialSaveRegistrationInput;
 }): Promise<unknown> {
   const { adapters, loadPluginCredentialCards, authorizePluginProvider, adaptersForCards, savedResult } = hooks;
-  const selected = prepareSave(ctx.input, adapters, toolId);
+  const selected = readCardInput(ctx.input, input => selectSave({ input, adapters, toolId }));
   if (selected.handler !== adapters.pluginProvider || !loadPluginCredentialCards) {
     return invokeSaveAdapter({ selected, ctx, options, savedResult });
   }

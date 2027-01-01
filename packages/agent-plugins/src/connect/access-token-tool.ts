@@ -1,9 +1,10 @@
+import { readCardInput } from './card-input.js';
 import { selectPluginTokenServers } from "../core/token-sign-in-list.js";
 import type { PluginCredentialCard } from "@jini-ai/core/contracts/credentials";
 import type { SurfaceCardSecretForm, SurfaceCardSecretRun as SecretCardRun, SurfaceCardsPort } from "@jini-ai/core/contracts/cards";
 import { adaptLegacyAuthorize, requireToolPermission, type LegacyToolAuthorizeFn as AuthorizeFn } from "@jini-ai/core";
 import { type Logger } from "@jini-ai/core/primitives";
-import { requireInputRecord, ToolInputError, type ToolExecutionOptions, type ToolExecutionContext } from "@jini-ai/core";
+import { ToolInputError, type ToolExecutionOptions, type ToolExecutionContext } from "@jini-ai/core";
 import type { SurfaceAskThenReport, SurfaceExchangeStore } from "@jini-ai/core";
 import { deriveAgentPluginConnectionId, provisionAgentPluginMcpServers, type AgentPluginMcpTrustClassifier, type AgentPluginMcpFederationMessages } from "./federate-mcp.js";
 import type { AgentPluginMcpPort, AgentPluginMcpRecord, AgentPluginMcpProjectionPorts } from "./ports.js";
@@ -322,7 +323,7 @@ export async function saveAgentPluginToken(
   { routeDeps, surfaces, ctx }: { routeDeps: AgentPluginAccessTokenToolDeps; surfaces: { readonly surfaceExchanges: Pick<SurfaceExchangeStore, "open"> }; ctx: ToolExecutionContext },
   optional: ToolExecutionOptions = {},
 ): Promise<SetAccessTokenResult> {
-  const input = requireInputRecord({ input: ctx.input });
+  const input = readCardInput(ctx.input, fields => fields);
   const { host, messages } = routeDeps;
   const tokenApps = resolveAgentPluginCardIdentity({ cardIdentity: host.cardIdentity, toolId: host.toolId }).token;
   const card = host.cards.defineSecretCardTool<{ target: TokenAuthTarget; principalId: string; locale: string; credentialCard?: PluginCredentialCard | undefined }, SetAccessTokenResult, SetAccessTokenResult>({
