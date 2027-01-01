@@ -86,7 +86,7 @@ import { createStrictToolRetry } from './openai-chat.js';
 import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { emitPendingToolUseEvents, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
+import { emitPendingToolUseEvents, publishesPendingCalls, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
 import { omitKeys } from '@jini-ai/core/records';
 import { recordedToolContent } from './recorded-tool-content.js';
@@ -711,7 +711,7 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
     if (verdict.stop || !executeTool) {
       // A completed provider request still reports its calls at the host tool-step limit.
       // Output truncation can cut the arguments short, so that verdict publishes none.
-      if (verdict.emit === 'stop' || verdict.emit === 'max_tool_turns') {
+      if (publishesPendingCalls(verdict)) {
         emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
       }
       if (verdict.emit) emitEnd(verdict.emit);

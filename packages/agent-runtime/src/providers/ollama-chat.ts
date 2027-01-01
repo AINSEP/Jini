@@ -528,6 +528,16 @@ async function runSingleOllamaRequest(
     finishReason: null,
   };
 
+  return consumeOllamaReply(body, state, options, emitEnd);
+}
+
+async function consumeOllamaReply(
+  body: NonNullable<Awaited<ReturnType<typeof openOllamaResponseStream>>>,
+  state: OllamaStreamState,
+  options: OllamaTurnOptions,
+  emitEnd: (reason: OllamaTurnEndReason) => void,
+): Promise<SingleRequestOutcome> {
+  const { onEvent } = options;
   let done = false;
   for await (const line of decodeNdjsonStream(body)) {
     if (!isRecord(line)) continue;
