@@ -347,9 +347,37 @@ unavailable. Provider settings and credentials are never returned.
 with source `config-file`. It is omitted when the probe has no verified default.
 
 `recentModel` reports the last model recorded by OpenCode with source `history`.
-It stays separate from configured providers and catalog rows. A recent model can
-still supply the default selection when settings leave it unspecified and the
-catalog verifies the model ID.
+It stays separate from configured providers and catalog rows. Neither recent
+history nor the CLI's configured default selects a model for an unpinned run.
+
+### OpenCode launch defaults
+
+For `opencode` and `opencode-acp`, omit `model` or pass `default` to request a live
+free offer. Both transports prefer `opencode/big-pickle`, then the first
+recognized free offer from the CLI. Positive token rates count as paid. Missing
+or zero rates alone leave pricing unknown. A missing or stale list cannot
+authorize a default. If no free offer is found, launch stops before the prompt
+and the daemon reports `AGENT_MODEL_UNRESOLVED`. This also applies in CLI parity mode.
+
+- Read `defaultModelResolution` and each model's `pricing` from discovery. The
+  catalog also exposes the effective default ID as `defaultSelectionId` when
+  available. Display the current answer and keep the user's Default selection
+  distinct from an explicit model choice. The live list can change by launch.
+- Hosts can set `openCodeDefaultModel` in the second argument to
+  `createAgentExecutor`. Pass the same setting in the discovery context for
+  picker agreement. An override names a concrete model and may incur charges.
+- Keep passing an explicit `model` as before. When resuming, pass
+  `resumeSessionId` and the chat's known starting model as `resumedModelId`.
+  Leave the latter absent or set it to `default` for old Default chats.
+  Explicit picks take precedence over session metadata and the host setting.
+- CLI resume passes both `-s` and `-m`. ACP loads the session, compares its
+  active model and applies the selection before prompting. A rejected or
+  mismatched selection stops the turn. A host binding ACP directly should pass
+  the agent ID and resolved model. A host assembling argv directly should call
+  `resolveModelForLaunch` before `buildArgs`.
+- The run log records the request as `starting_model`. Prefer `observed_model`
+  and later `model_switch` events for the model the adapter actually reported.
+  When the CLI returns no model metadata, only the requested ID is known.
 
 ### OpenCode startup timing
 
