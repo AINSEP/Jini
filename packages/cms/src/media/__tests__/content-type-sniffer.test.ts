@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { sniffContentType } from "../content-type-sniffer.js";
+import { isoBox, mp4Bytes } from "./iso-bmff-fixture.js";
 
 /**
  * @file Unit tests for `content-type-sniffer.ts`'s magic-byte allowlist. Every format named in the
@@ -240,4 +241,59 @@ test("sniffContentType: an untagged MPEG frame with a reserved version or reserv
   assert.equal(sniffContentType({ bytes: bytesOf([0xff, 0xf9, 0x90, 0x00]) }), "application/octet-stream");
   // Same bitrate/sample-rate byte with a legal version and layer is audio, so only the reserved bits decide.
   assert.equal(sniffContentType({ bytes: bytesOf([0xff, 0xfb, 0x90, 0x00]) }), "audio/mpeg");
+});
+
+const sniffMp4 = (major: string, compatible: readonly string[], handlers: readonly string[]) =>
+  sniffContentType({ bytes: mp4Bytes({ major, compatible, handlers }) });
+
+test("sniffContentType: an audio major brand, and a generic one over audio tracks alone, are audio/mp4", () => {
+  for (const major of ["M4A ", "M4B ", "M4P "]) assert.equal(sniffMp4(major, [major, "isom"], ["soun"]), "audio/mp4");
+  for (const major of ["isom", "mp42", "iso5"]) assert.equal(sniffMp4(major, [major, "M4A "], ["soun"]), "audio/mp4");
+  assert.equal(sniffMp4("isom", ["isom", "M4A "], ["soun", "text"]), "audio/mp4");
+});
+
+test("sniffContentType: a file with a picture track, no sound track or no audio brand is never audio", () => {
+  for (const handlers of [["vide"], ["soun", "vide"], ["soun", "auxv"], ["soun", "pict"], ["text"], []]) {
+    assert.equal(sniffMp4("isom", ["isom", "M4A "], handlers), "video/mp4", handlers.join());
+  }
+  assert.equal(sniffMp4("isom", ["isom", "mp41"], ["soun"]), "video/mp4");
+  assert.equal(sniffMp4("M4V ", ["M4V ", "M4A "], ["soun"]), "video/x-m4v");
+  assert.equal(sniffMp4("qt  ", ["qt  ", "M4A "], ["soun"]), "video/quicktime");
+  // A second movie box cannot hide a video track from the first.
+  const audio = mp4Bytes({ major: "isom", compatible: ["M4A "], handlers: ["soun"] });
+  const hidden = mp4Bytes({ major: "isom", compatible: [], handlers: ["vide"] }).subarray(20);
+  assert.equal(sniffContentType({ bytes: Buffer.concat([audio, hidden]) }), "video/mp4");
+});
+
+test("sniffContentType: box sizes outside the file, or too small, leave the file a video and never throw", () => {
+  const whole = mp4Bytes({ major: "isom", compatible: ["isom", "M4A "], handlers: ["soun"] });
+  for (let length = 0; length < whole.length; length++) {
+    assert.notEqual(sniffContentType({ bytes: whole.subarray(0, length) }), "audio/mp4", `cut at ${length}`);
+  }
+  for (const type of ["ftyp", "mdat", "moov", "trak", "mdia", "hdlr"]) {
+    for (const size of [2, 7, 0x7fffffff, 0xffffffff]) {
+      const bytes = Buffer.from(whole);
+      bytes.writeUInt32BE(size, bytes.indexOf(type) - 4);
+      assert.equal(sniffContentType({ bytes }), "video/mp4", `${type} ${size}`);
+    }
+  }
+  const track = isoBox("moov", isoBox("trak", isoBox("mdia", isoBox("hdlr", Buffer.alloc(4)))));
+  assert.equal(sniffContentType({ bytes: Buffer.concat([whole, track]) }), "video/mp4");
+});
+
+test("sniffContentType: reads 64-bit and to-the-end box sizes, in a view that starts inside its buffer", () => {
+  const whole = mp4Bytes({ major: "isom", compatible: ["isom", "M4A "], handlers: ["soun"] });
+  const moov = whole.indexOf("moov") - 4;
+  const toEnd = Buffer.from(whole);
+  toEnd.writeUInt32BE(0, moov);
+  assert.equal(sniffContentType({ bytes: toEnd }), "audio/mp4");
+  const large = Buffer.alloc(16 + 32);
+  large.writeUInt32BE(1); large.write("mdat", 4, "latin1"); large.writeBigUInt64BE(48n, 8);
+  const bytes = Buffer.concat([whole.subarray(0, moov), large, whole.subarray(moov)]);
+  assert.equal(sniffContentType({ bytes }), "audio/mp4");
+  const shifted = new Uint8Array(bytes.length + 3); shifted.set(bytes, 3);
+  assert.equal(sniffContentType({ bytes: shifted.subarray(3) }), "audio/mp4");
+  bytes.writeBigUInt64BE(0xffffffffffffffffn, moov + 8);
+  assert.equal(sniffContentType({ bytes }), "video/mp4");
+  assert.equal(sniffContentType({ bytes: bytes.subarray(0, moov + 12) }), "video/mp4");
 });
