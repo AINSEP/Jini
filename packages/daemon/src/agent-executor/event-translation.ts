@@ -4,9 +4,10 @@ import { observeStartupPayload } from './startup-timing.js';
 import { processExitCause } from '../run-failure.js';
 import { fromThrown } from '@jini-ai/core/redaction';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
-import type {
-   RunAgentPayload,
-   RunErrorPayload,
+import {
+   GENERATED_IMAGE_ORIGIN,
+   type RunAgentPayload,
+   type RunErrorPayload,
 } from '@jini-ai/protocol';
 import { normalizeAiUsage, reportedUsageMetadata } from '@jini-ai/core/contracts/ai-trace';
 import type { RunLifecycle } from '../run-lifecycle.js';
@@ -258,7 +259,7 @@ const EVENT_TYPE_TRANSLATORS: Readonly<Record<string, (rawEvent: Record<string, 
   generated_image: ({ id, contentId, status, origin }) => {
     if (typeof id !== 'string' || !/^[\w.-]{1,256}$/.test(id)) return { kind: 'ignored' };
     if (typeof contentId !== 'string' || !/^(?:sha256:[a-f0-9]{64}|file:[\w.-]{1,256})$/.test(contentId)) return { kind: 'ignored' };
-    if (origin !== 'codex' || status !== 'completed') return { kind: 'ignored' };
+    if (origin !== GENERATED_IMAGE_ORIGIN || status !== 'completed') return { kind: 'ignored' };
     return { kind: 'agent', payload: { type: 'generated_image', id, contentId, status, origin } };
   },
   status: rawEvent => translateStatusEvent({ rawEvent }),
