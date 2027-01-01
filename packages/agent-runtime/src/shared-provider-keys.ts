@@ -1,3 +1,4 @@
+import type { SavedProviderKeySource } from "./provider-env.js";
 import { randomUUID } from "node:crypto";
 import { providerKeyFields, type ApiKeysPort } from "@jini-ai/core/provider-keys";
 import type { ByokConfig } from '@jini-ai/core/contracts/execution';
@@ -134,5 +135,34 @@ export function createSharedProviderKeys(deps: SharedProviderKeyDeps) {
       return true;
     }),
   };
-  return { port };
+  async function matching(target: ProviderDestination, use: string) {
+    const preset = deps.providers.find(p => p.providerId === target.providerId);
+    return (await records.read()).filter(row =>
+      row.providerId === target.providerId && row.uses.includes(use)
+      && (row.baseUrl ?? preset?.baseUrl) === target.baseUrl);
+  }
+
+  /** Only for the server dispatch path. Never serialize this result. */
+  function chatKey(target: ProviderDestination) {
+    return safe(async () => (await matching(target, 'chat')).at(-1)?.value);
+  }
+
+  /** Bind to the effective launch destination, including any endpoint override. */
+  function savedKeysFor(target: ProviderDestination): SavedProviderKeySource {
+    return ({ agentId, providerId, names }) => safe(async () => {
+      if (providerId !== target.providerId) return {};
+      const rows = await matching(target, agentId);
+      return Object.fromEntries(rows.flatMap(row => {
+        const name = fieldFor(deps, row, agentId);
+        return name && names.includes(name) ? [[name, row.value]] : [];
+      }));
+    });
+  }
+  return { port, chatKey, savedKeysFor };
+}
+
+interface ProviderDestination {
+  providerId: string;
+  /** Omit only for a CLI-only provider using its standard destination. */
+  baseUrl?: string;
 }

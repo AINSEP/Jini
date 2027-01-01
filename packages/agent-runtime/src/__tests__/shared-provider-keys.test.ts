@@ -64,3 +64,42 @@ it('replaces only the selected value, checks it and asks before removal', async 
   expect(JSON.stringify(approveDelete.mock.calls)).not.toContain('new-value');
   expect(rows).toHaveLength(0);
 });
+
+it('reads the same key in chat and the selected launch, reloading on every turn', async () => {
+  const { port, chatKey, savedKeysFor } = setup();
+  await port.add({ providerId, value });
+  const launch = (url: string) => createProviderEnvResolver(
+    { cliProviderKeys: {}, baseEnv: {}, loginShell: null },
+    { providerKeys: tables, savedKeys: savedKeysFor({ providerId, baseUrl: url }) },
+  );
+  const resolver = launch(baseUrl);
+  const turn = (agentId: string) => resolver.childEnv({ agentId, providerId, hostEnv: {} });
+  expect(await chatKey({ providerId, baseUrl })).toBe(value);
+  expect(await chatKey({ providerId: 'other', baseUrl })).toBeUndefined();
+  expect(await chatKey({ providerId, baseUrl: baseUrl + '/custom' })).toBeUndefined();
+  expect((await turn('opencode')).env).toEqual({ EXAMPLE_API_KEY: value });
+  for (const agentId of ['claude','codex','other']) expect((await turn(agentId)).env).toEqual({});
+  expect((await launch('custom').credentialEnv({ agentId: 'opencode', providerId })).env).toEqual({});
+  const id = (await port.list())[0]!.id;
+  await port.switchUse({ id, use: 'opencode', enabled: false });
+  await port.switchUse({ id, use: 'claude', enabled: true });
+  expect((await turn('opencode')).env).toEqual({});
+  expect((await turn('claude')).env).toEqual({ EXAMPLE_API_KEY: value });
+  expect(JSON.stringify(await port.list()) + JSON.stringify((await turn('claude')).diagnostics)).not.toContain(value);
+});
+
+it('retains distinct chat and CLI credentials and custom endpoint scope', async () => {
+  const { port, savedKeysFor, chatKey } = setup([
+    ...legacyChatKeys({ providerId, baseUrl: 'custom', apiKey: value, model: '', protocol: 'openai' }),
+    legacyCliKey({ id: 'cli', agentId: 'codex', providerId, value: 'different', envName: provider.envName }),
+  ]);
+  const source = savedKeysFor({ providerId, baseUrl });
+  const read = (agentId: string, target = providerId) => source({ agentId, providerId: target,
+    names: [provider.envName] }, { signal: new AbortController().signal });
+  expect(await read('codex')).toEqual({ EXAMPLE_API_KEY: 'different' });
+  expect(await read('codex','other')).toEqual({});
+  expect(await read('opencode')).toEqual({});
+  expect(await chatKey({ providerId, baseUrl })).toBeUndefined();
+  expect(await chatKey({ providerId, baseUrl: 'custom' })).toBe(value);
+  await expect(port.switchUse({ id: 'chat/example', use: 'opencode', enabled: true })).rejects.toThrow();
+});
