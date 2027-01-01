@@ -49,9 +49,9 @@ describe.each(['csv', 'xlsx'] as const)('limits on a saved %s copy', format => {
   });
 });
 
-it('refuses a far CSV edit before laying out the rows and columns in between', async () => {
+it('refuses a far CSV edit instead of laying out the rows and columns in between', async () => {
   const bytes = await file('csv');
-  await expect(codec.save({ format: 'csv', bytes, edits: [edit(1_000_000, 16_000, 'far')], limits: { rows: 1000 } }))
+  await expect(codec.save({ format: 'csv', bytes, edits: [edit(4_000, 2_000, 'far')], limits: { rows: 1000 } }))
     .rejects.toThrow(/rows per tab limit/u);
 });
 

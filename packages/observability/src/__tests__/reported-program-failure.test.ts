@@ -27,7 +27,7 @@ describe('describeReportedError with a failed program', () => {
     reportErrorOnce({ observability, error: program, operation: 'build' }, { exactSecrets: [secret] });
 
     const expected = { stderr: 'token [REDACTED:exact_secret]\nfatal: disk full', exitCode: 3, signal: 'SIGKILL' };
-    expect((reports[0]?.error as Error).cause).toMatchObject(expected);
+    expect((reports[0]!.error as Error).cause).toMatchObject(expected);
     expect(describeReportedError(reports[1]!)).toMatchObject(expected);
     expect(reports[1]?.error).not.toHaveProperty('env');
   });

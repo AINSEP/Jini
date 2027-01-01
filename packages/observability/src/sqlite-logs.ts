@@ -1,4 +1,5 @@
 import type { SqliteStatement } from '@jini-ai/core/contracts/storage';
+import { settleTracker } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { ServerLogEntry, ServerLogFilters } from '@jini-ai/core/contracts/site/platform-server-logs';
 import { createLogBuffer, fitLogEntry, validateLogLimit, type LogBufferOptions } from './log-buffer.js';
@@ -25,7 +26,7 @@ function atomic(db: Connection, write: () => void) {
     db.exec('RELEASE jini_log_write');
   } catch (error) {
     // SQLite may have rolled back by itself, which removes the savepoint. The first error is the cause.
-    try { db.exec('ROLLBACK TO jini_log_write; RELEASE jini_log_write'); } catch { /* See above. */ }
+    settleTracker({ end: () => db.exec('ROLLBACK TO jini_log_write; RELEASE jini_log_write') });
     throw error;
   }
 }
@@ -45,7 +46,7 @@ function createLossReport(onWriteFailure: Options['onWriteFailure']) {
     stored(): void { warned = false; },
     failed(error: unknown): void {
       lost += 1;
-      try { if (onWriteFailure) onWriteFailure({ error, lost }); else warnOnce(); } catch { /* Logging must not fail application work. */ }
+      settleTracker({ end: () => (onWriteFailure ? onWriteFailure({ error, lost }) : warnOnce()) });
     },
   };
 }

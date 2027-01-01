@@ -226,14 +226,16 @@ function applyStyles(grid: Grid, tab: Tab, sheet: Worksheet, origins: ReturnType
 
 type Size = { h?: number; w?: number; hd?: number } | undefined;
 
+const sameSize = (before: Size, after: NonNullable<Size>) =>
+  before?.h === after.h && before?.w === after.w && (before?.hd === 1) === (after.hd === 1);
+
 /** The sizes that differ from the file's own. Grid units are rounded, so writing the others back would move them. */
 function changedSizes(rowsOrColumns: Tab['rowData'] | Tab['columnData'], edited: Tab['rowData'] | Tab['columnData']) {
   const original = { ...rowsOrColumns } as Record<string, Size>;
   const current = { ...edited } as Record<string, Size>;
   return Object.fromEntries([...new Set([...Object.keys(original), ...Object.keys(current)])].flatMap(key => {
-    const [before, after] = [original[key], current[key]];
-    const same = before?.h === after?.h && before?.w === after?.w && (before?.hd === 1) === (after?.hd === 1);
-    return same ? [] : [[key, after ?? { hd: 0 }]];
+    const after = current[key] ?? { hd: 0 };
+    return sameSize(original[key], after) ? [] : [[key, after]];
   }));
 }
 

@@ -1,4 +1,5 @@
-/** @file How a failed program ended, read from whichever process runner raised the error. */
+/** @file How a failed program ended. */
+import { readTrackerValue } from './idioms.js';
 
 export interface ProgramOutcome {
   /** As the error holds it. Redact it before it is cut, saved or sent. */
@@ -7,11 +8,10 @@ export interface ProgramOutcome {
   readonly signal?: string;
 }
 
-function read(error: object, key: keyof ProgramOutcome): unknown {
-  try { return Reflect.get(error, key); } catch { return undefined; }
-}
+const read = (error: object, key: keyof ProgramOutcome): unknown => readTrackerValue({ read: () => Reflect.get(error, key) as unknown });
 
-/** Empty for a value that is not an error, or not a program's. */
+/** Read structurally, so this stays independent of whichever process runner raised the error.
+ * Empty for a value that is not an error, or not a program's. */
 export function programOutcome({ error }: { readonly error: unknown }): ProgramOutcome {
   if (typeof error !== 'object' || error === null) return {};
   const stderr = read(error, 'stderr');

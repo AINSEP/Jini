@@ -25,8 +25,8 @@ export interface RequestTrackingOptions {
 /** The mount-aware pattern is available only after routing; raw paths are known at request start.
  * Use a fixed 'unmatched' label for misses: attacker-controlled paths would make grouping unbounded. */
 export interface RequestTrackingOutcome {
- /** Says whether the request failed when its status does not: a response that broke off after a 200,
-  * or an expected 404. Without it a port judges by the status. See {@link requestFailed}. */
+ /** Mark a client error as a failure while retaining its HTTP status. Also for a response that broke off
+  * after a 200, or `false` for an expected 404. Without it a port judges by the status: {@link requestFailed}. */
  failed?: boolean | undefined;
  /** A fixed label to record in place of the status, such as `stream_aborted`. */
  outcome?: string | undefined;
