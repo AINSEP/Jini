@@ -1,3 +1,25 @@
+## 0.7.70
+
+- Report agent runner exceptions through the host error reporter and attach the run trace when supplied. Keep public job summaries and failure markers unchanged.
+
+- Continue and Retry keep working after a rerender of the same conversation. A failed Connect clears once a key is saved another way, and a key the provider refuses with 401 is said in plain words: the probe routes now answer `providerStatus`. A host with no API chat mode can set `byokRuntime.keySaved` so the API row reads "Key saved". The gap trailer may carry a note: `JINI GAP: <text>`.
+
+- Keep native member and analytics operations out of browser startup. Use portable timers and POSIX path checks when inspecting backup projections and connection declarations.
+
+- Export ensureSiteCopyId through the share preparation entry point.
+
+- The publishing history shows each run's date and time in the viewer's own time zone, not as a raw UTC timestamp. Pass `viewerTimeZone` to `HistoryTab` to choose the zone.
+
+- Match structured rationale removals against committed rewordings in the same file and return stale entries.
+
+- Add updated and dropped import outcomes and a retryable finishImport call to free a staging slot after a copy update or discard.
+
+- The workflow check reports explicitly marked setup steps that hide failures with `continue-on-error: true` or a shell fallback such as `|| true`.
+
+- Compare host Oxlint findings against a temporary trusted base checkout with location-independent keys.
+
+- Expose ensureSiteCopyId from site share preparation for hosts.
+
 ## 0.7.68
 
 - `capabilities.json` no longer stores the word-rarity score of each blocking phrase, which depended on every row and made any two changes to exports conflict. `loadCapabilities()` computes it and returns the same entries as before. A reader of the raw JSON file no longer finds `guardPhrases`; use `loadCapabilities()`.

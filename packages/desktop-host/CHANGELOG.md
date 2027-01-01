@@ -1,3 +1,21 @@
+## 0.7.70
+
+- Provide opt-in macOS and Windows installer settings for electron-builder 26.18 or later with host-supplied signing.
+
+- Expose the IPC peer on launched sidecars for request and reply channels.
+
+- Ignore a delayed restart choice when a different release or updater has taken over while the dialog was open.
+
+- Allow desktop hosts to keep background checks and downloads while requiring an explicit install action.
+
+- Keep existing host implementations compatible while exposing save failures, IPC peers and calendar availability on the supplied implementations.
+
+- Keep the preload bridge as the receiver when reading the app version or checking for updates, so methods can use host state.
+
+- Include a masked errorMessage alongside desktop update diagnostics.
+
+- Support native unload prompts and confirmation before close and quit drains.
+
 ## 0.7.68
 
 - Add `installMicrophonePermissions` to `@jini-ai/desktop-host/electron`: audio only, for the app main frame only, with the host keeping its handlers for every other permission.

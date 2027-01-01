@@ -1,3 +1,9 @@
+## 0.7.70
+
+- Keep native member and analytics operations out of browser startup. Use portable timers and POSIX path checks when inspecting backup projections and connection declarations.
+
+- Keep masked tool diagnostics and matching HTTP references, mark rejected calls as failed and signal store close failures. Bound interrupted reply recovery, show draft slugs as text and guard term and newsletter edits against stale versions.
+
 ## 0.7.66
 
 - Member delete, disable and enable, export revoke, and newsletter subscription create and import no longer wait for a prompt nobody can answer. They now set `confirmationNeedsDelegate` beside `requiresConfirmation`: an executor with an `ExecutionDelegate` asks as before; one without runs the call, and `applyApprovalPolicy` shows the one card for a class the host asks for (and takes over the delegate's question, so there are never two).

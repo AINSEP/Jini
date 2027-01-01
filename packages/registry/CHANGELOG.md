@@ -1,3 +1,9 @@
+## 0.7.70
+
+- Resolve caret and tilde ranges with semver while preserving ledger spelling.
+
+- Filter unsupported common-word matches consistently across BM25F and SQLite FTS5.
+
 ## 0.7.49
 
 - Suppress tool hits that match only one common term when a more specific SQLite search hit exists.

@@ -1,3 +1,35 @@
+## 0.7.70
+
+- Cancel a staged file transfer promptly when the source stops sending data and remove the partial file.
+
+- Report engine liveness from event and process activity.
+
+- Recognize exited Linux children before their parent collects them. Shutdown polling no longer waits for those processes, and sidecar discovery stops returning their daemon records.
+
+- Send a saved group a single approved email or SMS in resumable batches.
+
+- Record helper exits with start and stop information. Apps can pass an observability port to runProgram or use startProcessTrace with an existing launcher. MCP sessions can read a fresh traceparent for each request. Trace reads and span exports include result and reasonCode while retaining existing outcome fields. AI traces identify recovered and terminal failures.
+
+- Schedule individual messages with durable withdrawal and fresh host approval at each step.
+
+- Preserve offline model choices, avoid eager platform command setup, and keep the bundled delete hook self-contained.
+
+- Filter an app file list to a single target OpenCode build.
+
+- Record ownership of temporary launch directories and remove abandoned directories at daemon startup when the process identity can be checked.
+
+- Share process measurements and fallback reporting without loading host adapters or changing the process entry point.
+
+- Add Responses provider tool turns and allow hosts to include a supported retired agent ID in their inventory. Export attachCliSession for replay and cleanup of terminal streams.
+
+- Allow explicit helper programs in macOS sandbox profiles.
+
+- The shared secret shape covers more `sk-` key types. A new root key file and its folder are flushed to disk. The history secret scan considers every path a file's contents had. OpenCode's personal tool approval applies alongside the person's existing permission rules. An MCP server passed to the agent harness can be marked `hostGated` when the host asks about its tools itself.
+
+- Share a muted Chromium instance across browser tests with automatic teardown.
+
+- Add optional approval-gated SMS delivery with durable claims and terminal receipts.
+
 ## 0.7.65
 
 - Payment card numbers are now masked in recorded tool results, run failures, native tool events and saved tool history, while email addresses, phone numbers and ids stay readable. A card is also masked when its expiry date or security code follows it, and very long JSON results no longer overflow the card scan. New: `redactStandaloneCardNumbers` for this stricter card check (`redactCardNumbers` behaves as before), the `redactCards` redaction option, and `createHelperProcessSupervisor` to restart a helper process with backoff and a retry limit.

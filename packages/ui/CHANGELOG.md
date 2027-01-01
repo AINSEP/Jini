@@ -1,3 +1,33 @@
+## 0.7.70
+
+- Continue and Retry keep working after a rerender of the same conversation. A failed Connect clears once a key is saved another way, and a key the provider refuses with 401 is said in plain words: the probe routes now answer `providerStatus`. A host with no API chat mode can set `byokRuntime.keySaved` so the API row reads "Key saved". The gap trailer may carry a note: `JINI GAP: <text>`.
+
+- Add a display-only note tool, structured host port and replayable chat part.
+
+- In the command palette a row without a second line now centres its name with its kind label, and the search box sits inset with its text lined up with the rows.
+
+- Keep Spanish translations out of the English settings fallback.
+
+- The built-in row on the external MCP page is drawn like the server rows: it uses the class names the shared stylesheet styles, and its name and badge are spaced apart. A host rule written against the old unprefixed names needs the `jini-ui-` prefix.
+
+- Include the draft or scan name in accessible button labels and distinguish repeated rows by position.
+
+- Make key cards shorter and easier to use: the "Get a key" address is a real link to the page that makes the key, repeated CLI and provider rows are gone, and an empty status line no longer leaves a gap under the buttons. Card details accept `format: 'link'`, and provider keys accept `helpKind: 'docs'` when only documentation is known.
+
+- Allow development hosts to control StrictMode in mountRecoveringRenderer.
+
+- Expose retry and last good data for resource status and chat permissions.
+
+- Share keyboard handling across preview tabs and the tab strip and allow menu hooks to be supplied by the host.
+
+- Open shared menus from the keyboard, move between choices, restore focus on close and link preview tabs to their panel.
+
+- Apply shared redaction to the API key form's status text and to provider tool loop run events.
+
+- Keep accepted-run notifications separate from dispatch and preserve optional sidebar settings in the preview shell.
+
+- Reduce the cost of checking production import boundaries by reading static module records and reusing decoded specifiers.
+
 ## 0.7.68
 
 - The simple key form's saved line now reads "Key saved for X · model" when a model is chosen, not "Connected to X · model". A stored key is not tested when the page loads, so "Connected" could be wrong for a key that has since been revoked; the line only says what is stored.

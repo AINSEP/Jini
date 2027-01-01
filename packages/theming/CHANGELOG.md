@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.70
+
+- Report damaged appearance settings to hosts while keeping defaults usable and preserving the original bytes before saving.
+
+- On the Appearance screen each label stays beside its control when a row wraps, the upload card has a row of its own, and its file buttons match the other buttons.
+
+- Keep the layer marker on pasted CSS across settings saves.
+
+- Allow a separate accent color for each color scheme.
+
+- Stage theme assets together, avoid existing folders and expose TokenControls to React hosts.
+
+- Expose the existing theme template builder as templateThemePackage.
+
 ## 0.7.65
 
 - The Appearance page's theme cards are calm filled cards without border lines. The selected theme has a tinted fill and a check mark, and keyboard focus shows a ring.

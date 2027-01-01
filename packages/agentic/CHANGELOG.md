@@ -1,3 +1,9 @@
+## 0.7.70
+
+- Correct the page discovery imports, registry writer, plugin namespace and loopback receiver options in the package examples.
+
+- Reuse visible text and ancestor style checks within each discovery pass.
+
 ## 0.7.66
 
 - Updating a GitHub skill keeps the old folder when it differed from what was installed, outside the loaded skills, and returns its path as `previousCopy` (tool result and admin route).

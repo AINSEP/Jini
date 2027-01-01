@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.7.70
+
+- Register permanent deletion of a trashed document and its history with host approval and revision checks.
+
+- Calculate missing CSV formula values when possible and warn about cells still missing a result in both download and Library replies.
+
+- Quote semicolons, pipes and tabs in CSV fields so reopening a single-column export preserves the complete value.
+
+- Allow hosts to permanently delete a trashed revision and its history after explicit confirmation.
+
+- Allow spreadsheet hosts to observe calculation failures during CSV export and use the shared error formatter for rejected page paths.
+
+- Include the draft or scan name in accessible button labels and distinguish repeated rows by position.
+
+- Let hosts collect and replay document, deck and spreadsheet edits with `withOfficeUndo`. Authorized native spreadsheet captures can explicitly change protection rules while retaining protected content checks.
+
+- Size columns from imported values when opening a spreadsheet without layout data. Cap inferred widths at 400 pixels and preserve saved column settings.
+
+- Isolate optional measurements from delivery, document usage filters and preserve spreadsheet values when recalculation fails.
+
 ## 0.7.68
 
 - `deck.get` without a `slideId` no longer returns a `style` key with an undefined value for a deck that has no shared style, so the result is valid JSON output.

@@ -1,5 +1,15 @@
 # @jini-ai/commerce
 
+## 0.7.70
+
+- Share signed event ingestion, transactional application and retry handling with payments. Add a Standard Webhooks verifier.
+
+- Evaluate test subscription access against verified payments and timed plan entitlements.
+
+- Use four decimal places for CLF and UYW amounts.
+
+- Share incoming event recording and retry helpers through the core Node entry. Preserve the integrations webhook API and keep commerce independent of its adapters.
+
 ## 0.7.65
 
 - `@jini-ai/core/primitives` exports `exponentialBackoffMs`, used by the retry delays in these packages. Delays are unchanged.

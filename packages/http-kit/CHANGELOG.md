@@ -1,5 +1,21 @@
 # @jini-ai/http-kit
 
+## 0.7.70
+
+- Record helper exits with start and stop information. Apps can pass an observability port to runProgram or use startProcessTrace with an existing launcher. MCP sessions can read a fresh traceparent for each request. Trace reads and span exports include result and reasonCode while retaining existing outcome fields. AI traces identify recovered and terminal failures.
+
+- Negotiate Brotli and gzip for generated no-store HTML in the Node bridge.
+
+- Keep masked tool diagnostics and matching HTTP references, mark rejected calls as failed and signal store close failures. Bound interrupted reply recovery, show draft slugs as text and guard term and newsletter edits against stale versions.
+
+- Preserve underlying read, parsing and validation failures without changing public messages. Reserve room for cause codes and locations when recording long stacks.
+
+- Allow hosts to mark a request as failed while preserving its HTTP response code through browser and server tracking.
+
+- Keep the index document out of precompressed asset negotiation.
+
+- Keep request-specific incident storage in Node hosts and share accepted receipts across HTTP and telemetry callbacks.
+
 ## 0.7.65
 
 - Add the `@jini-ai/http-kit/async-route` subpath, so a host can import `asyncRoute` without loading the rest of the toolkit.

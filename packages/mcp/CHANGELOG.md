@@ -1,3 +1,27 @@
+## 0.7.70
+
+- Share control action classification while preserving browser and desktop approval decisions.
+
+- The built-in row on the external MCP page is drawn like the server rows: it uses the class names the shared stylesheet styles, and its name and badge are spaced apart. A host rule written against the old unprefixed names needs the `jini-ui-` prefix.
+
+- Pass optional host clientCapabilities through federation handshakes, including experimental entries. The default remains empty.
+
+- Record helper exits with start and stop information. Apps can pass an observability port to runProgram or use startProcessTrace with an existing launcher. MCP sessions can read a fresh traceparent for each request. Trace reads and span exports include result and reasonCode while retaining existing outcome fields. AI traces identify recovered and terminal failures.
+
+- Use TSX for admin examples, supply required panel and host options, and show typed callbacks for conversation references and tool confirmation.
+
+- Let hosts select how changed hints, attachment transfers and unverified restores are handled. Block deletion in unverified undo batches.
+
+- Preserve underlying read, parsing and validation failures without changing public messages. Reserve room for cause codes and locations when recording long stacks.
+
+- Keep writes to the same item in order while independent calls continue during confirmation. Hosts can identify resources for opaque tool inputs with writeKeys.
+
+- Isolate optional measurements from delivery, document usage filters and preserve spreadsheet values when recalculation fails.
+
+- Share process measurements and fallback reporting without loading host adapters or changing the process entry point.
+
+- Add optional process-local scoped MCP client keys with owner management and per-request authorization.
+
 ## 0.7.68
 
 - The `federation/approvals` entry now also exports `defaultFederationMessages` and `writeShapedInputNames`.

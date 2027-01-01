@@ -1,3 +1,65 @@
+## 0.7.70
+
+- Continue and Retry keep working after a rerender of the same conversation. A failed Connect clears once a key is saved another way, and a key the provider refuses with 401 is said in plain words: the probe routes now answer `providerStatus`. A host with no API chat mode can set `byokRuntime.keySaved` so the API row reads "Key saved". The gap trailer may carry a note: `JINI GAP: <text>`.
+
+- Load the chat storage runtime with Kysely alone when the host supplies its kernel. The SQLite compatibility entry still names the database peer to install when it is missing.
+
+- Use a type-only import for ChatMessage in the quick start so Node can run it with type stripping.
+
+- Add a display-only note tool, structured host port and replayable chat part.
+
+- Let hosts compare sanitized reply retries with saved input before launching or attaching to a reused run.
+
+- Keep a revised queued draft when an earlier send completes.
+
+- Keep the database dependency for existing SQLite callers and load it only when constructing a kernel. Identify missing SQL peers when loading a store.
+
+- Keep the transcript following the latest message without a resize notification error when composer height changes.
+
+- Keep interrupted and waiting reply statuses when a run succeeds, while recognizing completed tool calls.
+
+- Escape closes the working directory dialog from either control and returns focus to the folder button.
+
+- The composer's model button no longer cuts the model name at 16 characters. It uses the room the bar has (up to the width of the model list) and is shortened only when it does not fit. A routing prefix written inside a display name is left out of the button, so the model itself comes first. The tooltip and accessible label keep the full name. `shortModelLabel` now returns the whole short name.
+
+- Let hosts select the first sentence or the text after a colon when deriving a conversation title.
+
+- Support versioned interactive screens in assistant replies through an optional host renderer.
+
+- Show Done when a successful reply still has a stale question card.
+
+- Keep masked tool diagnostics and matching HTTP references, mark rejected calls as failed and signal store close failures. Bound interrupted reply recovery, show draft slugs as text and guard term and newsletter edits against stale versions.
+
+- Fold late delegated wrappers onto matching bridge receipts while preserving repeated calls.
+
+- Expose failed message saves and their reasons by message ID in the active chat until persistence succeeds.
+
+- Keep a newer queued draft when another tab sends or cancels its older copy.
+
+- Keep existing host implementations compatible while exposing save failures, IPC peers and calendar availability on the supplied implementations.
+
+- Keep reported currency and token totals through chat replay, reconcile session snapshots by unit, and count repeated result IDs once.
+
+- Settle a Stop received during recovery launch in the same pass and retain the partial answer.
+
+- Let hosts persist active and finished turn admissions across restarts.
+
+- Add Responses provider tool turns and allow hosts to include a supported retired agent ID in their inventory. Export attachCliSession for replay and cleanup of terminal streams.
+
+- Expose retry and last good data for resource status and chat permissions.
+
+- Let hosts bind existing Markdown links to click actions for files recorded on that reply's run.
+
+- Allow HTTPS and host media in reply screens and explain unavailable images.
+
+- Ship the reply screen styles as `@jini-ai/chat/react/styles/screens.css`. Hosts that draw Open UI screens must import it once.
+
+- The chat composer shows at most 10 characters of the model name, in API mode too. It drops the provider in front ("openai / gpt-5.2" becomes "GPT 5.2"); the full name stays in the tooltip and the model list.
+
+- Keep accepted-run notifications separate from dispatch and preserve optional sidebar settings in the preview shell.
+
+- Separate duplicate usage checks from session cost accounting, keep dispatch eligibility explicit and treat HTML list tags as read-only.
+
 ## 0.7.68
 
 - `mergeRunEvents` keeps equal `ext` events in one reply. A host that streams content as `ext` events no longer loses a repeated short piece live. Equal ones are matched by occurrence, so a full replay adds nothing and a longer replay of a saved prefix adds only the new ones. Mid-run and peer messages match by their own id, and the run stream's state events match by content, as before. A replay of only the tail needs an `eventId` or a `cursor` on each event.

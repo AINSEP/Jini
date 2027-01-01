@@ -1,3 +1,27 @@
+## 0.7.70
+
+- Prevent late saves from replacing a chat recreated after deletion.
+
+- Offer an optional OpenCode package for own-key chat and expose the harness's native binary resolver.
+
+- Connect vendor discovery to the execution and CMS model lists and omit declared non-chat outputs.
+
+- Use host-supplied reasoning capabilities for compatible endpoints and let the endpoint decide when support is unknown.
+
+- Explain unsupported reasoning effort before sending a model request in Pi and OpenCode.
+
+- Expose paged vendor model discovery with optional metadata from models.dev. Live CLI pickers use their last successful discovery or the CLI default, preserving saved selections. Chat lists leave out models that are not for chat even when a listing does not say what a model is, and `isOpenAiChatModelId` is exported for that test. Catalog models are listed newest first with `releasedAt`. The shared models.dev copy refreshes after an hour and keeps the last good copy if that fails. `getModelInfo` reports no effort levels for a model that only takes a thinking budget, except Google's.
+
+- Omit adaptive thinking for Anthropic models whose catalog entry lacks native effort levels.
+
+- The OpenCode engine applies the session approval rules to every session.
+
+- Preserve redacted OpenCode SDK retry details and distinguish interrupted streams.
+
+- The shared secret shape covers more `sk-` key types. A new root key file and its folder are flushed to disk. The history secret scan considers every path a file's contents had. OpenCode's personal tool approval applies alongside the person's existing permission rules. An MCP server passed to the agent harness can be marked `hostGated` when the host asks about its tools itself.
+
+- Allow hosts to limit OpenCode subagent tools while keeping the main session and the default tool set unchanged.
+
 ## 0.7.68
 
 - Hosts can add approval cards on the direct harness path with `approvalPolicy`, and `hostConfirmation` for federated tools now gets the control names behind element references. Defaults are unchanged.

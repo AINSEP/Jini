@@ -1,3 +1,7 @@
+## 0.7.70
+
+- The confirm dialog's consequence line is now a sentence ("Cannot be undone.") and can be translated through `confirmLabels.consequences`. It is no longer shown a second time when the body already says it. The confirm button's accessible name still states it.
+
 ## 0.7.65
 
 - `@jini-ai/ui-kit/react/native/styles.css` now gives `.jini-btn` a default padding, corner radius, inherited font and pointer cursor, so buttons in a plain ConfirmDialog are no longer small and square. The defaults sit in the `host-base.jini-kit` cascade layer at zero specificity, so existing host and screen rules still win.

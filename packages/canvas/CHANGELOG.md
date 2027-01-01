@@ -1,3 +1,11 @@
+## 0.7.70
+
+- The settings form shows a choice by its own name when the schema gives one. To name choices, list them as `oneOf` or `anyOf` branches of the form `{ const, title }`. A plain `enum` shows its values, as before.
+
+- The box for a new map entry in the settings form now says what to type.
+
+- Inline approved SVG images and local fonts in board previews and offline captures.
+
 ## 0.7.62
 
 - The data binding picker can edit a binding's refresh, selector and arguments: give `SchemaBindingPort` an `update` (and optionally `detailsSchema`), or give `CanvasNodeSettings` / `CanvasEditor` a `bindingDetails` host port, whose `write` runs on Apply.
