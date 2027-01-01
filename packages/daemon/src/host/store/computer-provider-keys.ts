@@ -33,11 +33,14 @@ const service = 'jini.provider-keys.v1';
 
 function encryptedFile(filePath: string, keyring: KeyringPort) {
   const sealer = new AesGcmSecretSealer({ keyring });
-  async function read(): Promise<Entry[]> {
-    const sealed = JSON.parse(await readFile(filePath, 'utf8'));
+  async function decode(contents: string): Promise<Entry[]> {
+    const sealed = JSON.parse(contents);
     const entries = JSON.parse(await sealer.open({ sealed }, { aad: service }));
     if (!Array.isArray(entries)) throw new Error('Invalid provider records');
     return entries;
+  }
+  async function read() {
+    return decode(await readFile(filePath, 'utf8'));
   }
   async function write(entries: Entry[], assertHeld: () => Promise<void>) {
     const plaintext = JSON.stringify(entries);
@@ -53,11 +56,13 @@ function encryptedFile(filePath: string, keyring: KeyringPort) {
   }
   async function initialize() {
     await locked(async save => {
-      try { await read(); }
+      let contents: string;
+      try { contents = await readFile(filePath, 'utf8'); }
       catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-        await save([]);
+        return save([]);
       }
+      await decode(contents);
     });
   }
   return { read, locked, initialize };

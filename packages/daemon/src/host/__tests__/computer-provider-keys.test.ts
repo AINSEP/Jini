@@ -140,3 +140,16 @@ it('copies an existing key only by request without changing the original', () =>
   const offered = other.keys.find(row => row.shared)!;
   expect(await b.send('enable', offered.id)).toMatchObject({ chat: true, cli: false });
 }));
+
+it('keeps existing encrypted records when the OS temporarily cannot find its key', async () => {
+  const home = await folder();
+  const options = { local, appId: 'first', enabled: true, host: desktop, chooseRemoval, osKeyring: async () => keyring() };
+  const first = await openComputerProviderKeys(options, { home });
+  await first.records.change(rows => [...rows, { id: 'stored', providerId: 'example', value,
+    baseUrl: 'https://example.test', uses: ['chat'], savedAt: null }]);
+  const intermittent = keyring();
+  vi.spyOn(intermittent, 'derive').mockRejectedValueOnce(Object.assign(new Error(value), { code: 'ENOENT' }));
+  const second = await openComputerProviderKeys({ ...options, osKeyring: async () => intermittent }, { home });
+  expect(second.status).toBe('unavailable');
+  expect((await first.records.read()).map(row => row.id)).toEqual(['stored']);
+});
