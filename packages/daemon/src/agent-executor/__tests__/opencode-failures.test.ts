@@ -16,7 +16,7 @@ const paid = 'provider/paid';
 const launch = { selectedPath: '/fake', pathResolvedPath: '/fake', configuredOverridePath: null,
   launchPath: '/fake', launchKind: 'selected' as const, childPathPrepend: [], diagnostic: null };
 
-async function runFake(base: RuntimeAgentDef, input: Partial<AgentExecutorRunInput>, fault: NonNullable<Parameters<typeof scriptedOpenCode>[0]>['fault']) {
+async function runFake(base: RuntimeAgentDef, input: Partial<AgentExecutorRunInput>, fault: NonNullable<NonNullable<Parameters<typeof scriptedOpenCode>[0]>['fault']>) {
   let probes = 0;
   const cli = scriptedOpenCode({ fault });
   const def: RuntimeAgentDef = { ...base, async discoverModels() {
@@ -44,6 +44,14 @@ async function runFake(base: RuntimeAgentDef, input: Partial<AgentExecutorRunInp
 
 const gone = 'opencode/beam-free';
 for (const def of [opencodeAgentDef, opencodeAcpAgentDef]) {
+  it(def.id + ' lets a short retry finish without surfacing a quota error', async () => {
+    const result = await runFake(def, {}, child => {
+      child.diagnostics.write('ERROR message="stream error" providerID=opencode modelID=beam-free small=false error.error="Too many requests"\nINFO message=retry\n');
+      return false;
+    });
+    expect(JSON.stringify(result.terminal)).toContain('succeeded');
+    expect(result.events.some(e => e.kind === 'error')).toBe(false);
+  });
   it(def.id + ' stops a first-turn quota stall from its own diagnostic pipe', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     let stopped = false;

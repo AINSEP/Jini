@@ -13,6 +13,7 @@ export const opencodeAcpAgentDef = {
     return { ...catalog, models: normalizeDiscoveredModels({ models }) };
   },
   resolveDefaultModel: opencodeAgentDef.resolveDefaultModel,
+  readQuietFailure: opencodeAgentDef.readQuietFailure,
   providerKeys: opencodeAgentDef.providerKeys,
   id: 'opencode-acp',
   name: 'OpenCode (ACP)',
