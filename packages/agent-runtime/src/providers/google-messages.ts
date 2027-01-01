@@ -106,7 +106,7 @@ import { createTurnEndGuard, providerEndEvent, type TurnEndReason } from './turn
 import { createStrictToolRetry } from './openai-chat.js';
 import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
-import { emitPendingToolUseEvents, publishesPendingCalls, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
+import { emitPendingToolUseEvents, publishToolLoopExit, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
 import { recordedToolContent } from './recorded-tool-content.js';
 
@@ -765,10 +765,7 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
     if (verdict.stop || !executeTool) {
       // A completed provider request still reports its calls at the host tool-step limit.
       // Output truncation can cut the arguments short, so that verdict publishes none.
-      if (publishesPendingCalls(verdict)) {
-        emitPendingToolUseEvents({ toolCalls: outcome.toolCalls, onEvent: options.onEvent });
-      }
-      if (verdict.emit) emitEnd(verdict.emit);
+      publishToolLoopExit({ verdict, emitEnd, toolCalls: outcome.toolCalls, onEvent: options.onEvent });
       break;
     }
     toolTurns += 1;

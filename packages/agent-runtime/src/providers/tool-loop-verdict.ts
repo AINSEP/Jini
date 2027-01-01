@@ -42,6 +42,11 @@ export function emitPendingToolUseEvents({ toolCalls, onEvent }: { toolCalls: re
   for (const call of toolCalls) onEvent({ type: 'tool_use', id: call.id, name: call.name, input: call.input });
 }
 
-export function publishesPendingCalls({ emit }: ReturnType<typeof toolLoopVerdict>): boolean {
-  return emit === 'stop' || emit === 'max_tool_turns';
+export function publishToolLoopExit(
+  { verdict, emitEnd, ...pending }: Parameters<typeof emitPendingToolUseEvents>[0] & {
+    verdict: ToolLoopVerdict<TurnEndReason>; emitEnd: (reason: TurnEndReason) => void;
+  }, _options = {},
+): void {
+  if (verdict.emit === 'stop' || verdict.emit === 'max_tool_turns') emitPendingToolUseEvents(pending);
+  if (verdict.emit) emitEnd(verdict.emit);
 }
