@@ -136,7 +136,7 @@ function liveParent(scope: ExecutorScope) {
   /* A failed recorder must not interrupt a turn. */
   return readTrackerValue({ read: () => {
     const traceparent = scope.options.processRecorder?.activeTraceparent?.();
-    if (traceparent && traceIdsFromTraceparent({ traceparent })) return { traceparent };
+    return traceparent && traceIdsFromTraceparent({ traceparent }) ? { traceparent } : {};
   } }) ?? {};
 }
 

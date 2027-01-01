@@ -1,5 +1,5 @@
-import { startupFailureEvidence } from './startup-failure-evidence.js';
-export { startupFailureEvidence } from './startup-failure-evidence.js';
+import { startupFailureEvidence } from './core/startup-failure.js';
+export { startupFailureEvidence };
 import type { FailureRecord } from '@jini-ai/core/redaction';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import type { SchedulerPort } from './scheduler.js';

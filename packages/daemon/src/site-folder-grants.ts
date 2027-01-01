@@ -35,30 +35,33 @@ function requested(input: unknown): string {
   return input.folder;
 }
 
-function sameFolder(host: SiteFolderGrantHost, folder: string, identity: string): boolean {
-  // A removed or inaccessible directory cannot be used. Keep it removable in owner settings.
-  return orFallbackSync({ step: 'Check a granted folder', fallback: false, work: () => {
-    const current = identify(folder);
-    return current.folder === folder && current.identity === identity;
-  } }, { observe: failure => host.onFolderCheckFailure?.(failure) });
+function folderIdentityCheck(host: SiteFolderGrantHost) {
+  return function sameFolder(folder: string, identity: string): boolean {
+    // A removed or inaccessible directory cannot be used. Keep it removable in owner settings.
+    return orFallbackSync({ step: 'Check a granted folder', fallback: false, work: () => {
+      const current = identify(folder);
+      return current.folder === folder && current.identity === identity;
+    } }, { observe: failure => host.onFolderCheckFailure?.(failure) });
+  };
 }
 
 /** Bind once per owner and site. Mount only tools in the assistant registry. Keep add/remove in
  * authenticated owner controls and pass readFolderGrants to the executor for every new launch. */
 export function createSiteFolderGrants(host: SiteFolderGrantHost) {
   const { db, ownerId } = host;
+  const sameFolder = folderIdentityCheck(host);
   const site = identify(host.filesystemRoot);
   db.exec('CREATE TABLE IF NOT EXISTS site_read_folders (owner TEXT, site TEXT, folder TEXT, identity TEXT, PRIMARY KEY(owner,site,folder))');
   const list = () => db.prepare('SELECT folder, identity FROM site_read_folders WHERE owner=? AND site=? ORDER BY folder')
     .all(ownerId, site.folder) as { folder: string; identity: string }[];
-  const active = () => list().filter(row => sameFolder(host, row.folder, row.identity)).map(row => row.folder);
+  const active = () => list().filter(row => sameFolder(row.folder, row.identity)).map(row => row.folder);
   function checked(path: string) {
     const entry = identify(path);
     host.filesystem.validateReadOnlyExtraDirs({ filesystemRoot: site.folder, dirs: [entry.folder] });
     return entry;
   }
   function save({ folder, identity }: ReturnType<typeof identify>) {
-    if (!sameFolder(host, site.folder, site.identity) || !sameFolder(host, folder, identity)) {
+    if (!sameFolder(site.folder, site.identity) || !sameFolder(folder, identity)) {
       throw new ToolInputError({ message: 'The folder changed. Select it again.' });
     }
     db.prepare('INSERT INTO site_read_folders VALUES (?,?,?,?) ON CONFLICT(owner,site,folder) DO UPDATE SET identity=excluded.identity')
@@ -66,7 +69,7 @@ export function createSiteFolderGrants(host: SiteFolderGrantHost) {
     return { folder, readOnly: true };
   }
   async function authorized(ctx: ToolExecutionContext) {
-    return ctx.principal.id === ownerId && await host.ownsRun({ runId: ctx.run.id }) && sameFolder(host, site.folder, site.identity);
+    return ctx.principal.id === ownerId && await host.ownsRun({ runId: ctx.run.id }) && sameFolder(site.folder, site.identity);
   }
   const policy: ToolRegistration['policy'] = { authorize: ({ principal }) => principal.id === ownerId ? 'allow' : 'deny' };
   const tools: ToolRegistration[] = [{
@@ -120,7 +123,7 @@ Fails when: The caller is denied, the path is invalid or disallowed, the directo
     },
     async readFolderGrants({ runId, filesystemRoot }: { runId: string; filesystemRoot: string }) {
       if (!await host.ownsRun({ runId }) || realpathSync.native(filesystemRoot) !== site.folder) return [];
-      return sameFolder(host, site.folder, site.identity) ? active() : [];
+      return sameFolder(site.folder, site.identity) ? active() : [];
     },
   };
 }

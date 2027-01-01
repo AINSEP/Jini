@@ -46,7 +46,7 @@ function observeAgentExit(child: ChildProcess, trace: NonNullable<ReturnType<typ
   child.stderr?.on('data', tail.append);
   child.once('close', (code, signal) => {
     /* Keep exit evidence if the host masker fails. */
-    const detail = readTrackerValue({ read: () => ({ stderr: tail.text(), secrets: Object.values(env) }) });
+    const detail = readTrackerValue({ read: () => ({ stderr: tail.text(), secrets: Object.values(env) }) }) ?? {};
     trace.finish({ started: child.pid !== undefined, code, signal, stoppedBy: child.killed || requestedTreeStop(child) ? 'host' : 'self', ...detail });
   });
 }

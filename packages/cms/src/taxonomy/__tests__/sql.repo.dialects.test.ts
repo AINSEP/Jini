@@ -60,13 +60,19 @@ describeEachDialect<Bundle>({ title: "taxonomy repo", options: { tables: TABLES,
       await terms.insert(term("one", "a", { slug: "news" }));
       await terms.insert(term("two", "b", { slug: "news" }));
       await terms.insert(term("three", "a"));
+      await assert.rejects(terms.update(term("three", "a", { slug: "news" })), { name: "TermSlugConflictError" });
+      await terms.update(term("three", "a", { slug: "more" }));
+      assert.equal((await terms.findByIdFull({ id: "three" }))?.slug, "more");
+      assert.equal((await terms.findByIdFull({ id: "three" }))?.version, 2);
+      await assert.rejects(terms.update(term("three", "a", { slug: "later" })), { name: "TaxonomyVersionConflictError" });
       // A stale write stops before the database can check the slug index.
-      await assert.rejects(terms.update(term("three", "a", { slug: "news" })), { name: "TaxonomyVersionConflictError" });
-      await assert.rejects(terms.update(term("three", "a", { slug: "news", version: 2 })), { name: "TermSlugConflictError" });
-      assert.equal((await terms.findByIdFull({ id: "three" }))?.version, 1);
-      await terms.update(term("three", "a", { slug: "more", version: 2 }));
-      const saved = await terms.findByIdFull({ id: "three" });
-      assert.equal(saved?.slug, "more");
+      await assert.rejects(terms.update(term("three", "a", { slug: "news", version: 2 })), { name: "TaxonomyVersionConflictError" });
+      await terms.insert(term("four", "a"));
+      await assert.rejects(terms.update(term("four", "a", { slug: "news", version: 2 })), { name: "TermSlugConflictError" });
+      assert.equal((await terms.findByIdFull({ id: "four" }))?.version, 1);
+      await terms.update(term("four", "a", { slug: "newer", version: 2 }));
+      const saved = await terms.findByIdFull({ id: "four" });
+      assert.equal(saved?.slug, "newer");
       assert.equal(saved?.version, 2);
     });
 
