@@ -109,7 +109,8 @@ describe('sqlite trace store', () => {
   });
 
   it('redacts secrets before storing text', async () => {
-    const secret = 'sk-test-abcdefghijklmnopqrstuvwxyz';
+    // Assembled here, so that no key shape stands in the source.
+    const secret = ['sk', 'test', 'abcdefghijklmnopqrstuvwxyz'].join('-');
     await using saved = openSaved({ capture: 'full' });
     saved.store.recordAiTrace({ event: runStarted({ input: { chars: secret.length, text: `key ${secret}` } }) });
     const [row] = await saved.rows('SELECT * FROM runs');

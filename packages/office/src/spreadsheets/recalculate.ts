@@ -98,6 +98,15 @@ function changedResults(edited: SheetDocument, calculated: SheetDocument) {
   });
 }
 
+/** Takes every formula that reads a reached cell, directly or through another formula, off the waiting list. */
+function removeReaders(reached: Place[], waiting: Map<Recalculated, readonly Area[]>) {
+  const readersOf = dependents(waiting);
+  // The list grows while it is walked: a formula the edit reached is a change to the ones that read it.
+  for (const place of reached) {
+    for (const reader of readersOf(place)) if (waiting.delete(reader)) reached.push(reader);
+  }
+}
+
 /** Follows the edit from cell to cell and returns the formulas it did not reach. */
 function unreached(results: readonly Recalculated[], edits: readonly Place[], sheets: ReadonlySet<string>) {
   const edited = new Set(edits.map(placeKey));
@@ -107,14 +116,10 @@ function unreached(results: readonly Recalculated[], edits: readonly Place[], sh
     const { areas, complete } = precedents(entry.formula, entry.sheet, sheets);
     // Without a full list of what it reads, the engine's answer is better unless it has none.
     const answered = !complete && entry.result !== unknownName;
-    if (answered || !worthKeeping(entry.saved) || edited.has(placeKey(entry))) reached.push(entry);
+    if ([answered, !worthKeeping(entry.saved), edited.has(placeKey(entry))].some(Boolean)) reached.push(entry);
     else waiting.set(entry, areas);
   }
-  const readersOf = dependents(waiting);
-  // The list grows while it is walked: a formula the edit reached is a change to the ones that read it.
-  for (const place of reached) {
-    for (const reader of readersOf(place)) if (waiting.delete(reader)) reached.push(reader);
-  }
+  removeReaders(reached, waiting);
   return [...waiting.keys()];
 }
 
