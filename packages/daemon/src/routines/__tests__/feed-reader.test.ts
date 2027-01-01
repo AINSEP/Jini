@@ -26,3 +26,22 @@ it('reads Atom alternate links and JSON Feed and rejects malformed XML', () => {
   expect(parseSyndicationFeed({ url, text: json })[0]?.key).toBe('y');
   expect(() => parseSyndicationFeed({ url, text: '<rss>' })).toThrow();
 });
+
+it('rejects incomplete, oversized and malformed bytes before parsing a feed', async () => {
+  const parse = vi.fn(() => []);
+  const send = vi.fn<HttpClientPort['send']>();
+  const reader = createFeedReader({ send }, parse);
+  for (const body of [
+    { bodyText: '{}', bodyTruncated: true },
+    { bodyText: '{}', bodyBytes: Buffer.from('{}'), bodyBytesTruncated: true },
+    { bodyText: 'é'.repeat(1_000_001) },
+    { bodyText: '{}', bodyBytes: Buffer.from([0xff]) },
+  ]) {
+    send.mockResolvedValueOnce({ status: 200, headers: {}, ...body });
+    await expect(reader.read(url, signal)).rejects.toThrow();
+  }
+  expect(send).toHaveBeenCalledWith({ request: expect.objectContaining({
+    method: 'GET', url, maxResponseBytes: 2_000_000, timeoutMs: 8000,
+  }) }, { redirect: 'error' });
+  expect(parse).not.toHaveBeenCalled();
+});

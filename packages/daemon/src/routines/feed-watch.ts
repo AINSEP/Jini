@@ -1,5 +1,3 @@
-import { guardedFetch } from '@jini-ai/platform/http/guarded';
-import { readFetchResponseText } from '@jini-ai/platform/fetch-with-timeout';
 import type { HttpClientPort } from '@jini-ai/core/primitives';
 import { parseXmlFeed } from './xml-feed.js';
 import { createHash } from 'node:crypto';
@@ -131,13 +129,38 @@ export function parseSyndicationFeed(input: { url: string; text: string }) {
   return input.text.trimStart().startsWith('<') ? parseXmlFeed(input.text, input.url) : parseJsonFeed(input);
 }
 
+const feedLimit = 2_000_000;
+
+// The authorized port returns a complete, decoded body, never a live network stream.
+function feedTransport(client: HttpClientPort): FeedWatchDependencies['fetch'] {
+  return async ({ url, signal, headers = {} }) => {
+    const reply = await client.send({ request: {
+      method: 'GET', url, signal, headers, timeoutMs: 8000, maxResponseBytes: feedLimit,
+    } }, { redirect: 'error' });
+    signal.throwIfAborted();
+    const truncated = reply.bodyBytes === undefined
+      ? reply.bodyTruncated : reply.bodyBytesTruncated ?? reply.bodyTruncated;
+    const size = reply.bodyBytes?.byteLength ?? Buffer.byteLength(reply.bodyText);
+    if (truncated || size > feedLimit) throw new RoutineJobError('FEED_RESPONSE', 'The feed was incomplete or too large.');
+    const body = reply.bodyBytes === undefined ? reply.bodyText : Buffer.from(reply.bodyBytes);
+    const responseHeaders = new Headers(reply.headers);
+    responseHeaders.delete('content-length');
+    responseHeaders.delete('content-encoding');
+    return new Response([204, 205, 304].includes(reply.status) ? null : body, {
+      status: reply.status, headers: responseHeaders,
+    });
+  };
+}
+
 /** Scope each reader to one host authorization boundary. */
 export function createFeedReader(client: HttpClientPort, parse = parseSyndicationFeed) {
   const deps: FeedWatchDependencies = {
-    cache: new Map(), parse, readText: readFetchResponseText,
-    fetch: ({ url, signal, headers = {} }) => guardedFetch({ client, url, timeoutMs: 8000 }, {
-      signal, headers, maxResponseBytes: 2_000_000,
-    }),
+    cache: new Map(), parse, fetch: feedTransport(client),
+    async readText({ response, signal }, { strictUtf8 }) {
+      const bytes = await response.arrayBuffer();
+      signal.throwIfAborted();
+      return new TextDecoder('utf-8', { fatal: strictUtf8 }).decode(bytes);
+    },
   };
   return {
     read: (url: string, signal: AbortSignal) => readWatch({ url }, signal, deps),
