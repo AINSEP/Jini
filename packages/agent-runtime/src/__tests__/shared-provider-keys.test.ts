@@ -103,3 +103,22 @@ it('retains distinct chat and CLI credentials and custom endpoint scope', async 
   expect(await chatKey({ providerId, baseUrl: 'custom' })).toBe(value);
   await expect(port.switchUse({ id: 'chat/example', use: 'opencode', enabled: true })).rejects.toThrow();
 });
+
+it('updates the original sealed execution row by revision and keeps CLI data separate', async () => {
+  const { providerVaultRecords } = await import('../provider-env.js');
+  const summary = { id: 'one', provider: providerId, binding: baseUrl, meta: { baseUrl, model: 'old' },
+    revision: 4, label: 'Personal', updatedAt: '2025', last4: '9xyz' };
+  const vault = { list: async () => [summary], get: async () => ({ summary, payload: { apiKey: value, extra: 'keep' } }),
+    put: vi.fn(), delete: vi.fn() };
+  const cli = legacyCliKey({ id: 'cli', agentId: 'opencode', providerId, envName: provider.envName, value: 'second' });
+  const change = vi.fn();
+  const records = providerVaultRecords({ vault: vault as never, scope: { workspaceId: 'workspace',
+    ownerKey: 'owner', principalId: 'owner' }, cli: { read: async () => [cli], change } });
+  const rows = await records.read();
+  expect(rows.map(row => row.uses)).toEqual([['chat'], ['opencode']]);
+  expect(vault.put).not.toHaveBeenCalled();
+  await records.change(current => current.map(row => row.id === 'one' ? { ...row, uses: [] } : row));
+  expect(vault.put).toHaveBeenCalledWith(expect.objectContaining({ id: 'one', expectedRevision: 4,
+    meta: summary.meta, payload: expect.objectContaining({ extra: 'keep', apiKey: value, uses: [] }) }));
+  expect(change).not.toHaveBeenCalled();
+});

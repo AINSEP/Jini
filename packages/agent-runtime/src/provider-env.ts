@@ -483,3 +483,4 @@ export function createProviderEnvResolver(
   };
 }
 export * from './shared-provider-keys.js';
+export { providerVaultRecords } from './provider-vault.js';
