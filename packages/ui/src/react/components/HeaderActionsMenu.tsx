@@ -29,6 +29,7 @@ export interface HeaderMenuAction {
 }
 
 export interface HeaderActionsMenuProps {
+  useMenuKeyboardHook?: typeof useMenuKeyboard;
   /** Each inner array renders as one visually-divided group; empty groups are skipped. */
   groups: HeaderMenuAction[][];
   /** Accessible label for the trigger button and the popover menu. */
@@ -177,6 +178,7 @@ export function useHeaderActionsMenu(groups: HeaderMenuAction[][]): UseHeaderAct
 // ---------------------------------------------------------------------------
 
 export function HeaderActionsMenu({
+  useMenuKeyboardHook = useMenuKeyboard,
   groups,
   label,
   renderTrigger,
@@ -184,7 +186,7 @@ export function HeaderActionsMenu({
   useHeaderActionsMenu: useHeaderActionsMenuHook = useHeaderActionsMenu,
 }: HeaderActionsMenuProps) {
   const { open, toggle, close, containerRef, visibleGroups } = useHeaderActionsMenuHook(groups);
-  const { menuRef, triggerRef, onTriggerKeyDown, onMenuKeyDown } = useMenuKeyboard({ open, onOpen: toggle, onClose: close });
+  const { menuRef, triggerRef, onTriggerKeyDown, onMenuKeyDown } = useMenuKeyboardHook({ open, onOpen: toggle, onClose: close });
 
   if (visibleGroups.length === 0) return null;
 

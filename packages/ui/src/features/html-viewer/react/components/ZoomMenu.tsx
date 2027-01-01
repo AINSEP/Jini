@@ -3,6 +3,7 @@ import { useMenuKeyboard, useDismissOnOutsideOrEscape } from '../../../../browse
 import { useT } from '../../../i18n/index.js';
 
 export interface ZoomMenuProps {
+  useMenuKeyboardHook?: typeof useMenuKeyboard;
   zoom: number;
   levels: readonly number[];
   isOpen: boolean;
@@ -14,10 +15,10 @@ export interface ZoomMenuProps {
 }
 
 /** Percentage zoom trigger + preset dropdown, matching the source's zoom-menu shape. Outside-click/Escape dismiss is local to this component (small, self-contained UI behavior — see `features/version-manager/`'s `VersionPromptPopover` for the same pattern). */
-export function ZoomMenu({ zoom, levels, isOpen, onToggle, onClose, onSelect, useTHook = useT, useDismissOnOutsideOrEscapeHook = useDismissOnOutsideOrEscape }: ZoomMenuProps) {
+export function ZoomMenu({ useMenuKeyboardHook = useMenuKeyboard, zoom, levels, isOpen, onToggle, onClose, onSelect, useTHook = useT, useDismissOnOutsideOrEscapeHook = useDismissOnOutsideOrEscape }: ZoomMenuProps) {
   const t = useTHook();
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const keys = useMenuKeyboard({ open: isOpen, onOpen: onToggle, onClose });
+  const keys = useMenuKeyboardHook({ open: isOpen, onOpen: onToggle, onClose });
 
   useDismissOnOutsideOrEscapeHook({ onDismiss: onClose }, { enabled: isOpen, containerRef: wrapRef });
 

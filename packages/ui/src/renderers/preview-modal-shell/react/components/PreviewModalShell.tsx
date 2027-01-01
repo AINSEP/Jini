@@ -48,6 +48,7 @@ export interface PreviewModalSidebar {
 }
 
 export interface PreviewModalShellProps {
+  usePanelIdHook?: typeof usePanelId;
   title: string;
   subtitle?: string | undefined;
   views: PreviewModalView[];
@@ -73,6 +74,7 @@ export interface PreviewModalShellProps {
 }
 
 export function PreviewModalShell({
+  usePanelIdHook = usePanelId,
   title,
   subtitle,
   views,
@@ -94,7 +96,7 @@ export function PreviewModalShell({
 }: PreviewModalShellProps) {
   const t = useTHook();
   const icons = { ...DEFAULT_PREVIEW_MODAL_ICONS, ...iconOverrides };
-  const panelId = usePanelId(views.length);
+  const panelId = usePanelIdHook(views.length);
   const controller = usePreviewModalShellHook({
     views,
     initialViewId,
@@ -283,9 +285,9 @@ function ShellStage({
   );
 }
 
-function TabBar({ views, controller }: { views: PreviewModalView[]; controller: ShellController }) {
+function TabBar({ views, controller, useTabBarKeyboardHook = useTabBarKeyboard }: { useTabBarKeyboardHook?: typeof useTabBarKeyboard; views: PreviewModalView[]; controller: ShellController }) {
   const { activeId, setActiveId, panelId } = controller;
-  const { onKeyDown } = useTabBarKeyboard({ tabs: views, activeId, onChange: setActiveId });
+  const { onKeyDown } = useTabBarKeyboardHook({ tabs: views, activeId, onChange: setActiveId });
   return (
     <div role="tablist" onKeyDown={onKeyDown} style={{ display: 'flex', gap: 4 }} data-preview-modal-tabs="">
       {views.map((v) => (

@@ -109,7 +109,7 @@ const WEBMCP_LAB_INITIAL_MESSAGES: ChatMessage[] = [
   },
 ];
 
-export function WebMcpLab() {
+export function WebMcpLab({ useLabSessionLifetimeHook = useLabSessionLifetime }: { useLabSessionLifetimeHook?: typeof useLabSessionLifetime } = {}) {
   const [notes, setNotes] = useState<string[]>(['Say hello to the WebMCP lab.']);
   const [eventLog, setEventLog] = useState<string[]>([]);
   const [pending, setPending] = useState<PendingConfirmation[]>([]);
@@ -121,7 +121,7 @@ export function WebMcpLab() {
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const bridgeRef = useRef<FrontendSessionBridge | null>(null);
-  const sessionGeneration = useLabSessionLifetime(bridgeRef);
+  const sessionGeneration = useLabSessionLifetimeHook(bridgeRef);
   const ephemeralControllerRef = useRef<AbortController | null>(null);
   const lateToolControllerRef = useRef<AbortController | null>(null);
   const pendingCounter = useRef(0);

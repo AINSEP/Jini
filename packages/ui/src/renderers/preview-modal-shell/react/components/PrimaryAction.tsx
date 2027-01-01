@@ -24,6 +24,7 @@ function PrimaryButton({ action }: { action: PreviewModalPrimaryAction }) {
 }
 
 export function PrimaryAction({
+  useMenuKeyboardHook = useMenuKeyboard,
   action,
   controller,
   icons,
@@ -32,11 +33,12 @@ export function PrimaryAction({
   action: PreviewModalPrimaryAction;
   controller: ShellController;
   icons: ShellIcons;
+  useMenuKeyboardHook?: typeof useMenuKeyboard;
   useTHook?: typeof useT;
 }) {
   const t = useTHook();
   const menu = action.menu ?? [];
-  const keys = useMenuKeyboard({
+  const keys = useMenuKeyboardHook({
     open: controller.primaryMenuOpen,
     onOpen: () => controller.setPrimaryMenuOpen(true),
     onClose: () => controller.setPrimaryMenuOpen(false),

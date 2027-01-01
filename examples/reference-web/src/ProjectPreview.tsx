@@ -4,6 +4,7 @@ import cartSource from '../../sample-projects/bug-hunt/src/cart.js?raw';
 import cartTest from '../../sample-projects/bug-hunt/test/cart.test.js?raw';
 
 interface ProjectPreviewProps {
+  usePreviewStorageHook?: typeof usePreviewStorage;
   projectId: 'starter-site' | 'bug-hunt';
 }
 
@@ -40,8 +41,8 @@ function usePreviewStorage() {
   return frame;
 }
 
-export function ProjectPreview({ projectId }: ProjectPreviewProps) {
-  const frame = usePreviewStorage();
+export function ProjectPreview({ usePreviewStorageHook = usePreviewStorage, projectId }: ProjectPreviewProps) {
+  const frame = usePreviewStorageHook();
   if (projectId === 'starter-site') {
     return (
       <div className="browser-preview">

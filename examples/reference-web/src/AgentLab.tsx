@@ -135,7 +135,7 @@ function readSession() {
   }
 }
 
-export function AgentLab() {
+export function AgentLab({ useLabSessionLifetimeHook = useLabSessionLifetime }: { useLabSessionLifetimeHook?: typeof useLabSessionLifetime } = {}) {
   const [saved] = useState(readSession);
   const [items, setItems] = useState<LabItem[]>(saved?.items ?? INITIAL_ITEMS);
   const [draft, setDraft] = useState(saved?.draft ?? '');
@@ -169,7 +169,7 @@ export function AgentLab() {
    * has neither problem.
    */
   const bridgeRef = useRef<FrontendSessionBridge | null>(null);
-  const sessionGeneration = useLabSessionLifetime(bridgeRef);
+  const sessionGeneration = useLabSessionLifetimeHook(bridgeRef);
 
   const remaining = items.filter((item) => !item.done).length;
 
