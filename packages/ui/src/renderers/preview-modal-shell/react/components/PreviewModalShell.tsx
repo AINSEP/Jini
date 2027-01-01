@@ -102,9 +102,7 @@ export function PreviewModalShell({
     initialViewId,
     onView,
     onClose,
-    sidebarDefaultOpen: sidebar?.defaultOpen,
-    sidebarOnToggle: sidebar?.onToggle,
-    sidebarContentKey: sidebar?.contentKey,
+    ...sidebarOptions(sidebar),
     designWidth,
   });
   const c = { ...controller, panelId };
@@ -469,4 +467,12 @@ function ErrorStage({
       ) : null}
     </div>
   );
+}
+
+function sidebarOptions(sidebar: PreviewModalSidebar | undefined) {
+  return {
+    sidebarDefaultOpen: sidebar?.defaultOpen,
+    sidebarOnToggle: sidebar?.onToggle,
+    sidebarContentKey: sidebar?.contentKey,
+  };
 }

@@ -20,6 +20,16 @@ export interface RunAcceptancePorts {
   readonly attach: (required: DurableRun, optional: {}) => void;
 }
 
+function observeAcceptance(ports: RunAcceptancePorts, run: DurableRun, runId: string, request: AcceptedRunRequest) {
+  if (run.runId !== runId && ports.sameInput && !ports.sameInput({ saved: run.request, incoming: request })) {
+    throw new RunInputConflictError({ runId: run.runId });
+  }
+  if (run.runId === runId) {
+    try { ports.onAccepted?.({ run }, {}); }
+    catch { /* An optional observer cannot prevent dispatch of a committed run. */ }
+  }
+}
+
 function readyForDispatch(run: DurableRun) {
   return run.message.runStatus === "queued" && run.recoveryCount === 0 && !run.cancelReason;
 }
@@ -31,13 +41,7 @@ export function createRunAcceptance(ports: RunAcceptancePorts, _optional = {}) {
       const runId = ports.mintRunId();
       const run = await ports.store.accept({ ...required, request, runId, now: ports.now() }, {});
       if (!run) return null;
-      if (run.runId !== runId && ports.sameInput && !ports.sameInput({ saved: run.request, incoming: request })) {
-        throw new RunInputConflictError({ runId: run.runId });
-      }
-      if (run.runId === runId) {
-        try { ports.onAccepted?.({ run }, {}); }
-        catch { /* An optional observer cannot prevent dispatch of a committed run. */ }
-      }
+      observeAcceptance(ports, run, runId, request);
       // The stub and accepted input are committed BEFORE dispatch. The daemon uses the stored
       // attempt id as its idempotency key, so duplicate POSTs cannot start two executors.
       if (readyForDispatch(run)) {
