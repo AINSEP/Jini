@@ -1,3 +1,9 @@
+import Database from "better-sqlite3";
+import { PGlite } from "@electric-sql/pglite";
+import { runMigrations } from "@jini-ai/db/migrate";
+import { sqliteKernel } from "@jini-ai/db/kernel/sqlite";
+import { openPgliteKernel } from "@jini-ai/db/kernel/pglite";
+import { secretsVaultMigrations, SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
 import { describe, it, expect, vi } from "vitest";
 import { VaultError, type VaultMeta, type VaultRecord, type VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import {
@@ -60,9 +66,9 @@ function binding(calls: { scopes: unknown[]; options?: PeerVaultServiceOptions }
   };
 }
 
-function setup(failOpen = false) {
+function setup(failOpen = false, vault = memoryVault()) {
   const calls: { scopes: unknown[]; options?: PeerVaultServiceOptions } = { scopes: [] };
-  const repo = new VaultPublishContentPeerRepo({ vault: memoryVault(), binding: binding(calls, failOpen) });
+  const repo = new VaultPublishContentPeerRepo({ vault, binding: binding(calls, failOpen) });
   let n = 0;
   const deps = { repo, sealer: {} as never, keyring: {} as never, clock: { nowMs: () => 0 }, idGen: { newId: () => `peer-${++n}` } };
   return { calls, repo, deps };
@@ -261,4 +267,40 @@ it("keeps the new credential when rotation finishes during a rename", async () =
   const renamed = await updatePublishContentPeer({ deps, input: { ...target, label: "Production" } });
   expect(await resolvePeerCredential({ deps, input: target })).toMatchObject({ label: "Production", apiKey: replacement });
   expect(renamed.masked).toBe("••••9876");
+});
+
+describe.each(["sqlite", "postgres"] as const)("partial peer writes on %s", dialect => {
+  it.each([
+    { edit: { label: "Renamed" }, concurrent: { baseUrl: "https://new.example", remoteWorkspaceId: "other" } },
+    { edit: { baseUrl: "https://new.example" }, concurrent: { label: "Renamed", remoteWorkspaceId: "other" } },
+    { edit: { remoteWorkspaceId: "other" }, concurrent: { label: "Renamed", baseUrl: "https://new.example" } },
+    { edit: { apiKey: "replacement-key-9876" }, concurrent: { label: "Renamed", baseUrl: "https://new.example", remoteWorkspaceId: "other" } },
+  ])("preserves intervening changes during $edit", async ({ edit, concurrent }) => {
+    const kernel = dialect === "sqlite"
+      ? sqliteKernel<SecretsVaultDatabase>({ source: new Database(":memory:") })
+      : openPgliteKernel<SecretsVaultDatabase>({ PGlite });
+    try {
+      await runMigrations(kernel, secretsVaultMigrations, { ledgerTable: "peer_migrations" });
+      const { repo, deps } = setup(false, new SqlSecretsVaultRepo({ kernel }));
+      const { id } = await createPublishContentPeer({ deps, input: INPUT });
+      const target = { workspaceId: INPUT.workspaceId, id };
+      const put = vi.spyOn(repo.vault, "put");
+      const find = repo.findById.bind(repo);
+      vi.spyOn(repo, "findById").mockImplementationOnce(async input => {
+        const snapshot = await find(input);
+        await updatePublishContentPeer({ deps, input: { ...target, ...concurrent } });
+        put.mockClear();
+        return snapshot;
+      });
+      const saved = await updatePublishContentPeer({ deps, input: { ...target, ...edit } });
+      const expected = { label: "Renamed", baseUrl: "https://new.example", remoteWorkspaceId: "other" };
+      if ("label" in edit) expect(put).not.toHaveBeenCalled();
+      expect.soft(saved).toMatchObject(expected);
+      expect(await resolvePeerCredential({ deps, input: target })).toMatchObject({
+        ...expected, apiKey: "apiKey" in edit ? edit.apiKey : INPUT.apiKey,
+      });
+    } finally {
+      await kernel.close();
+    }
+  }, 20_000);
 });

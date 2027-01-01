@@ -202,6 +202,16 @@ export class SqlSecretsVaultRepo implements VaultRepoPort {
       return fromRow(row);
     });
   }
+  async patchLabel(input: Parameters<NonNullable<VaultRepoPort["patchLabel"]>>[0], _options: VaultOptions = {}): Promise<VaultRecord> {
+    return this.write(input.workspaceId, async () => {
+      const row = await this.kernel.run(db => db.updateTable("secrets_vault")
+        .set(eb => ({ label: input.label, revision: eb("revision", "+", 1), updated_at: input.updatedAt }))
+        .where("workspace_id", "=", input.workspaceId).where("id", "=", input.id)
+        .where("revision", "=", input.expectedRevision).returningAll().executeTakeFirst());
+      if (!row) throw new VaultError({ code: "conflict" });
+      return fromRow(row);
+    });
+  }
   /** Top-level targeted JSON writes preserve ciphertext/default fields; caller validates merged meta. */
   async patchMeta(input: { workspaceId: string; id: string; expectedRevision: number; patch: VaultMeta; updatedAt: string }, _options: VaultOptions = {}): Promise<VaultRecord> {
     return this.write(input.workspaceId, async () => {

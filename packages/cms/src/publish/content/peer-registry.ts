@@ -2,8 +2,8 @@ import type { PublishContentPeerView } from "@jini-ai/core/contracts/site/cms-pu
 import type { ResolvedDestinationCredential } from "./destination-credential.js";
 import { nowIso, type Clock } from "@jini-ai/core/primitives";
 import { isUniqueViolation } from "@jini-ai/core/contracts/storage";
-import { VaultError, type KeyringPort, type SecretSealerPort } from "@jini-ai/core/contracts/vault";
-import { peerScope, type PeerVaultServicePort, type PublishContentPeerVaultBinding, type PublishContentPeerRecord, type PublishContentPeerRepoPort } from "./peer-vault.js";
+import { VaultError, type VaultRecord, type KeyringPort, type SecretSealerPort } from "@jini-ai/core/contracts/vault";
+import { peerRecord, peerScope, type PeerVaultServicePort, type PublishContentPeerVaultBinding, type PublishContentPeerRecord, type PublishContentPeerRepoPort } from "./peer-vault.js";
 export { VaultPublishContentPeerRepo, type PeerVaultServiceOptions, type PeerVaultServicePort, type PublishContentPeerVaultBinding, type PublishContentPeerRecord, type PublishContentPeerRepoPort } from "./peer-vault.js";
 import { hasForbiddenRawUrlCharacter } from "@jini-ai/core/contracts/server/verified-origin";
 import { normalizePeerBaseUrl } from "./peer-url.js";
@@ -192,26 +192,25 @@ export async function updatePublishContentPeer(
   },
   _optional = {}
 ): Promise<PublishContentPeerSummary> {
-  const existing = await deps.repo.findById({ workspaceId: input.workspaceId, id: input.id });
-  if (!existing) throw new PublishContentPeerNotFoundError({ message: `peer '${input.id}' was not found` });
+  const target = { workspaceId: input.workspaceId, id: input.id };
+  const found = await deps.repo.findById(target);
+  const current = found && await deps.repo.vault.find(target);
+  if (!current) throw new PublishContentPeerNotFoundError({ message: `peer '${input.id}' was not found` });
 
+  // Omitted fields must come from the same snapshot as the revision guarding the write.
+  const existing = peerRecord({ record: current, binding: deps.repo.binding });
   const label = input.label === undefined ? existing.label : requireBoundedField({ value: input.label, field: "label" });
   const baseUrl = input.baseUrl === undefined ? existing.baseUrl : requireBaseUrl({ raw: input.baseUrl });
-  const remoteWorkspaceId =
-    input.remoteWorkspaceId === undefined
-      ? existing.remoteWorkspaceId
-      : requireBoundedField({ value: input.remoteWorkspaceId, field: "remoteWorkspaceId" });
-
+  const remoteWorkspaceId = input.remoteWorkspaceId === undefined ? existing.remoteWorkspaceId
+    : requireBoundedField({ value: input.remoteWorkspaceId, field: "remoteWorkspaceId" });
   const now = nowIso({ clock: deps.clock });
   if (input.apiKey === undefined) {
-    await updatePeerMetadata(deps, { record: { ...existing, label, baseUrl, remoteWorkspaceId, updatedAt: now } });
-    const saved = await getPublishContentPeerSummary({ deps, input: { workspaceId: input.workspaceId, id: input.id } });
-    if (!saved) throw new PublishContentPeerNotFoundError({ message: `peer '${input.id}' was not found` });
-    return saved;
+    const meta = input.baseUrl === undefined && input.remoteWorkspaceId === undefined ? undefined
+      : deps.repo.binding.parseMeta({ meta: { ...current.meta, baseUrl, remoteWorkspaceId } });
+    await updatePeerMetadata(deps, { current, label, meta, updatedAt: now });
+    return toPeerSummary({ record: { ...existing, label, baseUrl, remoteWorkspaceId, updatedAt: now } });
   }
   const apiKey = requireBoundedField({ value: input.apiKey, field: "apiKey" });
-  const current = await deps.repo.vault.find({ workspaceId: input.workspaceId, id: input.id });
-  if (!current) throw new PublishContentPeerNotFoundError({ message: `peer '${input.id}' was not found` });
   try {
     await peerVault({ ...deps, now: () => now }).put({ ...peerScope({ binding: deps.repo.binding }), workspaceId: input.workspaceId, id: input.id,
       binding: null, expectedRevision: current.revision, label, meta: { ...current.meta, baseUrl, remoteWorkspaceId },
@@ -465,10 +464,18 @@ async function rethrowPeerWriteError(
   throw new PublishContentPeerSecretStoreUnconfiguredError({ message: "publish-content peer secret store is unconfigured" });
 }
 
-async function updatePeerMetadata({ repo }: PublishContentPeerReadDeps, { record }: { record: PublishContentPeerRecord }): Promise<void> {
-  try { await repo.update({ record }, { preserveCredential: true }); }
-  catch (err) {
-    if (isUniqueViolation({ err })) throw new PublishContentPeerDuplicateLabelError({ message: `a peer labelled '${record.label}' already exists in this workspace` });
-    throw err;
+async function updatePeerMetadata({ repo }: PublishContentPeerReadDeps, { current, label, meta, updatedAt }: {
+  current: VaultRecord; label: string; meta: VaultRecord["meta"] | undefined; updatedAt: string;
+}): Promise<void> {
+  const { workspaceId, id, revision } = current;
+  try {
+    if (meta === undefined && repo.vault.patchLabel) {
+      await repo.vault.patchLabel({ workspaceId, id, expectedRevision: revision, label, updatedAt });
+    } else {
+      await repo.vault.put({ record: { ...current, label, meta: meta ?? current.meta, updatedAt, revision: revision + 1 }, expectedRevision: revision });
+    }
+  } catch (err) {
+    if (!(err instanceof VaultError) && !isUniqueViolation({ err })) throw err;
+    await rethrowPeerWriteError({ repo }, { err, workspaceId, label, excludeId: id });
   }
 }

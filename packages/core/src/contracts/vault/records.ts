@@ -108,6 +108,8 @@ export interface VaultRepoPort {
   applyBatch?(input: { ops: readonly VaultBatchOp[] }, options?: VaultOptions): Promise<VaultBatchResult[]>;
   list(input: VaultQuery, options?: VaultOptions): Promise<VaultRecord[]>;
   put(input: { record: VaultPutRecord; expectedRevision: number | null }, options?: VaultOptions): Promise<VaultRecord>;
+  /** Rename without rewriting metadata or credential columns. Older adapters can use revision-checked put. */
+  patchLabel?(input: { workspaceId: string; id: string; expectedRevision: number; label: string; updatedAt: string }, options?: VaultOptions): Promise<VaultRecord>;
   /** Service-validated patch: top-level keys are plain JSON-path identifiers. */
   patchMeta(input: { workspaceId: string; id: string; expectedRevision: number; patch: VaultMeta; updatedAt: string }, options?: VaultOptions): Promise<VaultRecord>;
   delete(input: { workspaceId: string; id: string; expectedRevision: number }, options?: VaultOptions): Promise<boolean>;
