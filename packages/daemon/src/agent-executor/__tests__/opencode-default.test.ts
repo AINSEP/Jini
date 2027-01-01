@@ -18,7 +18,7 @@ const launch = { selectedPath: '/fake', pathResolvedPath: '/fake', configuredOve
 
 async function runFake(base: RuntimeAgentDef, input: Partial<AgentExecutorRunInput>, {
   models = [paid, free], openCodeDefaultModel, controls = true,
-}: { models?: string[]; openCodeDefaultModel?: string; controls?: boolean } = {}) {
+}: { models?: string[]; openCodeDefaultModel?: string; controls?: boolean | 'ignore' | 'reject' } = {}) {
   const cli = scriptedOpenCode({ controls });
   const def: RuntimeAgentDef = { ...base, async discoverModels() {
     return { models: models.map(id => ({ id, label: id, identityKind: 'concrete' })),
@@ -48,6 +48,7 @@ for (const def of [opencodeAgentDef, opencodeAcpAgentDef]) {
     expect(failure).toBeUndefined();
     expect(cli.turns[0]?.model).toBe(free);
     expect(facts).toContainEqual(expect.objectContaining({ label: 'starting_model', model: free }));
+    expect(facts).toContainEqual(expect.objectContaining({ label: 'observed_model', model: free }));
   });
   it(def.id + ' refuses before spawn when the live list only has paid models', async () => {
     const { cli, failure } = await runFake(def, {}, { models: [paid] });
@@ -65,3 +66,9 @@ for (const def of [opencodeAgentDef, opencodeAcpAgentDef]) {
     expect((await runFake(def, {}, { openCodeDefaultModel: paid })).cli.turns[0]?.model).toBe(paid);
   });
 }
+
+it.each([false, 'ignore', 'reject'] as const)('does not prompt when ACP cannot apply a free model (%s)', async controls => {
+  const { cli, events } = await runFake(opencodeAcpAgentDef, { resumeSessionId: 'ses_fixture' }, { controls });
+  expect(cli.turns).toHaveLength(0);
+  expect(events.some(event => event.kind === 'error')).toBe(true);
+});

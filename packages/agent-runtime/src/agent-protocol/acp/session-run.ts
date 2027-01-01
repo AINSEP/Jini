@@ -1,3 +1,4 @@
+import { isOpenCode } from '../../defs/opencode/model-policy.js';
 import { traceIdsFromTraceparent } from '@jini-ai/core/contracts/observability';
 import type { RunProcessExitCause } from '@jini-ai/protocol';
 import { fromChildExit, fromThrown } from '@jini-ai/core/redaction';
@@ -297,6 +298,9 @@ function emitVisibleTextDelta(run: AcpRun, { delta }: { delta: string }): void {
 const debugReadiness = debuglog('jini-acp');
 
 export function sendPrompt(run: AcpRun): void {
+  if (isOpenCode(run.options.agentId) && (!run.options.model || run.state.activeModel !== run.options.model)) {
+    return failRun({ run, message: 'OpenCode could not apply the selected model. Pick a model to continue.' });
+  }
   try { run.options.onPromptReady?.(); }
   catch (error) {
     // A readiness observer is advisory and cannot stop the turn.
@@ -406,6 +410,7 @@ export function buildAcpEffects({ run }: { run: AcpRun }, _optional: Record<stri
     runStartedAt: run.runStartedAt,
     modelUnavailableErrorCode: options.modelUnavailableErrorCode,
     accountFailureClassifier: resolved.accountFailureClassifier,
+    agentId: options.agentId,
     model: options.model,
     effort: options.effort,
     onSessionInit: options.onSessionInit,

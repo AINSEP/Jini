@@ -1,3 +1,4 @@
+import { isOpenCode } from '../../defs/opencode/model-policy.js';
 import { asObject } from './json.js';
 import { ACP_AUTH_REQUIRED_ERROR_CODE, unsupportedAcpProtocolVersionMessage } from './constants.js';
 import { accountFailureDetails } from './account-failure.js';
@@ -103,6 +104,7 @@ function isSameModel(captured: string, model: string): boolean {
 
 function continueAfterModelRefusal({ state, effects, unsupported }: { state: AcpSessionState; effects: AcpSessionEffects; unsupported: boolean }): void {
   state.setModelRequestId = null;
+  if (isOpenCode(effects.agentId)) return effects.fail('OpenCode did not accept the selected model. Pick a model to continue.');
   if (unsupported) warnUnsupportedModel({ state, effects });
   else effects.send({ event: 'agent', payload: { type: 'status', label: 'model_selection_unapplied',
     detail: 'The agent did not apply the chosen model. Continuing with its current model.' } });
@@ -247,6 +249,10 @@ export function triggerSetModelIfNeeded({
   if (!state.sessionId || !effects.model || effects.model === 'default') return false;
   if (state.activeModel === effects.model) return false;
   if (!state.modelConfigId && !legacyModelsAdvertised) {
+    if (isOpenCode(effects.agentId)) {
+      effects.fail('OpenCode cannot apply the selected model. Pick a model to continue.');
+      return true;
+    }
     warnUnsupportedModel({ state, effects });
     return false;
   }
