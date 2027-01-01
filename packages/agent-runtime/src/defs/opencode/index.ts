@@ -97,7 +97,7 @@ export const opencodeAgentDef = {
       return failure && { code: failure.code, message: failure.message };
     },
     streamFormat: 'json-event-stream',
-    liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp'] },
+    liveChat: { transport: 'acp', peerTurns: 'record-only', acpArgs: () => ['acp', '--print-logs'] },
     resumesSessionViaAcpLoad: true,
     eventParser: 'opencode',
     recordStartupTimings: true,

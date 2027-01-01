@@ -196,7 +196,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
         // A live launch carries the CLI's own arguments, which its session reads. A Windows shim
         // is wrapped only here, at spawn.
         const result = spawn(live.windowsVerbatimArguments ? live
-          : scope.createCommandInvocation({ command: live.command, args: openCode ? [...live.args, '--print-logs'] : live.args, env }), env, true);
+          : scope.createCommandInvocation({ command: live.command, args: live.args, env }), env, true);
         if (result.kind === 'error') throw result.error;
         return { child: result.child, ready: waitForSpawnOrError(result.child) };
       } });

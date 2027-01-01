@@ -23,7 +23,7 @@ export const opencodeAcpAgentDef = {
   fallbackModels: opencodeAgentDef.fallbackModels,
   buildArgs: () => ['acp'],
   streamFormat: 'acp-json-rpc',
-  liveChat: { transport: 'acp', peerTurns: 'record-only' },
+  liveChat: opencodeAgentDef.liveChat,
   resumesSessionViaAcpLoad: true,
   mcpHttp: true,
   externalMcpInjection: 'opencode-env-content',
