@@ -57,7 +57,7 @@
   "scripts": {
     "build": "tsrs -p tsconfig.json",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test 'test/*.test.ts'"
+    "test": "node ../../scripts/run-checks.mjs \"node --import tsx --test 'test/*.test.ts' ::: vitest run tests\""
   },
   "dependencies": {
     "@jini-ai/agent-runtime": "workspace:^",

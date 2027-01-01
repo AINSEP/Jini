@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createLaunchTempDirectory, sweepLaunchTempDirectories } from '../launch-temp.js';
+import { createLaunchTempDirectory, sweepLaunchTempDirectories } from '../../launch-temp.js';
 
 let parent: string;
 // The sweeper refuses a parent reached through a link, which the macOS temp folder is (/var).
