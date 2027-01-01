@@ -21,3 +21,12 @@ test.each(["name='note'", "name=note", 'name = "note"'])("restore a textarea wit
   const form = JSDOM.fragment(injectFormSubmissionResultIntoHtml({ html, result, markup, feedback }));
   assert.deepEqual([...form.querySelectorAll("textarea")].map(input => input.value), ["Keep", "Hello 🐬"]);
 });
+
+test("retry values skip inert controls and preserve text that looks like an input", () => {
+  const prefix = '<template><input name="note"></template><textarea name="other"><input name="note"></textarea>';
+  const html = '<form data-form-slug="contact">' + prefix + '<input name="n&#111;te"></form>';
+  const result = { kind: "too-fast" as const, slug: "contact", values: { note: "Hello 🐬" } };
+  const updated = injectFormSubmissionResultIntoHtml({ html, result, markup, feedback });
+  assert.ok(updated.includes(prefix));
+  assert.equal(JSDOM.fragment(updated).querySelector("input")?.value, "Hello 🐬");
+});

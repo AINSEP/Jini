@@ -1,5 +1,4 @@
-import { parseFragment, type DefaultTreeAdapterMap } from "parse5";
-import { attribute, elements } from "./html/form-tree.js";
+import { htmlOffsets, type HtmlElementSpan } from "../core/html-offsets.js";
 import type {} from "@jini-ai/core";
 import { escapeHtml } from "@jini-ai/core/text";
 import type { FormHtmlHooks } from "./html-render.js";
@@ -84,9 +83,8 @@ function setInputValueAttr({ tag, escapedValue }: { tag: string; escapedValue: s
  *  second only executed when the first did not match. */
 // The original regex approach above also matched data-name and case variants.
 // Use parser offsets to preserve the original tag spelling and all neighboring markup.
-function showOneFieldValue({ html, node, value }: { html: string; node: DefaultTreeAdapterMap["element"]; value: string }): string {
-  const location = node.sourceCodeLocation;
-  if (!location?.startTag) return html;
+function showOneFieldValue({ html, node, value }: { html: string; node: HtmlElementSpan; value: string }): string {
+  const location = node;
   const { startOffset, endOffset } = location.startTag;
   const escapedValue = escapeHtml({ text: value });
   if (node.tagName === "textarea") {
@@ -107,13 +105,12 @@ function showFieldValues({ formHtml, values }: { formHtml: string; values: Reado
   if (!values) return formHtml;
   const pending = new Map(Object.entries(values));
   if (!pending.size) return formHtml;
-  const fragment = parseFragment(formHtml, { sourceCodeLocationInfo: true });
   const edits = [];
-  for (const node of elements({ nodes: fragment.childNodes })) {
+  for (const node of htmlOffsets(formHtml)) {
     if (node.tagName !== "input" && node.tagName !== "textarea") continue;
-    const name = attribute({ node, name: "name" });
+    const name = node.name;
     if (name === undefined || !pending.has(name)) continue;
-    edits.push({ node, value: pending.get(name)!, offset: node.sourceCodeLocation!.startOffset });
+    edits.push({ node, value: pending.get(name)!, offset: node.startTag.startOffset });
     pending.delete(name);
   }
   // Edit from the end so each parser offset still points into the original prefix.

@@ -1,4 +1,4 @@
-import { parseFragment } from "parse5";
+import { htmlOffsets } from "../core/html-offsets.js";
 import { escapeHtml } from "@jini-ai/core/text";
 import { isFullHtmlDocument } from "./html.js";
 /** Assets contributed while constructing a document, never by rewriting a completed page. */
@@ -40,7 +40,7 @@ export function renderBareDocument(
 /** The fallback `<title>`, or nothing when the pre-built head fold already carries one. */
 function fallbackTitleTag({ title, extraHead }: { title: string; extraHead: string | undefined }, _optional: Record<string, never> = {}): string {
   const hasTitle = extraHead && /<title\b/i.test(extraHead) &&
-    parseFragment(extraHead).childNodes.some(node => node.nodeName === "title");
+    htmlOffsets(extraHead).some(node => !node.parent && node.tagName === "title");
   return hasTitle ? "" : `<title>${escapeHtml({ text: title })}</title>`;
 }
 

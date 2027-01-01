@@ -13,7 +13,7 @@
  * string a render path already produced.
  */
 
-import { parse, defaultTreeAdapter, type DefaultTreeAdapterMap } from "parse5";
+import { htmlOffsets, type HtmlElementSpan } from "../core/html-offsets.js";
 import { escapeHtml } from "@jini-ai/core/text";
 
 /** Matches one `<a …>` OPENING tag (never `</a>`, never a self-contained element) — the only part of
@@ -208,12 +208,12 @@ export function injectExtraHeadIntoStaticPage(
  * real template.
  */
 export function insertBeforeUncommentedTag({ html, tag, markup }: { html: string; tag: "head" | "body"; markup: string }, _optional = {}): string {
-  const section = documentSection(html, tag);
-  const end = section?.sourceCodeLocation?.endTag?.startOffset;
+  const nodes = htmlOffsets(html);
+  const end = nodes.find(node => node.tagName === tag && (!node.parent || node.parent === "html"))?.endTag?.startOffset;
   if (end !== undefined) return html.slice(0, end) + markup + html.slice(end);
   // An unfinished title consumes the remainder as text. Keep the legacy best-effort
   // placement for that malformed template only, without treating script text as markup.
-  if (!section?.childNodes.some(isUnclosedTitle)) return html;
+  if (!nodes.some(node => node.parent === tag && node.tagName === "title" && !node.endTag)) return html;
   const pattern = new RegExp(`</${tag}>`, "gi");
   for (let match = pattern.exec(html); match !== null; match = pattern.exec(html)) {
     if (isInsideHtmlComment({ html, index: match.index })) continue;
@@ -268,18 +268,11 @@ function isInsideHtmlComment({ html, index }: { html: string; index: number }, _
 function removeThemeOwnTitleElement({ html }: { html: string }, _optional = {}): string {
   if (!/<title\b/i.test(html)) return html;
   // Only the document head owns page metadata. An SVG title belongs to its drawing.
-  const head = documentSection(html, "head");
-  const location = head?.childNodes.find(node => node.nodeName === "title")?.sourceCodeLocation;
-  if (!location || !("endTag" in location) || !location.endTag) return html;
-  return html.slice(0, location.startOffset) + html.slice(location.endTag.endOffset);
+  const title = htmlOffsets(html).find(isPageTitle);
+  if (!title?.endTag) return html;
+  return html.slice(0, title.startTag.startOffset) + html.slice(title.endTag.endOffset);
 }
 
-function documentSection(html: string, tag: "head" | "body"): DefaultTreeAdapterMap["element"] | undefined {
-  const document = parse(html, { sourceCodeLocationInfo: true });
-  const root = document.childNodes.find(defaultTreeAdapter.isElementNode);
-  return root?.childNodes.filter(defaultTreeAdapter.isElementNode).find(node => node.tagName === tag);
-}
-
-function isUnclosedTitle(node: DefaultTreeAdapterMap["childNode"]): boolean {
-  return defaultTreeAdapter.isElementNode(node) && node.tagName === "title" && !node.sourceCodeLocation?.endTag;
+function isPageTitle(node: HtmlElementSpan): boolean {
+  return node.tagName === "title" && (!node.parent || node.parent === "head" || node.parent === "html");
 }

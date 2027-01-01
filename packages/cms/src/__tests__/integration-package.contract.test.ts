@@ -70,7 +70,7 @@ it('keeps exports and entry runtime metadata synchronized', () => {
   // Media adapters own SVG sanitization and image-operation schema validation.
   expect(manifest.dependencies).toEqual({
     "@jini-ai/core": "workspace:^", "@quirekit/math-omml": "0.3.3",
-    jszip: "3.10.2", "mathml-to-latex": "1.8.0", saxes: "5.0.1",
+    jszip: "3.10.2", "mathml-to-latex": "1.8.0", saxes: "5.0.1", htmlparser2: "12.0.0",
     "@noble/hashes": "^2.4.0", "@sindresorhus/slugify": "^3.0.1", parse5: "8.1.1",
     "image-size": "2.3.0", dompurify: "^3.5.0", "@cfworker/json-schema": "^4.1.1",
   });
