@@ -4,12 +4,8 @@ import { SqliteTraceFailure } from './failures.js';
 import { createWithheldMaintenance } from './withheld-maintenance.js';
 import { sqliteUsedBytes } from './used-bytes.js';
 
-export interface TraceRetention {
-  readonly strictOldestFirst?: boolean;
-  readonly maxAgeMs: number;
-  readonly maxBytes: number;
-  readonly tableLimits?: Readonly<Record<string, { maxAgeMs?: number; maxBytes?: number }>>;
-}
+import type { TraceRetention } from './retention-policy.js';
+export type { TraceRetention };
 
 // Maintenance can always run later, so it gives up on a held lock long before ordinary writes do:
 // the driver is synchronous, and waiting for a lock stops the whole process.

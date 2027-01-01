@@ -5,7 +5,7 @@
  * the transaction only rechecks the chosen rows by rowid and deletes them.
  */
 import { checkedTableLimits, retentionSteps } from './table-retention.js';
-import type { TraceRetention } from './retention.js';
+import type { TraceRetention } from './retention-policy.js';
 import { currentLaunchId } from './launch.js';
 import { setImmediate } from 'node:timers/promises';
 import { serializeTraceAccess } from './contract.js';

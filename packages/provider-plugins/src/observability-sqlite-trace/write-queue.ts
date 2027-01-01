@@ -273,25 +273,15 @@ function takeBatch(pending: QueuedWrite[], size: number): QueuedWrite[] {
   return pending.splice(0, boundary < 0 ? size : Math.max(1, boundary));
 }
 
-export function createWriteQueue(options: WriterOptions) {
+function createBatchWriter(options: WriterOptions, isClosing: () => boolean) {
   const pending: QueuedWrite[] = [];
   const incidents = new WeakSet<QueuedWrite>();
   const barrier = createFlushBarrier();
   const link = sharedConnection(options.connect);
-  let using: Promise<void> = Promise.resolve();
-  let active: Promise<void> | undefined;
-  let closing: Promise<void> | undefined;
-  let retry: NodeJS.Timeout | undefined;
   let pressure: SqliteTraceFailure | undefined;
   let inFlight = 0;
   const stats = { dropped: 0, refused: 0, cutShort: 0, failedToSave: 0, lastSavedAt: null as number | null };
   const losses: LossCounter = { dropped: 0, persisted: 0 };
-  const quiet = createIdleCheckpoint(() => {
-    const db = link.current();
-    // Close waits for it, as for `use`, without retaining earlier results.
-    if (db) using = Promise.allSettled([using, checkpoint(options, db)]).then(() => {});
-  });
-
   function deferBatch(batch: QueuedWrite[], cause: unknown) {
     // Routine samples alone remain expendable under pressure. Preserve a whole incident batch.
     if (!batch.some(write => incidents.has(write))) return false;
@@ -303,7 +293,7 @@ export function createWriteQueue(options: WriterOptions) {
     return true;
   }
 
-  async function writeBatch() {
+  async function writeBatch(onSaved: (count: number) => void) {
     // Measured before the batch leaves the queue.
     const budgetMs = sliceMs(pending.length);
     const batch = takeBatch(pending, barrier.batchSize());
@@ -317,32 +307,76 @@ export function createWriteQueue(options: WriterOptions) {
       pressure = undefined;
       // What did not fit the slice goes back to the front, still in order.
       pending.unshift(...batch.splice(written));
-      quiet.saved(written);
+      onSaved(written);
       await options.afterCommit(opened);
     } catch (cause) {
-      if (!committed && !closing && deferBatch(batch, cause)) return;
+      if (!committed && !isClosing() && deferBatch(batch, cause)) return;
       pressure = undefined;
       // Records that were committed must never be written again.
       const lost = await lostRecords(options, { opened: committed ? undefined : link.current(), batch, cause });
       // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
       losses.dropped += lost;
-      if (!committed) {
-        if (refusesOneRecord(cause)) stats.refused += lost;
-        else stats.failedToSave += lost;
-        if (lost < batch.length) stats.lastSavedAt = Date.now();
-      }
+      if (!committed) countLost(cause, lost, batch.length);
     } finally {
       inFlight = 0;
       barrier.complete(batch.length);
     }
   }
 
+  function countLost(cause: unknown, lost: number, count: number) {
+    if (refusesOneRecord(cause)) stats.refused += lost;
+    else stats.failedToSave += lost;
+    if (lost < count) stats.lastSavedAt = Date.now();
+  }
+
+  function admit(create: QueuedWrite, incident: boolean): boolean | undefined {
+    const closing = isClosing();
+    const limit = incident ? CAPACITY : CAPACITY - INCIDENT_RESERVE;
+    // A record offered after shutdown started is as lost as one refused under load.
+    // Include in-flight writes so opening a slow database cannot bypass backpressure.
+    if (closing || pending.length + inFlight >= limit) {
+      if (!closing && replaceRepeat(pending, create)) {
+        stats.cutShort++;
+        return true;
+      }
+      // A full queue still loses the individual receipt. Retain the observation
+      // on a pending row of the same kind, even after another kind took its slot.
+      if (!closing) coalesce(pending, create, 1);
+      losses.dropped += 1;
+      stats.dropped += 1;
+      return false;
+    }
+    if (coalesce(pending, create)) {
+      stats.cutShort++;
+      // The group was counted, but no receipt exists for this particular ID.
+      return false;
+    }
+    if (incident) incidents.add(create);
+    return undefined;
+  }
+
+  return { pending, link, stats, losses, barrier, writeBatch, admit, pressure: () => pressure };
+}
+
+export function createWriteQueue(options: WriterOptions) {
+  let using: Promise<void> = Promise.resolve();
+  let active: Promise<void> | undefined;
+  let closing: Promise<void> | undefined;
+  let retry: NodeJS.Timeout | undefined;
+  const { pending, link, stats, losses, barrier, writeBatch, admit, pressure } =
+    createBatchWriter(options, () => closing !== undefined);
+  const quiet = createIdleCheckpoint(() => {
+    const db = link.current();
+    // Close waits for it, as for `use`, without retaining earlier results.
+    if (db) using = Promise.allSettled([using, checkpoint(options, db)]).then(() => {});
+  });
+
   async function drain() {
     while (pending.length !== 0) {
       // Yield between batches even with a synchronous host driver.
       await setImmediate();
-      await writeBatch();
-      if (pressure && !closing) {
+      await writeBatch(quiet.saved);
+      if (pressure() && !closing) {
         // A flush reports the end of this attempt. Keep the records charged against capacity.
         retry = setTimeout(resume, 250);
         retry.unref();
@@ -367,27 +401,8 @@ export function createWriteQueue(options: WriterOptions) {
   }
 
   function enqueue(create: QueuedWrite, incident = false): boolean {
-    const limit = incident ? CAPACITY : CAPACITY - INCIDENT_RESERVE;
-    // A record offered after shutdown started is as lost as one refused under load.
-    // Include in-flight writes so opening a slow database cannot bypass backpressure.
-    if (closing || pending.length + inFlight >= limit) {
-      if (!closing && replaceRepeat(pending, create)) {
-        stats.cutShort++;
-        return true;
-      }
-      // A full queue still loses the individual receipt. Retain the observation
-      // on a pending row of the same kind, even after another kind took its slot.
-      if (!closing) coalesce(pending, create, 1);
-      losses.dropped += 1;
-      stats.dropped += 1;
-      return false;
-    }
-    if (coalesce(pending, create)) {
-      stats.cutShort++;
-      // The group was counted, but no receipt exists for this particular ID.
-      return false;
-    }
-    if (incident) incidents.add(create);
+    const decision = admit(create, incident);
+    if (decision !== undefined) return decision;
     pending.push(create);
     barrier.admit();
     quiet.busy();
@@ -400,7 +415,8 @@ export function createWriteQueue(options: WriterOptions) {
     if (closing) return Promise.reject(new Error('The trace is closed.'));
     const result = flush().then(() => {
       // Never let a clear overtake records waiting for a retry.
-      if (pressure) throw pressure;
+      const failure = pressure();
+      if (failure) throw failure;
       return link.open();
     })
       .then(opened => options.serialize(() => useConnection(opened, work, losses, clearHistory)));
