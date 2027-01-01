@@ -1,3 +1,4 @@
+import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 import type { MediaProviderOption } from '@jini-ai/core';
 import { MEDIA_PROVIDERS, IMAGE_MODELS, VIDEO_MODELS, AUDIO_MODELS_BY_KIND, isConfigurableMediaProvider } from './providers.js';
 
@@ -51,7 +52,8 @@ export const CONFIGURABLE_MEDIA_PROVIDER_CATALOG: readonly MediaProviderOption[]
  * A successful empty list is authoritative. Never mix in names from another account. */
 export async function listMediaProviderModels(
   { providerId }: { providerId: string },
-  { list, catalog = CONFIGURABLE_MEDIA_PROVIDER_CATALOG }: {
+  { list, observability, catalog = CONFIGURABLE_MEDIA_PROVIDER_CATALOG }: {
+    observability?: Parameters<typeof recordFallback>[0]['port'];
     list?: (input: { providerId: string }) => Promise<readonly string[]>;
     catalog?: readonly MediaProviderOption[];
   } = {},
@@ -64,7 +66,8 @@ export async function listMediaProviderModels(
   try {
     const ids = await list({ providerId });
     return { source: 'provider-api' as const, models: [...new Set(ids.map(id => id.trim()).filter(Boolean))] };
-  } catch {
+  } catch (error) {
+    recordFallback({ port: observability, error, wanted: 'media.models', used: 'offline-fallback', reasonCode: 'MODEL_LIST_UNAVAILABLE' });
     return fallback();
   }
 }

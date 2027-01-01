@@ -35,6 +35,7 @@ export interface ProviderModelsInput extends ProviderModelsQuery {
   requestInit?: { dispatcher?: Dispatcher | undefined };
   aihubmixType?: AIHubMixCatalogType;
   listFoundationModels?: FoundationList;
+  observability?: Parameters<typeof bedrockCatalog>[0]['observability'];
 }
 
 const PROVIDER_MODELS_TIMEOUT_MS = 12_000;

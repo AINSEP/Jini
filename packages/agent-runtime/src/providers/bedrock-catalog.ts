@@ -1,3 +1,4 @@
+import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 import type { ProviderModelsResponse, ProviderModelOption } from '@jini-ai/core/contracts/agents';
 import { createProviderDeadline } from './response-text.js';
 
@@ -23,7 +24,7 @@ function textModels(rows: readonly Summary[]) {
   return [...models.values()];
 }
 
-export async function bedrockCatalog(input: { listFoundationModels?: FoundationList; signal?: AbortSignal },
+export async function bedrockCatalog(input: { observability?: Parameters<typeof recordFallback>[0]['port']; listFoundationModels?: FoundationList; signal?: AbortSignal },
   seed: ProviderModelOption[], start: number): Promise<ProviderModelsResponse> {
   const fallback = (): ProviderModelsResponse => ({
     ok: true, kind: 'success', source: 'offline-fallback', models: seed.map(row => ({ ...row })),
@@ -37,8 +38,9 @@ export async function bedrockCatalog(input: { listFoundationModels?: FoundationL
     const models = textModels(result.modelSummaries);
     return { ok: models.length > 0, kind: models.length ? 'success' : 'no_models',
       latencyMs: Date.now() - start, source: 'provider-api', models };
-  } catch {
+  } catch (error) {
     if (input.signal?.aborted) return { ok: false, kind: 'timeout', latencyMs: Date.now() - start };
+    recordFallback({ port: input.observability, error, wanted: 'bedrock.models', used: 'offline-fallback', reasonCode: 'MODEL_LIST_UNAVAILABLE' });
     return fallback();
   } finally {
     deadline.dispose();

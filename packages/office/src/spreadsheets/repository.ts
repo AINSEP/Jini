@@ -1,3 +1,4 @@
+import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 import { OfficeError } from '../core/errors.js';
 import type { OfficeFile } from '../export.js';
 import type { OfficeRef, RevisionedStore, RevisionedTransaction, RevisionMatch, Versioned } from '../storage.js';
@@ -70,6 +71,7 @@ type Version = Versioned<WorkbookRow, WorkbookRef>;
 type Tx = RevisionedTransaction<WorkbookRow, WorkbookRef>;
 
 export interface WorkbookAdapters {
+  observability?: Parameters<typeof recordFallback>[0]['port'];
   sheetLimits?: SheetLimits;
   sheets?: Sheets;
   calculate?: (document: SheetDocument) => Promise<SheetDocument>;
@@ -158,14 +160,15 @@ function missingResults(content: WorkbookContent, sheet: string | undefined) {
     .map(cell => `${tab.name}!${columnName(cell.column)}${cell.row + 1}`);
 }
 
-async function prepareCsv(content: WorkbookContent, sheet: string | undefined, calculate: WorkbookAdapters['calculate']) {
+async function prepareCsv(content: WorkbookContent, sheet: string | undefined, { calculate, observability }: WorkbookAdapters) {
   let missing = missingResults(content, sheet);
   if (missing.length && calculate) {
     try {
       const calculated = { ...content, workbook: await calculate(structuredClone(content.workbook)) };
       missing = missingResults(calculated, sheet);
       content = calculated;
-    } catch {
+    } catch (error) {
+      recordFallback({ port: observability, error, wanted: 'spreadsheet.calculate', used: 'saved-values', reasonCode: 'CALCULATION_UNAVAILABLE' });
       // Keep the saved values and identify every blank formula result in the exported tab.
     }
   }
@@ -228,7 +231,7 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
       const original = current.row.original?.mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         ? current.row.original.bytes : undefined;
       const { content, warnings } = input.format === 'csv'
-        ? await prepareCsv(current.row.accepted, input.sheet, adapters.calculate)
+        ? await prepareCsv(current.row.accepted, input.sheet, adapters)
         : { content: current.row.accepted, warnings: xlsxExportWarnings(current.row.accepted.workbook.grid) };
       const { bytes, mime } = await required(adapters.encode, 'export')({
         content, format: input.format, sheet: input.sheet, original,
