@@ -1,7 +1,7 @@
 /** @file How a page's error crosses to the server: its name, code, message, stack and what caused it.
  * It must stay browser-safe: the page encodes with it and the server rebuilds with it. */
-import { crashFacts } from '@jini-ai/core/errors/group';
 import { redactErrorText, redactSecrets } from '@jini-ai/core/redaction';
+import { browserStack } from './browser-stack.js';
 import { describeReportedError } from './errors.js';
 import { errorProperty, localError } from './local-error.js';
 import { redactedError } from './redacted-error.js';
@@ -41,26 +41,14 @@ function identity(error: unknown, walk: Walk): Pick<BrowserError, 'name' | 'code
   return { ...(name && name !== 'Error' ? { name } : {}), ...(code ? { code } : {}) };
 }
 
-function safeStack(error: unknown, safe: string, exactSecrets: readonly string[]) {
-  const mask = (text: string) => redactErrorText({ text }, { exactSecrets });
-  const facts = crashFacts({ message: errorProperty(error, 'message'), stack: errorProperty(error, 'stack') }, undefined, mask);
-  const frames = facts.stack?.split('\n').slice(1).flatMap(line => {
-    const match = /^ {4}at (?:async )?(?:([\w.$]+) \()?([\w.-]+):(\d+):(\d+)\)?$/.exec(mask(line));
-    if (!match) return [];
-    const [, name, file, row, column] = match;
-    const location = `/${file}:${row}:${column}`;
-    return [name ? `    at ${name} (${location})` : `    at ${location}`];
-  }) ?? [];
-  return [`Error: ${safe}`, ...frames].join('\n');
-}
-
 function texts(error: unknown, depth: number, { exactSecrets }: Walk): Pick<BrowserError, 'message' | 'stack'> {
   const limits = depth === 0 ? OWN_LIMITS : LINKED_LIMITS;
   const { message, stack } = describeReportedError({ error: redactedError({ error }, { exactSecrets }) });
   // A thrown string as a cause has no stack of its own; redaction would give it this port's.
   const own = depth === 0 || error instanceof Error ? stack : undefined;
   const safe = redactErrorText({ text: message }).slice(0, limits.message);
-  return { message: safe, ...(own ? { stack: safeStack(error, safe, exactSecrets).slice(0, limits.stack) } : {}) };
+  const mask = (text: string) => redactErrorText({ text }, { exactSecrets });
+  return { message: safe, ...(own ? { stack: browserStack({ error, title: `Error: ${safe}`, mask, limit: limits.stack }) } : {}) };
 }
 
 function linked(value: unknown, depth: number, walk: Walk): BrowserError | undefined {
