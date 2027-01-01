@@ -4,6 +4,7 @@ import type { Clock } from '@jini-ai/core/primitives';
 import type { ChatDatabase } from '../sql/tables.js';
 import type { ChatOwnerScope, ChatStore, ChatHistoryMaintenance } from '../ports.js';
 import { createSqlChatStore } from '../sql/store.js';
+import { chatSqlPeer } from '../sql/peer.js';
 import { copyScope } from '../sql/boundary.js';
 import { createSqliteChatMaintenance, createSqliteChatStore } from './borrowed-kernel.js';
 export { createSqliteChatMaintenance, createSqliteChatStore };
@@ -13,7 +14,7 @@ export type { ChatDatabase, AiChatsTable, AiChatMessagesTable } from '../sql/tab
 // Resolve through the same ESM loader as the host so one raw connection has one kernel.
 function openKernel(db: SqliteConnectionSource, options: SqliteObservationOptions) {
   const source = '$client' in db ? db.$client : db;
-  return import('@jini-ai/db/kernel/sqlite').then(({ sqliteKernel }) =>
+  return chatSqlPeer('@jini-ai/db', () => import('@jini-ai/db/kernel/sqlite')).then(({ sqliteKernel }) =>
     sqliteKernel<ChatDatabase>({ source }, options));
 }
 
