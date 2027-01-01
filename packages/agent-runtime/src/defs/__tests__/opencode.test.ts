@@ -162,7 +162,7 @@ describe('opencodeAgentDef.discoverModels', () => {
     expect(second.models.map((model) => model.id)).toEqual(['anthropic/claude-sonnet-5', 'google/gemini-2.5-pro']);
   });
 
-  it('uses the CLI metadata when it reports rates and leaves unknown pricing absent', async () => {
+  it('uses the CLI metadata when it reports rates and classifies unknown pricing', async () => {
     const entries = [
       ['provider/paid', { cost: { input: 0.5, output: 2 } }],
       ['provider/free-name', {}],
@@ -175,9 +175,9 @@ describe('opencodeAgentDef.discoverModels', () => {
     const catalog = await opencodeAgentDef.discoverModels({ context: discoveryContext }, { deps });
     expect(listing).toHaveBeenLastCalledWith(expect.objectContaining({ args: ['models', '--verbose'] }));
     expect(catalog.models).toEqual([
-      { id: 'provider/paid', label: 'provider/paid', identityKind: 'concrete', cost: { input: 0.5, output: 2 } },
-      { id: 'provider/free-name', label: 'provider/free-name', identityKind: 'concrete' },
-      { id: 'provider/unpriced', label: 'provider/unpriced', identityKind: 'concrete' },
+      { id: 'provider/paid', label: 'provider/paid', pricing: 'paid', identityKind: 'concrete', cost: { input: 0.5, output: 2 } },
+      { id: 'provider/free-name', label: 'provider/free-name', pricing: 'unknown', identityKind: 'concrete' },
+      { id: 'provider/unpriced', label: 'provider/unpriced', pricing: 'unknown', identityKind: 'concrete' },
     ]);
   });
 

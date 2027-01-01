@@ -12,6 +12,8 @@ export type ModelIdentityKind = 'concrete' | 'alias' | 'routing-mode';
 export type RuntimeEnv = Record<string, string | undefined>;
 
 export type RuntimeModelOption = {
+  /** Listing evidence, when the adapter distinguishes free offers from positive rates. */
+  pricing?: "free" | "paid" | "unknown";
   id: string;
   label: string;
   identityKind?: ModelIdentityKind;
@@ -157,6 +159,8 @@ export type DefaultModelResolution =
   | { status: 'unresolved'; selectionId?: string; reason: string };
 /** Represents the actual launch; fingerprints are opaque, never credential values. */
 export interface ModelDiscoveryContext {
+  /** Explicit host policy for both OpenCode transports. */
+  openCodeDefaultModel?: string;
   executable: string;
   version?: string | null;
   cwd: string;

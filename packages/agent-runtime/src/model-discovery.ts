@@ -1,3 +1,4 @@
+import { isOpenCode, noFreeModel, openCodePin } from './defs/opencode/model-policy.js';
 import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 import { createHash } from 'node:crypto';
 import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime/startup-timing';
@@ -485,6 +486,9 @@ async function launchCatalog({ def, context, deps, discovery, probeOptions }: {
   def: ModelDiscoveryDefinition; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps;
   discovery: AgentModelDiscoveryPort; probeOptions: Omit<ModelLaunchOptions, 'catalogSelection'>;
 }, { catalogSelection }: Pick<ModelLaunchOptions, 'catalogSelection'>): Promise<ModelCatalogSnapshot> {
+  if (isOpenCode(def.id) && !openCodePin(context)) {
+    return discovery.discoverModels({ context }, { ...probeOptions, deps, force: true, staleWhileRevalidate: false });
+  }
   const read = (staleWhileRevalidate: boolean) => discovery.discoverModels({ context }, { ...probeOptions, deps, staleWhileRevalidate });
   // Exact matching, or a definition that validates explicit model membership and refused the last-good
   // list, needs the current scoped catalog.
@@ -501,12 +505,18 @@ type LaunchModel = { model: string; catalog: ModelCatalogSnapshot; resolution: D
  * the answer, so its agent's probes go ahead of every other agent's until it has one. */
 export function resolveModelForLaunch(required: LaunchModelRequest, optional: ModelLaunchOptions = {}): Promise<LaunchModel> {
   const { id: agentId } = required.def;
-  const work = () => resolveLaunchModel(required, optional);
+  const work = () => {
+    if (!isOpenCode(agentId)) return resolveLaunchModel(required, optional);
+    const { model, ...rest } = required.context;
+    const context = model && model !== 'default' ? required.context : rest;
+    return resolveLaunchModel({ ...required, context }, optional);
+  };
   return agentId === undefined ? work() : withAgentTurn({ agentId, work }, { signal: optional.signal });
 }
 
 function unresolvedLaunch({ def, context, effort }: LaunchModelRequest, catalog: ModelCatalogSnapshot,
   resolution: Extract<DefaultModelResolution, { status: 'unresolved' }>, options: ModelLaunchOptions): LaunchModel {
+  if (isOpenCode(def.id)) throw new RuntimeSelectionError(noFreeModel);
   const requested = context.model || context.resumeSessionId || context.resumedModelId;
   if (!(options.allowCliDefault ?? Boolean(effort)) || requested || options.catalogSelection) {
     throw new Error(resolution.reason);

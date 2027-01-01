@@ -9,7 +9,7 @@ export const opencodeAcpAgentDef = {
     const catalog = await opencodeAgentDef.discoverModels(...args);
     if (catalog.freshness !== 'offline-fallback' || catalog.models.length) return catalog;
     // The pilot retains its offline choices without populating the CLI's shared cache.
-    const models = ['anthropic/claude-sonnet-5', 'openai/gpt-5', 'google/gemini-2.5-pro'].map(id => ({ id, label: id }));
+    const models = ['anthropic/claude-sonnet-5', 'openai/gpt-5', 'google/gemini-2.5-pro'].map(id => ({ id, label: id, pricing: 'unknown' as const }));
     return { ...catalog, models: normalizeDiscoveredModels({ models }) };
   },
   resolveDefaultModel: opencodeAgentDef.resolveDefaultModel,
