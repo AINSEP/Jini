@@ -4,7 +4,7 @@ export interface RecordedOutcome {
   readonly reasonCode: string;
 }
 
-const labels = new Map<string, RecordedOutcome['result']>([
+const labels: ReadonlyMap<string, RecordedOutcome['result']> = new Map([
   ['error', 'failed'], ['failed', 'failed'], ['denied', 'refused'], ['refused', 'refused'],
   ['canceled', 'cancelled'], ['cancelled', 'cancelled'], ['interrupted', 'interrupted'],
   ['limited', 'limited'], ['quota_exceeded', 'limited'], ['rate_limited', 'limited'],
