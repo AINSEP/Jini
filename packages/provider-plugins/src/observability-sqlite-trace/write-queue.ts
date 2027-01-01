@@ -310,18 +310,16 @@ function queueAccounting(pending: QueuedWrite[]) {
   return { stats, losses, accountForLoss, handleOverflow, counters };
 }
 
-export function createWriteQueue(options: WriterOptions) {
+function createBatchWriter(options: WriterOptions, isClosing: () => boolean) {
   const pending: QueuedWrite[] = [];
   const incidents = new WeakSet<QueuedWrite>();
   const barrier = createFlushBarrier();
   const link = sharedConnection(options.connect);
   let using: Promise<void> = Promise.resolve();
-  let active: Promise<void> | undefined;
-  let closing: Promise<void> | undefined;
-  let retry: NodeJS.Timeout | undefined;
   let pressure: SqliteTraceFailure | undefined;
   let inFlight = 0;
-  const { stats, losses, accountForLoss, handleOverflow, counters } = queueAccounting(pending);
+  const accounting = queueAccounting(pending);
+  const { stats, losses, accountForLoss } = accounting;
   const quiet = createIdleCheckpoint(() => {
     const db = link.current();
     // Close waits for it, as for `use`, without retaining earlier results.
@@ -356,7 +354,7 @@ export function createWriteQueue(options: WriterOptions) {
       quiet.saved(written);
       await options.afterCommit(opened);
     } catch (cause) {
-      if (!committed && !closing && deferBatch(batch, cause)) return;
+      if (!committed && !isClosing() && deferBatch(batch, cause)) return;
       pressure = undefined;
       // Records that were committed must never be written again.
       const lost = await lostRecords(options, { opened: committed ? undefined : link.current(), batch, cause });
@@ -367,12 +365,34 @@ export function createWriteQueue(options: WriterOptions) {
     }
   }
 
+  function trackUse(result: Promise<unknown>) {
+    // Close waits for it, so the connection is never closed under it.
+    // Retaining the result would chain every prior read onto it.
+    using = Promise.allSettled([using, result]).then(() => {});
+  }
+
+  return {
+    pending, incidents, barrier, link, quiet, writeBatch, accounting, trackUse,
+    get pressure() { return pressure; },
+    get inFlight() { return inFlight; },
+    get using() { return using; },
+  };
+}
+
+export function createWriteQueue(options: WriterOptions) {
+  let active: Promise<void> | undefined;
+  let closing: Promise<void> | undefined;
+  let retry: NodeJS.Timeout | undefined;
+  const writer = createBatchWriter(options, () => !!closing);
+  const { pending, incidents, barrier, link, quiet, writeBatch } = writer;
+  const { stats, losses, handleOverflow, counters } = writer.accounting;
+
   async function drain() {
     while (pending.length !== 0) {
       // Yield between batches even with a synchronous host driver.
       await setImmediate();
       await writeBatch();
-      if (pressure && !closing) {
+      if (writer.pressure && !closing) {
         // A flush reports the end of this attempt. Keep the records charged against capacity.
         retry = setTimeout(resume, 250);
         retry.unref();
@@ -400,7 +420,7 @@ export function createWriteQueue(options: WriterOptions) {
     const limit = incident ? CAPACITY : CAPACITY - INCIDENT_RESERVE;
     // A record offered after shutdown started is as lost as one refused under load.
     // Include in-flight writes so opening a slow database cannot bypass backpressure.
-    if (closing || pending.length + inFlight >= limit) {
+    if (closing || pending.length + writer.inFlight >= limit) {
       return handleOverflow(create, !!closing);
     }
     if (coalesce(pending, create)) {
@@ -421,13 +441,11 @@ export function createWriteQueue(options: WriterOptions) {
     if (closing) return Promise.reject(new Error('The trace is closed.'));
     const result = flush().then(() => {
       // Never let a clear overtake records waiting for a retry.
-      if (pressure) throw pressure;
+      if (writer.pressure) throw writer.pressure;
       return link.open();
     })
       .then(opened => options.serialize(() => useConnection(opened, work, losses, clearHistory)));
-    // Close waits for it, so the connection is never closed under it.
-    // Retaining the result would chain every prior read onto it.
-    using = Promise.allSettled([using, result]).then(() => {});
+    writer.trackUse(result);
     return result;
   }
 
@@ -442,7 +460,7 @@ export function createWriteQueue(options: WriterOptions) {
     close: () => {
       quiet.busy();
       resume();
-      return closing ??= Promise.resolve(active).then(() => using)
+      return closing ??= Promise.resolve(active).then(() => writer.using)
         .then(() => closeConnection(options, { link, unsaved: losses.dropped - losses.persisted }));
     },
   };

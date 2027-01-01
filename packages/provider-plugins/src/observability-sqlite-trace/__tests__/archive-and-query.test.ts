@@ -28,6 +28,7 @@ it('looks up an archived cause through the timeline reader on a read-only connec
       archive.prepare(sql).all(...params) };
     expect(await readTraceTimeline({ db, by: { incidentId: 'ERR-ABCD-1234-ABCD-1234' } })).toEqual({
       traces: [], run: [], events: [{ kind: 'error', error_id: 'ERR-ABCD-1234-ABCD-1234', occurred_at: 100,
+        result: 'failed', reasonCode: 'FAILED',
         operation: 'dispatch', trace_id: 'trace', span_id: null, level: 'error', label: null, message: 'redacted', stack: null, synthetic: 1 }],
       notice: 'Archived incident cause. Conversation events are unavailable.',
     });
