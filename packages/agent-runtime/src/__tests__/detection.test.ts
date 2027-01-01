@@ -34,7 +34,7 @@ vi.mock('node:child_process', () => ({
 }));
 
 import { detectAgents as nativeDetectAgents, detectAgentsStream as nativeDetectAgentsStream, probeAgentModels as nativeProbeAgentModels } from '../detection.js';
-import { normalizeDiscoveredModels } from '../model-discovery.js';
+import { normalizeDiscoveredModels, offlineSnapshot } from '../model-discovery.js';
 import { MODEL_CATALOG_TTL_MS, MODEL_NEGATIVE_TTL_MS } from '../model-discovery.js';
 import { createAgentRuntimeState } from '../runtime-state.js';
 import type { ModelDiscoveryDeps, AcpModelProbe } from '@jini-ai/core/contracts/agents';
@@ -206,7 +206,8 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     const results = await detectAgents({  }, { configuredEnvByAgent: scopedEnv(bin) });
     const cursor = results.find((a) => a.id === 'cursor-agent')!;
     expect(cursor.modelsSource).toBe('fallback');
-    expect(cursor.models.some((m) => m.id === 'auto')).toBe(true);
+    expect(cursor.models).toEqual([]);
+    expect(cursor.defaultModelResolution?.status).toBe('unresolved');
     expect(agentCapabilities.get('cursor-agent')).toEqual({ trust: false });
   });
 
@@ -464,7 +465,8 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     const aider = results.find((a) => a.id === 'aider')!;
     expect(aider.available).toBe(true);
     expect(aider.modelsSource).toBe('fallback');
-    expect(aider.models.some((m) => m.id === 'sonnet')).toBe(true);
+    expect(aider.models).toEqual([]);
+    expect(aider.defaultModelResolution?.status).toBe('unresolved');
   });
 
   it('a failed AMR discovery does not consult a legacy remembered-model profile resolver', async () => {
@@ -901,4 +903,11 @@ describe('detectAgents — fault isolation and option plumbing', () => {
     expect(second).toBe(first);
     expect(probes).toBe(AGENT_DEFS.length);
   });
+});
+
+it.each(['auto', 'sonnet'])('preserves a configured offline alias %s without adding it to other catalogs', id => {
+  const fallback = [{ id, label: id }];
+  const snapshot = offlineSnapshot({ fingerprint: 'configured', now: 1, fallback });
+  expect(snapshot.models.map(model => model.id)).toEqual([id]);
+  expect(offlineSnapshot({ fingerprint: 'other', now: 1, fallback: [] }).models).toEqual([]);
 });
