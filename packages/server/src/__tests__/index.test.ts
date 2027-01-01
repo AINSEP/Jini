@@ -8,8 +8,9 @@ import * as NodeHostBarrel from '../index.js';
  * actually imports (`from '@jini-ai/server'`) really re-exports what this package's docs promise.
  */
 describe('@jini-ai/server barrel', () => {
-  it('re-exports createLocalNodeDaemon', () => {
+  it('re-exports createLocalNodeDaemon and attachGlue', () => {
     expect(typeof NodeHostBarrel.createLocalNodeDaemon).toBe('function');
+    expect(typeof NodeHostBarrel.attachGlue).toBe('function');
   });
 
   it('re-exports the listen-tail pure helpers', () => {
@@ -31,6 +32,7 @@ describe('@jini-ai/server barrel', () => {
       'DEFAULT_DAEMON_BIND_HOST',
       'JINI_PROFILES',
       'LOCAL_DAEMON_PRINCIPAL',
+      'attachGlue',
       'buildDaemonDbOperations',
       'classifyRunFailureForRetry',
       'closeHttpServer',
