@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { fakeDaemonRouteHost } from './fakes/route-host.js';
+import { createRouteTestErrors, fakeDaemonRouteHost } from './fakes/route-host.js';
 import { jsonRequest, serveRoutes } from './fakes/serve-routes.js';
 import { apiKeyRoutes } from '../api-keys.js';
 
@@ -27,4 +27,35 @@ it('authenticates each operation and returns no key fields, hints or upstream me
   expect(results[0]).toContain('Example');
   expect(results[5]).toContain('false');
   expect(JSON.stringify(results)).not.toMatch(/fake-private|9xyz/);
+});
+
+it('keeps rejected submissions out of response bodies, incidents, logs and operation events', async () => {
+  const value = 'fake-private-123456789xyz';
+  const output: unknown[] = [];
+  const host = fakeDaemonRouteHost({}, { recordIncident: incident => output.push(incident) });
+  const { errors } = createRouteTestErrors();
+  const trace = vi.spyOn(errors.observability, 'trackOperation');
+  const incidents = vi.spyOn(errors.reporter, 'record');
+  const logs = (['log','warn','error','info','debug'] as const).map(name =>
+    vi.spyOn(console, name).mockImplementation((...args) => { output.push(args); }));
+  try {
+    const reject = async () => { throw new Error(value); };
+    const authorize = vi.fn(async () => ({ add: reject, replace: reject, list: reject,
+      switchUse: reject, check: reject, remove: reject }));
+    const routes = apiKeyRoutes({ host: { ...host, context: { ...host.context, errors } }, authorize });
+    const serve = serveRoutes({ routes });
+    for (const name of ['add','replace']) {
+      const response = await serve(jsonRequest({ method: 'POST', path: '/api/keys/' + name },
+        { body: { providerId: 'p', id: 'one', value } }));
+      expect(response.ok).toBe(false);
+      output.push(await response.text(), [...response.headers]);
+    }
+    output.push(trace.mock.calls, incidents.mock.calls, host.reports);
+    const serialized = JSON.stringify(output, (_name, item) => item instanceof Error ? item.stack : item);
+    expect(serialized).not.toMatch(/fake-private|12345678|9xyz/);
+  } finally {
+    for (const log of logs) log.mockRestore();
+    trace.mockRestore();
+    incidents.mockRestore();
+  }
 });
