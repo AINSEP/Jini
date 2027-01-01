@@ -2,7 +2,7 @@
 
 632c735c304bad4d0cdda487811a822b701a6e0a
 
-33 of 34 parts reported. 26 reported failures. 4 coverage maps missing or invalid.
+34 of 34 parts reported. 27 reported failures. 4 coverage maps missing or invalid.
 
 Totals cover available workflow maps only. They omit commerce, examples and sources absent from those maps. A dash means no items were counted.
 

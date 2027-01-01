@@ -1,7 +1,7 @@
 {
   "revision": "632c735c304bad4d0cdda487811a822b701a6e0a",
   "parts": 34,
-  "reported": 33,
+  "reported": 34,
   "statuses": [
     {
       "id": "admin-1",
@@ -85,6 +85,11 @@
     },
     {
       "id": "group-5",
+      "buildOutcome": "success",
+      "testOutcome": "failure"
+    },
+    {
+      "id": "group-6",
       "buildOutcome": "success",
       "testOutcome": "failure"
     },
