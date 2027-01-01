@@ -1,4 +1,6 @@
-import { fromThrown, type FailureRecord } from '@jini-ai/core/redaction';
+import { startupFailureEvidence } from './startup-failure-evidence.js';
+export { startupFailureEvidence } from './startup-failure-evidence.js';
+import type { FailureRecord } from '@jini-ai/core/redaction';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import type { SchedulerPort } from './scheduler.js';
 import type { AgentRuntimePort } from './ports/agent-runtime.js';
@@ -95,15 +97,6 @@ export async function waitForStoppingRuns({ tracker, lifecycle, scheduler, conve
   // Promise.resolve also captures a synchronously throwing host port, ensuring timer cleanup.
   const ended = Promise.all(stopping.map(id => Promise.resolve().then(() => lifecycle.waitForTerminal({ runId: id })).then(() => tracker.unregister({ conversationId, runId: id }))));
   try { await Promise.race([ended, timedOut]); } finally { cancelTimer?.(); }
-}
-
-/** Preserve structured launch facts with the text chosen by the startup formatter. */
-export function startupFailureEvidence({ error, reason, runId, code }: {
-  error: unknown; reason: string; runId: string; code: string;
-}, _options = {}): { failure: FailureRecord } {
-  // Only the host formatter decides which text can leave admission.
-  const { vendorMessage: _message, nativeEventText: _text, stderrTail: _tail, ...facts } = fromThrown({ error }, { runId, code, redactCards: true });
-  return { failure: { ...facts, vendorMessage: reason } };
 }
 
 export interface FailingRunLifecycle {

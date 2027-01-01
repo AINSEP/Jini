@@ -1,5 +1,5 @@
 import { settleTracker } from '@jini-ai/core/errors/idioms';
-import { startProcessTrace } from '@jini-ai/platform/process';
+import { readProcessEnvironment, startProcessTrace } from '@jini-ai/platform/process';
 import { probeStops } from './probe-tree.js';
 import type { DetectedAgent } from './types.js';
 import type { ChildProcess } from 'node:child_process';
@@ -46,7 +46,7 @@ export function launchProbe<T extends ChildProcess | { child: ChildProcess }>(
   if (!trace) return launch(env);
   let result: T;
   try {
-    result = launch(trace.traceparent ? { ...(env ?? process.env), TRACEPARENT: trace.traceparent } : env);
+    result = launch(trace.traceparent ? { ...(readProcessEnvironment(env)), TRACEPARENT: trace.traceparent } : env);
   } catch (error) {
     trace.finish({ started: false, code: null, signal: null, stoppedBy: 'self' });
     throw error;
@@ -64,7 +64,7 @@ function watchProbe(result: ChildProcess | { child: ChildProcess }, trace: NonNu
   child.once('close', (code, signal) => {
     const stoppedBy = probeStops.get(child) ?? (child.killed ? 'host' : 'self');
     try {
-      trace.finish({ started: child.pid !== undefined, code, signal, stoppedBy, stderr, secrets: Object.values(env ?? process.env) });
+      trace.finish({ started: child.pid !== undefined, code, signal, stoppedBy, stderr, secrets: Object.values(readProcessEnvironment(env)) });
     } catch { trace.finish({ started: child.pid !== undefined, code, signal, stoppedBy }); }
   });
 }

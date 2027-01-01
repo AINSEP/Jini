@@ -1,4 +1,4 @@
-import { startupFailureEvidence } from '../session-coordination.js';
+import { startupFailureEvidence } from '../startup-failure-evidence.js';
 import { tryRecordFailureReference } from '@jini-ai/core/errors/reporter';
 import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
 import { createAcpServerNotices } from './acp-server-notices.js';
