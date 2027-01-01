@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import { abortable } from "@jini-ai/core/provider-entry";
-import { orFallback } from "@jini-ai/core/errors/idioms";
+import { createConsoleLogger } from "@jini-ai/core/primitives/logger";
+import { bestEffort } from "@jini-ai/core/errors/idioms";
 import { createHash } from "node:crypto";
 import type * as nodeFs from "node:fs/promises";
 import { join } from "node:path";
@@ -52,7 +53,7 @@ async function* stagedChunks(chunks: AsyncIterable<Uint8Array>, signal?: AbortSi
     if (signal.aborted) {
       if (chunks instanceof Readable) chunks.destroy();
       // Async generators queue return() behind a pending next(). Never wait on it during cancellation.
-      void orFallback({ work: () => iterator.return?.(), fallback: undefined, step: 'cancel staged file input' });
+      void bestEffort({ work: () => iterator.return?.(), logger: createConsoleLogger({ prefix: "[staged-file]" }), step: 'cancel staged file input' });
     } else if (!complete) await iterator.return?.();
   }
 }
