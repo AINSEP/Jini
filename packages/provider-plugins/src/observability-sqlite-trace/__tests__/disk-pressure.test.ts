@@ -54,11 +54,13 @@ it('accounts for a locked write and resumes on the next transaction', async () =
   lock.sqlite.exec('BEGIN IMMEDIATE');
   f.report('busy', 100);
   await f.store.flush({});
+  expect(f.sqlite.prepare('SELECT error_id FROM errors').all()).toEqual([]);
+  expect(f.store.droppedWrites({})).toBe(0);
   lock.sqlite.exec('ROLLBACK');
   f.report('rare', 200);
   await f.store.flush({});
-  expect(f.store.droppedWrites({})).toBe(1);
-  expect(f.sqlite.prepare('SELECT error_id FROM errors').all()).toEqual([{ error_id: 'rare' }]);
+  expect(f.store.droppedWrites({})).toBe(0);
+  expect(f.sqlite.prepare('SELECT error_id FROM errors ORDER BY error_id').all()).toEqual([{ error_id: 'busy' }, { error_id: 'rare' }]);
 });
 
 it('a crash after insert but before commit leaves the preceding incident intact', async () => {
@@ -81,9 +83,11 @@ it('counts refused records on a full trace file and can write again after space 
   await f.store.flush({});
   const saved = Number(f.sqlite.prepare('SELECT count(*) AS n FROM errors').get()!.n);
   expect(saved).toBeLessThan(160);
-  expect(f.store.droppedWrites({})).toBe(160 - saved);
+  expect(f.store.droppedWrites({})).toBe(0);
   f.sqlite.exec('PRAGMA max_page_count = 10000');
   f.report('rare', 200);
   await f.store.flush({});
+  expect(f.store.droppedWrites({})).toBe(0);
+  expect(f.sqlite.prepare('SELECT count(*) AS n FROM errors').get()).toEqual({ n: 161 });
   expect(f.sqlite.prepare("SELECT message FROM errors WHERE error_id = 'rare'").get()).toEqual({ message: 'Invoice failed' });
 });
