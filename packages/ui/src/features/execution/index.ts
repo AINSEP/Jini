@@ -84,3 +84,4 @@ export type { CreateExecutionPortOptions, ExecutionProbeTransport } from './http
 
 export { useExecutionCredential } from './react/hooks/use-execution-credential.hooks.js';
 export type { UseExecutionCredentialInput, ExecutionCredentialController, ExecutionCredentialSaveState, ExecutionCredentialView, ExecutionCredentialPatch, ExecutionCredentialPort, ExecutionCredentialEffects } from './react/hooks/use-execution-credential.hooks.js';
+export { useApiKeys } from './react/hooks/use-api-keys.hooks.js';
