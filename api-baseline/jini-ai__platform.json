@@ -6,18 +6,21 @@
    "ActiveTask": "type:f82bf408e2",
    "AssetCache": "interface:aee3a80b89",
    "AssetCacheError": "class:651bda299f",
-   "AssetCacheOptions": "interface:8aa70e6284",
+   "AssetCacheOptions": "interface:897eef9ce0",
    "AssetCacheResult": "interface:c1eab384ad",
    "AtomicCopyFileOptions": "type:393e410f03",
    "AtomicCopyFileResult": "type:b6c23aa8d1",
    "CopyLease": "type:03090bf047",
    "CopyLeaseState": "type:9a9fc5348e",
+   "Delivery": "type:a83837b504",
    "DownloadAttemptResult": "type:da9357f418",
    "DownloadCopyAndClearOptions": "type:a50411f568",
    "DownloadCopyAndClearResult": "type:427696b11f",
    "DownloadLockFile": "type:3d8200ce16",
    "DownloadManifest": "type:13f46a1e33",
    "FetchTimeoutError": "class:db8bb82b49",
+   "GroupMessage": "interface:88b7787d19",
+   "JourneyStep": "interface:d63e7a5bc1",
    "LOCK_DIR": "variable:1a38664c5e",
    "LocalBlobStorage": "class:cea4327f4d",
    "MANAGED_DOWNLOAD_ERROR_CODES": "variable:f7ffe4f467",
@@ -33,6 +36,9 @@
    "ManagedDownloadRegistry": "type:e9b1d0b900",
    "ManagedDownloadRegistryOptions": "type:87fd072c00",
    "ManagedDownloadResult": "type:45da865241",
+   "MessageChannel": "type:252c61a479",
+   "MessageHost": "interface:3279aa9134",
+   "MessageJourney": "interface:bb11c83b49",
    "NormalizedTarget": "type:01f70e67d8",
    "PARTIAL_DIR": "variable:a5265f4011",
    "ProcessUsage": "type:9729fdec08",
@@ -60,25 +66,37 @@
    "SigV4Credentials": "interface:951ac1d865",
    "SignSigV4Input": "interface:11bab35255",
    "SignSigV4Result": "interface:0aa0d21120",
+   "SmsDeliveryDependencies": "interface:976a5cca64",
+   "SmsDeliveryResult": "type:ea80905f5e",
+   "SmsEngineHost": "interface:4c0df1e46c",
+   "SmsMessage": "interface:a08d782236",
+   "SmsProvider": "type:ec8f91753e",
+   "SmsTransportResult": "type:ab3bd75243",
    "StoreSentinel": "type:1ceb107970",
    "applySandboxRuntimeEnv": "function:d140fe9a89",
    "assertSafePublicUrl": "function:1c5a8e794d",
    "assetCacheKey": "function:cb21ad78e6",
    "assetCacheRewriteUrl": "function:36706935c8",
    "atomicCopyFile": "function:42f5c26dd4",
+   "attachCliSession": "function:0e41857692",
    "createAssetCache": "function:2cf39abce4",
    "createAssetCacheDispatcher": "function:faeb6d5d2d",
    "createCommandInvocation": "function:9b016d8d79",
    "createDeadlineSignal": "function:2cd572f392",
+   "createGroupSender": "function:a5e40fd65e",
    "createManagedDownloadRegistry": "function:4ddca8c629",
+   "createMessageJourneys": "function:c2c72d3518",
    "createPackageManagerInvocation": "function:d003f8ef99",
    "createProcessStampArgs": "function:3a3d1c1a64",
+   "createSmsDelivery": "function:132f5b69b0",
+   "createSmsEngine": "function:30dcfcfc55",
    "createTerminalService": "function:dc42b02aff",
    "createValidatingLookup": "function:910a0f0f3f",
    "defaultManagedDownloadRegistry": "variable:e1e2c2850f",
    "downloadCopyAndClear": "function:12b9feca82",
    "ensureSandboxRuntimeDirs": "function:14ebe8a02c",
    "ensureSpawnHelperExecutable": "function:1f2618e168",
+   "estimateSms": "function:329dfe27d8",
    "execCommandViaLoginShell": "function:ca49b3ad1e",
    "execFileBuffered": "function:ff5032b740",
    "execFileBufferedBytes": "function:dd0c8398c3",
@@ -126,9 +144,11 @@
    "spawnPipedProcess": "function:730346b380",
    "stopProcesses": "function:ad01b19702",
    "terminalSessionState": "function:857e17ecd8",
+   "twilioSmsProvider": "function:fa38ec97dd",
    "waitForHttpOk": "function:6a35e503cb",
    "waitForHttpText": "function:7f63bc5e7c",
-   "waitForProcessExit": "function:2fc69c98e9"
+   "waitForProcessExit": "function:2fc69c98e9",
+   "windowsSystemTool": "function:ba15c8e695"
   }
  },
  "./asset-cache": {
@@ -136,7 +156,7 @@
   "symbols": {
    "AssetCache": "interface:aee3a80b89",
    "AssetCacheError": "class:651bda299f",
-   "AssetCacheOptions": "interface:8aa70e6284",
+   "AssetCacheOptions": "interface:897eef9ce0",
    "AssetCacheResult": "interface:c1eab384ad",
    "CACHEABLE_MEDIA_EXT": "variable:b4281b85c4",
    "assertSafePublicUrl": "function:1c5a8e794d",
@@ -243,9 +263,10 @@
    "createDurableJsonFile": "function:24c994a1f4",
    "createFileAtomicAsync": "function:d430859b0e",
    "createGuardedFileReader": "function:f07bce619d",
-   "createMarkedDirectoryStore": "function:1e2e7206f2",
+   "createLaunchTempDirectory": "function:38d107737c",
+   "createMarkedDirectoryStore": "function:a6937f16f9",
    "createNodeAtomicFilesystem": "function:f3d24de958",
-   "createNodeDirectoryWorkspace": "function:6529d1e650",
+   "createNodeDirectoryWorkspace": "function:e39482e494",
    "createNodeDurableJsonPorts": "function:a2aeabb422",
    "createNodeGuardedReaderFilesystem": "function:812c428807",
    "createStagedFileAdapter": "function:7803eb9582",
@@ -265,6 +286,7 @@
    "readRecentDirectories": "function:5adee464a3",
    "readReviewedFile": "function:aa936d8ad9",
    "reconcileDirectoryRelocations": "function:9e1156c50d",
+   "recordLaunchTempOwner": "function:303326adc0",
    "rememberRecentDirectory": "function:205ff84fb0",
    "removeDirectoryTree": "function:85341c2094",
    "removePathBestEffort": "function:b1253932d5",
@@ -275,6 +297,7 @@
    "reviewedFileIdentity": "function:1597ad17f5",
    "salvageJsonPrefix": "function:5646cd75b3",
    "selectWorkspaceDirectory": "function:d0c7255409",
+   "sweepLaunchTempDirectories": "function:eac2a3abda",
    "sweepOwnedTempRoots": "function:bcf921bcd7",
    "syncDirectoryBestEffort": "function:06d0774478",
    "updateDurableJsonFiles": "function:1f70dfc12b",
@@ -399,7 +422,8 @@
    "UrlPolicy": "type:efbcf62928",
    "downloadPinnedRelease": "function:1e546b6b8d",
    "installPinnedRelease": "function:e6b24ba5bd",
-   "removeInstallLeftovers": "function:07b7b8465e"
+   "removeInstallLeftovers": "function:07b7b8465e",
+   "selectOpenCodeFiles": "function:bb165e4fa1"
   }
  },
  "./mail": {
@@ -412,6 +436,7 @@
    "DeliveryReadinessPolicy": "interface:d1cf0da859",
    "EmailAddress": "interface:42e39800b7",
    "EmailAttachment": "interface:511439219c",
+   "EmailAutomationSummary": "interface:70850eab83",
    "EmailBinding": "interface:b15c4af70f",
    "EmailBindingInput": "interface:5a0d8f4272",
    "EmailReadiness": "interface:5075a9a143",
@@ -584,6 +609,7 @@
    "isMailRateLimited": "function:904be0dfd5",
    "isPurposeGateOpen": "function:aaad8379c3",
    "laneForPurpose": "function:cbad71a6cf",
+   "listEmailAutomations": "function:8042b58127",
    "listEmailSources": "function:723925a7a0",
    "listMailActivity": "function:aa549138b8",
    "listMailSuppressions": "function:89c73e22b6",
@@ -595,7 +621,8 @@
    "parseMailProviderSetupProperty": "function:b58aae79f9",
    "parseSmtpEndpoint": "function:524a9e5457",
    "planMailSuppressionRemoval": "function:5f8de64be1",
-   "prepareSenderEmail": "function:bb440b969e",
+   "prepareSenderEmail": "function:d0c75e4672",
+   "prepareTriggeredSenderEmail": "function:ac676635d0",
    "readMailActivityId": "function:3e9cc3dd5f",
    "readMailActivityQuery": "function:076930f92c",
    "readMailCursor": "function:1b8e7b1664",
@@ -693,8 +720,10 @@
    "EmailSenderRegistry": "type:b1e4784b23",
    "PreparedSenderEmail": "interface:635ea94f0b",
    "createEmailSenderRegistry": "function:fddea11703",
+   "listEmailAutomations": "function:8042b58127",
    "listEmailSources": "function:723925a7a0",
-   "prepareSenderEmail": "function:bb440b969e"
+   "prepareSenderEmail": "function:d0c75e4672",
+   "prepareTriggeredSenderEmail": "function:ac676635d0"
   }
  },
  "./mail/smtp": {
@@ -733,7 +762,7 @@
    "MailTestSendLimiter": "interface:74e3d4ca3d",
    "MailTestSendPlan": "interface:18922032e7",
    "MailTestSendRefusal": "type:a8e635ca02",
-   "MailTestSendResult": "type:cb3d29523f",
+   "MailTestSendResult": "type:ede051e484",
    "createMailTestSendLimiter": "function:07487e13d2",
    "planMailTestSend": "function:70fe016d42",
    "readTestRecipient": "function:575201c5b1",
@@ -799,6 +828,13 @@
    "readMediaObjectStoreSetting": "function:45ffe9b1e7"
   }
  },
+ "./open-browser": {
+  "types": "./dist/open-browser.d.ts",
+  "symbols": {
+   "OpenBrowserResult": "type:b2b4d8db9d",
+   "openBrowser": "function:d2fec6cb04"
+  }
+ },
  "./process": {
   "types": "./dist/process.d.ts",
   "symbols": {
@@ -806,8 +842,16 @@
    "ChildStopFailure": "type:abcd2a2a18",
    "ChildStopOptions": "interface:b9f9fe48ff",
    "ChildStopRequired": "interface:8cf0eba312",
+   "HelperChild": "type:c04d4b572b",
+   "HelperProcessLoss": "type:ffcd03a91a",
+   "HelperProcessState": "type:19f01aa9b3",
+   "HelperProcessSupervisor": "interface:358815f56f",
+   "HelperProcessSupervisorOptions": "interface:b90b631c6d",
+   "HelperProcessSupervisorPorts": "interface:2219bc2454",
    "LaunchOptions": "interface:aaa7aa035a",
    "LaunchedChild": "interface:ffd0ca615c",
+   "NativeProgramProvider": "interface:12c09f6902",
+   "NativeProgramProviderOptions": "interface:2d7b847e07",
    "ParentWatchdogEvent": "type:148045626f",
    "ParentWatchdogPorts": "interface:b18c5dac7b",
    "ProcessPrivateMemory": "type:d8e82a4a5c",
@@ -817,7 +861,7 @@
    "ProgramFailure": "class:079621343a",
    "ProgramInput": "interface:d892540c71",
    "ProgramRefusal": "class:d2b964d5a1",
-   "ProgramRequest": "interface:102a43e3b5",
+   "ProgramRequest": "interface:ca1ab38551",
    "ProgramRun": "interface:1af9785c9d",
    "QUIT_SIGNALS": "variable:658d51cb42",
    "SpawnProcessRequest": "type:b605501d11",
@@ -827,33 +871,43 @@
    "TreeStopOptions": "interface:c94df0af1e",
    "WatchParentDeathOptions": "interface:1fe47d1de4",
    "bindProcessFatalEvents": "function:d731e863f0",
+   "createHelperProcessSupervisor": "function:95e123d702",
+   "createLaunchTempDirectory": "function:38d107737c",
    "createProcessStampArgs": "function:3a3d1c1a64",
+   "engineLiveness": "function:1a81764665",
    "installProcessFatalHandlers": "function:ef89d1a234",
    "isProcessAlive": "function:854bda5a81",
+   "isProcessZombie": "function:9d3e23a8d5",
    "launchChild": "function:837a2fe029",
    "listProcessSnapshots": "function:c1a4497271",
    "listProcessUsage": "function:730b6a2d80",
    "matchesProcessStamp": "function:4c291e931c",
    "matchesStampedProcess": "function:2d25811f92",
+   "openNativeProgramProvider": "function:933e51722e",
    "parseProcessFootprint": "function:b8ab3fe758",
    "readFlagValue": "function:22f3b34eb6",
    "readProcessCensus": "function:bda426effe",
+   "readProcessEnvironment": "function:a81200acb2",
    "readProcessStamp": "function:3b56d37ccb",
    "readProcessStampFromCommand": "function:e12c66e259",
+   "recordLaunchTempOwner": "function:303326adc0",
    "runProgram": "function:3ac9252c63",
    "sampleProcessPrivateMemory": "function:c1747bb417",
+   "signalChildProcessTree": "function:d8ea8a14b9",
    "spawnBackgroundProcess": "function:d7f8c00a98",
    "spawnLoggedProcess": "function:aa1c26c4b8",
    "spawnPipedProcess": "function:730346b380",
    "startOwnParentWatchdog": "function:a293973fa1",
+   "startProcessTrace": "function:bd1d0c2508",
    "stopAll": "function:30dd3c4d04",
    "stopDetachedProcessTree": "function:84bf464c3d",
    "stopLaunchedChild": "function:0c5154cab3",
    "stopProcessTree": "function:ef9797f739",
    "stopProcesses": "function:ad01b19702",
    "stopSpawnedChild": "function:b040e60bc4",
+   "sweepLaunchTempDirectories": "function:eac2a3abda",
    "waitForProcessExit": "function:2fc69c98e9",
-   "watchEngineLiveness": "function:cbe3265fa3",
+   "watchEngineLiveness": "function:d2515c1839",
    "watchParentAndExit": "function:aa8c234bee",
    "watchParentDeath": "function:a83eb50dda"
   }
@@ -876,6 +930,11 @@
  "./retention": {
   "types": "./dist/retention/index.d.ts",
   "symbols": {
+   "NON_CRITICAL_RETENTION_DEFAULT_DAYS": "variable:cabb636a7b",
+   "NON_CRITICAL_RETENTION_MAX_DAYS": "variable:b5e326b059",
+   "NonCriticalRetentionCategory": "type:d2c22dad4e",
+   "NonCriticalRetentionSettings": "interface:4beaf92d5b",
+   "NonCriticalRetentionStore": "interface:22c6effa36",
    "RetentionMeasurement": "interface:3ea146e449",
    "RetentionPassResult": "type:7f431e55cb",
    "RetentionPolicy": "interface:890b352e8c",
@@ -887,10 +946,18 @@
    "StorageTally": "interface:84d73b99b3",
    "StorageTarget": "interface:623a8fe5cd",
    "StorageTreeFs": "interface:9bf099a22a",
+   "TerminalQueueStore": "interface:9af0db528a",
+   "TerminalQueueStores": "type:ac112da9d7",
    "createCleanupPreviewStore": "function:be1d52ddbf",
+   "createNonCriticalRetentionPolicies": "function:e3b0e3d675",
    "createRetentionRunner": "function:f091027fb8",
+   "createTerminalQueueRetentionPolicies": "function:1be65f4a19",
    "measureStorageTree": "function:308207e10a",
-   "nodeStorageTreeFs": "variable:88fd038cce"
+   "nodeStorageTreeFs": "variable:88fd038cce",
+   "nonCriticalRetentionConfirmation": "variable:a4986b6df4",
+   "nonCriticalRetentionDefinitions": "variable:96497115a2",
+   "nonCriticalRetentionNamespace": "variable:574e7ac581",
+   "validateNonCriticalRetentionDays": "function:fc8d99f580"
   }
  },
  "./retention/routes": {
@@ -938,8 +1005,8 @@
  "./sandbox/macos": {
   "types": "./dist/sandbox/macos.d.ts",
   "symbols": {
-   "MacSandboxOptions": "interface:15e6e1970a",
-   "ProfilePaths": "type:04e992a608",
+   "MacSandboxOptions": "interface:7a59f04f27",
+   "ProfilePaths": "type:5a69e4e978",
    "literal": "function:8044ae802a",
    "macProfile": "function:394858a0e2",
    "macSandbox": "function:da3227c11c"
@@ -949,7 +1016,7 @@
   "types": "./dist/secrets/index.d.ts",
   "symbols": {
    "AesGcmSecretSealer": "class:6fb67c1031",
-   "CREDENTIAL_MESSAGES": "variable:29e32e3172",
+   "CREDENTIAL_MESSAGES": "variable:72bccabad4",
    "CREDENTIAL_TOKEN_LIMIT": "variable:807c0c141d",
    "CredentialInputError": "class:db5a7ebd8b",
    "CredentialMessageId": "type:f61c608ece",
@@ -1035,7 +1102,7 @@
  "./secrets/credential-token": {
   "types": "./dist/secrets/credential-token.d.ts",
   "symbols": {
-   "CREDENTIAL_MESSAGES": "variable:29e32e3172",
+   "CREDENTIAL_MESSAGES": "variable:72bccabad4",
    "CREDENTIAL_TOKEN_LIMIT": "variable:807c0c141d",
    "CredentialInputError": "class:db5a7ebd8b",
    "CredentialMessageId": "type:f61c608ece",
@@ -1156,7 +1223,7 @@
  "./secrets/root-key/ordered-keyring": {
   "types": "./dist/secrets/root-key/ordered-keyring.d.ts",
   "symbols": {
-   "bindSiteKeyrings": "function:9825cc5d00",
+   "bindSiteKeyrings": "function:e78a7a0e30",
    "createOrderedSiteKeyring": "function:72c529f96a",
    "isNoSiteKeyError": "function:b628747b18"
   }
@@ -1211,6 +1278,12 @@
   "symbols": {
    "createRandomUuidGenerator": "function:433496c2df",
    "createSystemClock": "function:a87749e5f5"
+  }
+ },
+ "./testing/chromium": {
+  "types": "./dist/chromium-fixture.d.ts",
+  "symbols": {
+   "createChromiumFixture": "function:c79c5236c1"
   }
  },
  "./toolchain": {

@@ -22,6 +22,7 @@ export interface ToolDeclaration {
 }
 export interface CommandScan {
   tools: ToolDeclaration[];
+  hosted?: Map<string, string[]>;
   /** Source declarations seen: manifest entries plus TypeScript sites. */
   declarations: number;
   /** Sites whose id or text only a running host knows, as `file:line`. */
@@ -216,6 +217,22 @@ function isPluginServerTool(node: ts.ObjectLiteralExpression): boolean {
   return names.has('name') && names.has('description') && (names.has('inputSchema') || names.has('properties'));
 }
 
+// A host assigns the command id at mount time. Publish the tool under its factory's
+// package entry instead of inventing a command that a caller could never invoke.
+function recordHostedTool(node: ts.ObjectLiteralExpression, file: string, scan: CommandScan): boolean {
+  if (file !== 'packages/agent-plugins/src/connect/api-keys.ts') return false;
+  const fn = ts.findAncestor(node, ts.isFunctionLike);
+  const name = property(node, 'name');
+  const description = property(node, 'description');
+  if (!fn || functionName(fn) !== 'createApiKeyTools' || !name || !ts.isIdentifier(name)
+    || name.text !== 'toolId' || !description || !ts.isStringLiteral(description) || !description.text.trim()) return false;
+  const hosted = scan.hosted ??= new Map();
+  const entry = '@jini-ai/agent-plugins/connect';
+  if (hosted.has(entry)) return false;
+  hosted.set(entry, [`createApiKeyTools (host-defined id): ${description.text}`]);
+  return true;
+}
+
 export function sourceCommands(repoRoot: string): CommandScan {
   const reader = new StaticReader(workspaceResolver(publicPackages({ repoRoot })));
   const paths = listSourceFiles({ dir: join(repoRoot, 'packages') }, { includeJavaScript: true }).sort()
@@ -241,7 +258,7 @@ export function sourceCommands(repoRoot: string): CommandScan {
     const start = Date.now(); if (process.env.TRACE) process.stderr.write(file + " " + node.getStart() + " ");
     const reads = siteReads(node, context);
     if (process.env.TRACE) process.stderr.write((Date.now() - start) + "ms\n");
-    if (!reads.length) scan.unread.push({ file, line: tree.getLineAndCharacterOfPosition(node.getStart()).line + 1 });
+    if (!reads.length && !recordHostedTool(node, file, scan)) scan.unread.push({ file, line: tree.getLineAndCharacterOfPosition(node.getStart()).line + 1 });
     scan.tools.push(...reads.map(read => ({ ...read, file })));
   }
   return scan;

@@ -24,7 +24,7 @@
   "symbols": {
    "AgentPluginLifecycleCandidate": "interface:e6e444f9c7",
    "AgentPluginLifecycleFields": "interface:90fd709c6f",
-   "AgentPluginRowCandidate": "interface:4bc0477c35",
+   "AgentPluginRowCandidate": "interface:863355f585",
    "AgentPluginRowFields": "type:393006e35d",
    "agentPluginLifecycleFields": "function:91e364c60b",
    "agentPluginRowFields": "function:c393789dc8"
@@ -274,7 +274,7 @@
  "./admin-http/routes/assistant/delete-execution-credential": {
   "types": "./dist/admin-http/routes/assistant/delete-execution-credential.d.ts",
   "symbols": {
-   "assistantDeleteExecutionCredentialRoute": "variable:91c8d49c8b"
+   "assistantDeleteExecutionCredentialRoute": "variable:736ac647ce"
   }
  },
  "./admin-http/routes/assistant/delete-site-credential": {
@@ -329,7 +329,7 @@
  "./admin-http/routes/assistant/get-execution-credential": {
   "types": "./dist/admin-http/routes/assistant/get-execution-credential.d.ts",
   "symbols": {
-   "assistantGetExecutionCredentialRoute": "variable:d9ed67c60b"
+   "assistantGetExecutionCredentialRoute": "variable:6d15c7a861"
   }
  },
  "./admin-http/routes/assistant/get-settings": {
@@ -635,12 +635,12 @@
   "types": "./dist/admin-http/routes/external-mcp/oauth.d.ts",
   "symbols": {
    "createExternalMcpBrowserSignInRoute": "function:330ff7a06f",
-   "externalMcpBrowserSignInRoute": "variable:c76092eecb",
-   "externalMcpOAuthConnectRoute": "variable:7120d97c75",
-   "externalMcpOAuthPollRoute": "variable:30a5c0fa19",
-   "externalMcpSharedListRoute": "variable:8ac277540c",
-   "externalMcpSharedLocalRoute": "variable:23b8e62933",
-   "externalMcpSharedSelectRoute": "variable:75cff69357",
+   "externalMcpBrowserSignInRoute": "variable:007ebd3b58",
+   "externalMcpOAuthConnectRoute": "variable:e60d5a14ff",
+   "externalMcpOAuthPollRoute": "variable:789f242c6d",
+   "externalMcpSharedListRoute": "variable:2dbeaf7587",
+   "externalMcpSharedLocalRoute": "variable:aab0eb883f",
+   "externalMcpSharedSelectRoute": "variable:a29660b495",
    "registerExternalMcpOAuthConnectRoutes": "function:2041aa3d58",
    "registerExternalMcpOAuthPollRoute": "function:63a1f69bed"
   }
@@ -684,6 +684,7 @@
  "./admin-http/routes/external-mcp/tool-approvals": {
   "types": "./dist/admin-http/routes/external-mcp/tool-approvals.d.ts",
   "symbols": {
+   "bindExternalMcpToolApprovalStore": "function:ffd7aafa48",
    "externalMcpToolApprovalRevokeRoute": "variable:f1f6c3bf41",
    "externalMcpToolApprovalsListRoute": "variable:e14be8baba"
   }
@@ -1030,9 +1031,9 @@
  "./admin-http/routes/media/upload": {
   "types": "./dist/admin-http/routes/media/upload.d.ts",
   "symbols": {
-   "MediaUploadInput": "interface:8508f70c96",
+   "MediaUploadInput": "interface:d64c9a33e9",
    "MediaUploadRouteDeps": "interface:524ca45f05",
-   "UploadRequestFields": "interface:e1144a1b35",
+   "UploadRequestFields": "interface:eea66cb25f",
    "mediaUploadRoute": "variable:01fc58c63b"
   }
  },
@@ -1096,7 +1097,7 @@
    "MemberRequestMagicLinkRouteDeps": "interface:9858a49659",
    "MemberRequestSignInLinkFn": "type:83aeb1b068",
    "MemberSignInLinkResult": "interface:f7084bf974",
-   "memberRequestMagicLinkRoute": "variable:3e90e3c9ed"
+   "memberRequestMagicLinkRoute": "variable:22de0c885b"
   }
  },
  "./admin-http/routes/members/shared": {
@@ -1195,7 +1196,7 @@
  "./admin-http/routes/newsletter/create-subscription": {
   "types": "./dist/admin-http/routes/newsletter/create-subscription.d.ts",
   "symbols": {
-   "newsletterCreateSubscriptionRoute": "variable:40f5f38704"
+   "newsletterCreateSubscriptionRoute": "variable:1c2077092d"
   }
  },
  "./admin-http/routes/newsletter/get-campaign": {
@@ -1249,7 +1250,7 @@
  "./admin-http/routes/newsletter/resend-confirmation": {
   "types": "./dist/admin-http/routes/newsletter/resend-confirmation.d.ts",
   "symbols": {
-   "newsletterResendConfirmationRoute": "variable:eb5704f9b4"
+   "newsletterResendConfirmationRoute": "variable:ec9f14cea5"
   }
  },
  "./admin-http/routes/newsletter/resume-campaign": {
@@ -1350,8 +1351,8 @@
    "registerPluginInstallRoutes": "function:33e2da9fb7",
    "respondInstallFailure": "function:ce1212d525",
    "zipParserRefusal": "function:d17905ade3",
-   "zipPluginInstallPreviewRoute": "variable:b28bac4f57",
-   "zipPluginInstallRoute": "variable:93522f9a89"
+   "zipPluginInstallPreviewRoute": "variable:a1d307a052",
+   "zipPluginInstallRoute": "variable:088356f025"
   }
  },
  "./admin-http/routes/plugins/list": {
@@ -1380,16 +1381,19 @@
  "./admin-http/routes/plugins/provider-settings": {
   "types": "./dist/admin-http/routes/plugins/provider-settings.d.ts",
   "symbols": {
-   "ProviderSettingsCard": "interface:c973ee3171",
+   "PROVIDER_SETTINGS_CONFLICT": "variable:ec9a1d1e5c",
+   "ProviderSettingsCard": "interface:6eca8bc0d5",
    "ProviderSettingsCardField": "interface:40465ea64d",
    "ProviderSettingsRecord": "interface:1f3f04c203",
    "ProviderSettingsRouteDeps": "interface:c9bf7b502c",
    "ProviderSettingsSaveArgs": "interface:88721e7709",
-   "ProviderSettingsSaveInput": "type:8b6eec40c4",
+   "ProviderSettingsSaveInput": "type:c529adeff8",
+   "ProviderSettingsSaveRequest": "interface:d6a9f913b2",
    "ProviderSettingsSaveResult": "type:eef6219fe7",
    "ProviderSettingsStore": "interface:390e589f96",
    "pluginProviderSettingsGetRoute": "variable:795feec07c",
-   "pluginProviderSettingsSaveRoute": "variable:c6c213294c"
+   "pluginProviderSettingsSaveRoute": "variable:d40ab05987",
+   "providerSettingsRevision": "function:617765e66e"
   }
  },
  "./admin-http/routes/plugins/set-enabled": {
@@ -1406,7 +1410,7 @@
   "symbols": {
    "PluginUninstallErrors": "interface:08f624a559",
    "PluginUninstallInput": "interface:dd8f1efb7d",
-   "PluginUninstallRouteDeps": "interface:0e277aee44",
+   "PluginUninstallRouteDeps": "interface:877ab82734",
    "pluginUninstallRoute": "variable:0b36248f86"
   }
  },
@@ -1442,8 +1446,12 @@
  "./admin-http/routes/posts/get-by-id": {
   "types": "./dist/admin-http/routes/posts/get-by-id.d.ts",
   "symbols": {
+   "PostDocumentHistoryRouteDeps": "interface:1ab00856e5",
    "PostGetRouteDeps": "interface:ea1c56353a",
-   "postGetRoute": "variable:a922bfedc2"
+   "postDocumentHistoryRoute": "variable:1ee9492cc7",
+   "postGetRoute": "variable:a922bfedc2",
+   "postVersionRoute": "variable:a5b9a7ede7",
+   "postVersionsRoute": "variable:fca1a532b4"
   }
  },
  "./admin-http/routes/posts/list": {
@@ -1464,8 +1472,8 @@
   "symbols": {
    "AuthorizedTemplatePreviewInput": "interface:6e5e01f40a",
    "TemplatePreviewRoute": "interface:3ec9c747ff",
-   "TemplatePreviewRouteDeps": "interface:d707122d3e",
-   "renderAuthorizedTemplatePreview": "function:fe2240e636",
+   "TemplatePreviewRouteDeps": "interface:5d501cf31c",
+   "renderAuthorizedTemplatePreview": "function:9a78f50aac",
    "templatePreviewGetRoute": "variable:80e1803b67",
    "templatePreviewPostRoute": "variable:e3e4bbdd05"
   }
@@ -1495,8 +1503,18 @@
  "./admin-http/routes/posts/update": {
   "types": "./dist/admin-http/routes/posts/update.d.ts",
   "symbols": {
+   "PostDocumentRestoreRouteDeps": "interface:0815079526",
    "PostUpdateRouteDeps": "interface:27f24dfd5d",
-   "postUpdateRoute": "variable:957e40c957"
+   "postDocumentRestoreRoute": "variable:a94955dc84",
+   "postUpdateRoute": "variable:957e40c957",
+   "postVersionRestoreRoute": "variable:1d848f8176"
+  }
+ },
+ "./admin-http/routes/posts/versions": {
+  "types": "./dist/admin-http/routes/posts/versions.d.ts",
+  "symbols": {
+   "postVersionRoute": "variable:a5b9a7ede7",
+   "postVersionsRoute": "variable:fca1a532b4"
   }
  },
  "./admin-http/routes/presentation/get": {
@@ -1553,7 +1571,7 @@
    "BlobGetBody": "interface:95e1535162",
    "BlobGetRouteDeps": "interface:1be73e990d",
    "BlobGetSource": "interface:7f72a4e684",
-   "blobGetRoute": "variable:33afcc6326"
+   "blobGetRoute": "variable:58e80b8c8e"
   }
  },
  "./admin-http/routes/publish-content/blob-put": {
@@ -1580,6 +1598,7 @@
    "ValidatedBundle": "interface:104698621c",
    "ValidatedBundleEntity": "type:7ffb3556fd",
    "bundleCreateRoute": "variable:4cc7521986",
+   "stageAuthorizedPublishBundle": "function:2b54921544",
    "validateBundleBody": "function:6806968422"
   }
  },
@@ -1689,7 +1708,7 @@
   "symbols": {
    "MappedErrorClass": "type:442df2fe21",
    "RouteRefusal": "interface:0672c9f6d1",
-   "createMappedErrorResponse": "function:b79e7a9454",
+   "createMappedErrorResponse": "function:05c6e0dc48",
    "knownMappedErrorResponse": "function:1457526b34",
    "mapRouteErrors": "function:750cfd4a12",
    "mappedErrorResponse": "function:1e72cdd462"
@@ -1864,7 +1883,7 @@
    "createNamespaceResolver": "function:250ed1beef",
    "openSettingsEventsRequest": "function:c4a239107a",
    "registerSettingsEventsRoute": "function:8ff7fb8410",
-   "settingsEventsRoute": "variable:1aede9c204",
+   "settingsEventsRoute": "variable:1bbfb60baf",
    "sseWriteHeadHeaders": "function:35f43397f1"
   }
  },
@@ -2037,6 +2056,15 @@
    "skillUninstallRoute": "variable:aa5386622b"
   }
  },
+ "./admin-http/routes/skills/update": {
+  "types": "./dist/admin-http/routes/skills/update.d.ts",
+  "symbols": {
+   "SkillUpdateApplyRouteDeps": "interface:fbf38c9ee1",
+   "SkillUpdateCheckRouteDeps": "interface:dbd526e571",
+   "skillUpdateApplyRoute": "variable:afa4be830c",
+   "skillUpdateCheckRoute": "variable:a6280d6130"
+  }
+ },
  "./admin-http/routes/system/assistant-daemon": {
   "types": "./dist/admin-http/routes/system/assistant-daemon.d.ts",
   "symbols": {
@@ -2164,6 +2192,7 @@
    "MailActivityFailureDeps": "interface:b9848a468d",
    "MailActivityGetRouteDeps": "interface:7b9dc1b06c",
    "MailActivityListRouteDeps": "interface:2a7fc98b7d",
+   "MailAutomationsRouteDeps": "interface:af0509f838",
    "MailCaptureClearBinding": "interface:a908f8fe10",
    "MailCaptureClearRouteDeps": "interface:f89305babd",
    "MailFeedbackRouteDeps": "interface:1407fe39de",
@@ -2174,6 +2203,7 @@
    "MailUsesRouteDeps": "interface:a3f40f4b98",
    "mailActivityGetRoute": "variable:d1b1e6f72b",
    "mailActivityListRoute": "variable:5c46e3e2f2",
+   "mailAutomationsRoute": "variable:57805f96c6",
    "mailCaptureClearRoute": "variable:7b1c1822d8",
    "mailFeedbackRoute": "variable:1ee059aeb6",
    "mailSuppressionRemoveRoute": "variable:23f74a3a97",
@@ -2382,7 +2412,7 @@
    "parseOwnerSetupBody": "function:6efcb42c4e",
    "parseSiteImportListQuery": "function:76c1f0e322",
    "readSiteImportOwner": "function:f2c51f129b",
-   "registerSiteImportRoutes": "function:7784c2c5d3",
+   "registerSiteImportRoutes": "function:f05b1dce6b",
    "siteImportListRouteSpec": "variable:565fa04fb5",
    "uploadBusyReply": "function:ce9e8cb68d",
    "workspaceUnavailableReply": "function:7380d737a0"
@@ -2450,7 +2480,7 @@
    "sourceControlCreateRoute": "variable:dbbfee37e1",
    "sourceControlDeleteRoute": "variable:c42595e1cb",
    "sourceControlListRoute": "variable:321f64b9fb",
-   "sourceControlProvidersRoute": "variable:46be816bb1",
+   "sourceControlProvidersRoute": "variable:8853f8d58e",
    "sourceControlUpdateRoute": "variable:4ee18052fd"
   }
  },
@@ -2889,7 +2919,7 @@
   "symbols": {
    "WORKSPACES_PATH": "variable:cc55d954b4",
    "WORKSPACE_MANAGE_PERMISSION": "variable:532171f7b7",
-   "WorkspaceAdminRouteDeps": "interface:e915878f48",
+   "WorkspaceAdminRouteDeps": "interface:75b0032a05",
    "WorkspaceRoutePrincipal": "interface:4983ad437d",
    "authorizeWorkspaceManage": "function:63cd42a7f0",
    "workspaceClientFacingRefusal": "function:b6d7f9ddad",
@@ -2945,7 +2975,7 @@
    "AssetApprovalToolHandler": "type:1ca2ddf4f0",
    "AssetBatchApproval": "interface:4e8d3e3e17",
    "FILES_COPY_LIMITS": "variable:00f3904a2c",
-   "FilesCopyToolDeps": "interface:d6e24bfdc8",
+   "FilesCopyToolDeps": "interface:e371c35179",
    "buildFilesCopyAgentToolCatalog": "function:241ff9c998",
    "buildFilesCopyRegistrations": "function:3f773b22b7",
    "contributeFilesCopyTools": "function:b8576a2302",
@@ -3000,7 +3030,7 @@
    "CommentThreadNode": "interface:327c016277",
    "CommentTransactionRunner": "type:ddd9a275fe",
    "CommentVersionConflictError": "class:fc476dad74",
-   "CommentWriteService": "interface:c531f68492",
+   "CommentWriteService": "interface:e85156074c",
    "CommentWriteServiceDeps": "interface:386a129e4a",
    "CommentsApprovalDescription": "interface:95e6cdaddb",
    "CommentsApprovalHandler": "interface:08a26c9e63",
@@ -3191,7 +3221,7 @@
    "LifecycleDispatchDeps": "interface:538c954b37",
    "LifecycleTransitionInput": "interface:ac39e84c9a",
    "NoopContentTypeIndexProvisioner": "class:fbf0076633",
-   "OutboxPort": "interface:c3388e2007",
+   "OutboxPort": "interface:1c094bb7b3",
    "PlanCleanupGatewayPort": "interface:9b850ed950",
    "PlanCleanupRequired": "interface:a0282487a8",
    "QueryableFieldCapExceededError": "class:eb9cf56cc0",
@@ -3314,6 +3344,7 @@
    "arr": "function:015b3f9738",
    "isObject": "function:654e395519",
    "obj": "function:2960a14d59",
+   "readMediaFocalPoint": "function:2cb0e3a85d",
    "siteFieldValue": "function:8633a6c1cc",
    "str": "function:c90112bb62"
   }
@@ -3323,18 +3354,21 @@
   "symbols": {
    "ActorIdentityInput": "interface:07772df45d",
    "AuthorizeFn": "type:54a5239d6d",
+   "BeforeEntryWrite": "type:c6d8ff4772",
    "ContentTypeLookupPort": "interface:03c2fa5e4a",
    "ContentTypeNotActiveError": "class:5f85666f81",
    "ContentTypeNotFoundError": "class:a512ddaa3a",
    "CreateEntryRequired": "interface:31ec1d120a",
    "ENTRY_LIFECYCLE_OPS": "variable:8f4b932e08",
-   "EntriesToolDeps": "interface:936b284027",
+   "EntriesToolDeps": "interface:2bf1d449fc",
+   "EntryFieldRule": "interface:9d93b280a5",
    "EntryFieldValidationError": "class:c170dbf3f3",
    "EntryLifecycleOp": "type:d6f04ed80e",
    "EntryListPort": "interface:698480b814",
    "EntryNotFoundError": "class:fc0d657098",
    "EntryPublishReadPort": "interface:3b79336064",
    "EntryRecord": "interface:6990a056ce",
+   "EntryRelationRule": "interface:0f68d23970",
    "EntryRepoPort": "interface:bf35acd880",
    "EntryRevisionInput": "interface:7202ef098d",
    "EntrySaveOptions": "interface:a6d8260fc3",
@@ -3359,9 +3393,12 @@
    "announceDueGoLives": "function:eee79baf30",
    "announcePendingGoLive": "function:0eedddd6b6",
    "buildEntriesRegistrations": "function:34691b3cba",
+   "composeEntryWritePolicies": "function:aec3dba4f5",
    "createEntry": "function:eecc2f893e",
+   "createEntryFieldWritePolicy": "function:da84ee631b",
+   "createEntryRelationPolicy": "function:faddcbea16",
    "entriesAgentToolCatalog": "variable:af07a4aae8",
-   "entriesDeps": "function:fd848cb6d4",
+   "entriesDeps": "function:5c86231c04",
    "entriesDerivedRisk": "variable:2e4bbde8c0",
    "entryVersionConflictError": "function:a495f764e7",
    "entryWriteErrorStatus": "function:2764f4e6e4",
@@ -3381,7 +3418,7 @@
  "./entries/publish-ports": {
   "types": "./dist/entries/publish-ports.d.ts",
   "symbols": {
-   "EntryPublishPorts": "interface:0f53216eb0"
+   "EntryPublishPorts": "interface:a759384ca1"
   }
  },
  "./entries/site/contracts": {
@@ -3436,7 +3473,7 @@
  "./entries/site/tool-registrations": {
   "types": "./dist/entries/site/tool-registrations.d.ts",
   "symbols": {
-   "EntriesToolDeps": "interface:936b284027",
+   "EntriesToolDeps": "interface:2bf1d449fc",
    "buildEntriesRegistrations": "function:34691b3cba",
    "contributeEntriesTools": "function:08c8e70e77",
    "entriesDerivedRisk": "variable:2e4bbde8c0"
@@ -3480,6 +3517,8 @@
    "FORM_ATTEMPT_MAX_AGE_MS": "variable:7f53a7bd81",
    "FORM_DELIVERY_EVENT": "variable:fb44c07315",
    "FORM_DELIVERY_MAX_RETRY_AFTER_MS": "variable:8dfd8c15fb",
+   "FORM_EMAIL_CAPABILITY": "variable:43216b1559",
+   "FORM_EMAIL_DELIVERY_EVENT": "variable:919d4aaab4",
    "FORM_LONG_TEXT_MAX_CHARS": "variable:861a7f0724",
    "FORM_NOTIFY_DELIVERY_EVENT": "variable:91d97c86e8",
    "FORM_PULL_RECENT_MS": "variable:910fea98bb",
@@ -3517,9 +3556,10 @@
    "FormDeliveryForm": "interface:7eff90e2cc",
    "FormDeliveryJob": "interface:8d8c9c5f3e",
    "FormDeliveryJobStatus": "interface:c2bfeaa7fd",
-   "FormDeliveryPlan": "interface:41065a99fb",
+   "FormDeliveryPlan": "interface:80fff2bec5",
+   "FormDeliveryPlanJob": "type:88267a22df",
    "FormDeliveryPlanPort": "interface:8b442943b2",
-   "FormDeliveryPlannerDeps": "interface:b1a6f15b89",
+   "FormDeliveryPlannerDeps": "interface:f1f088050d",
    "FormDeliveryQueuedJob": "type:e939e2677e",
    "FormDeliveryReferenceJob": "interface:e55f0a5765",
    "FormDeliveryResult": "type:42b196658f",
@@ -3530,7 +3570,7 @@
    "FormDeliverySubmissionReader": "type:b2abf00add",
    "FormDestinationAddress": "interface:2646e7c4e5",
    "FormDestinationCredential": "interface:48803bce99",
-   "FormDestinationDescriptor": "interface:2e05c3d519",
+   "FormDestinationDescriptor": "interface:d74df97172",
    "FormDestinationForm": "interface:1abb23f57d",
    "FormDestinationKit": "interface:88ce091768",
    "FormDestinationModule": "interface:831771e623",
@@ -3539,6 +3579,8 @@
    "FormDestinationPluginState": "interface:dbf3c16a65",
    "FormDestinationPublishInput": "interface:6ebdf7768a",
    "FormDestinationRegistry": "interface:e89100d07d",
+   "FormEmailDeliveryDeps": "interface:c5edf11e4c",
+   "FormEmailPreparation": "interface:553fe33c27",
    "FormFieldClassOptions": "interface:fba5a1b341",
    "FormFieldValidationError": "class:4a6d3a263e",
    "FormFileInput": "interface:262ce59de3",
@@ -3573,6 +3615,7 @@
    "FormsToolPullPort": "interface:ef8ac7ace7",
    "FormsToolWriteDeps": "interface:f8f36b1895",
    "FormsWriteOps": "interface:42dafccb86",
+   "FrozenFormEmailJob": "interface:0b5c810db7",
    "HONEYPOT_KEY": "variable:598cd0b21e",
    "HtmlFormDefinitionRecord": "type:5c95f9c9e3",
    "InMemoryFormDefinitionRepo": "class:39da799223",
@@ -3592,10 +3635,11 @@
    "MailerPort": "interface:8c03ded072",
    "MailerSendOptions": "type:f1ef837a8c",
    "MailerSendResult": "type:8d2dc3dc5b",
-   "NotifyConfig": "interface:433497a69d",
+   "NotifyConfig": "interface:7936e9f0b4",
    "OutboundEmail": "type:1764a5fc1c",
    "OutboxDispatcherPort": "interface:2c2d0318b8",
    "PlanFormDeliveriesOptions": "interface:bdd6fa342f",
+   "PrepareFormEmail": "type:f5487ee73f",
    "RateLimiterPort": "interface:bbc7cdcad1",
    "RegisterFormNotifySubscriberDeps": "interface:a801073350",
    "RemoteFormSubmission": "interface:a570456ceb",
@@ -3613,7 +3657,7 @@
    "SubmissionIpRetentionPort": "interface:80fd5568a4",
    "SubmissionTransactionPort": "type:0837f67ab7",
    "SubmissionValidationResult": "type:c99d086dad",
-   "SubmitFormDeps": "interface:d0ea38cf88",
+   "SubmitFormDeps": "interface:07cd0005fc",
    "SubmitFormInput": "interface:12d5c28738",
    "SubmitFormOptional": "interface:8b1f4f5d27",
    "SubmitFormRequired": "interface:6d69c3c2b5",
@@ -3631,7 +3675,7 @@
    "createFormAttachmentPurgeHooks": "function:0458c3348d",
    "createFormCollectionRegistry": "function:948fb70697",
    "createFormDefinition": "function:09931d45bf",
-   "createFormDeliverySubscriptions": "function:1ac705b686",
+   "createFormDeliverySubscriptions": "function:06c480556e",
    "createFormPullTrigger": "function:4a39c7cdb9",
    "createSubmissionAttempts": "function:87bcff1ed5",
    "decodeFormFields": "function:6c79872946",
@@ -3754,6 +3798,7 @@
    "FormEmailAction": "interface:c224937cb7",
    "FormEmailActionInput": "type:d86cbabc60",
    "FormsEmailSenderDeps": "interface:b4e16c30d1",
+   "createFormEmailPreparation": "function:88fec8d269",
    "createFormsEmailSender": "function:70fafd68c6"
   }
  },
@@ -3890,7 +3935,7 @@
  "./forms/site/mail-outbox-readiness": {
   "types": "./dist/forms/site/mail-outbox-readiness.d.ts",
   "symbols": {
-   "formsMailOutboxReady": "variable:214eb2d5e4"
+   "formsMailOutboxReady": "variable:48243aeda7"
   }
  },
  "./forms/site/protect-existing-files": {
@@ -3972,10 +4017,11 @@
    "FS_LIST_FILES_TOOL_ID": "variable:ed043ce386",
    "FS_READ_FILE_TOOL_ID": "variable:1343baaedf",
    "FS_WRITE_FILES_TOOL_ID": "variable:15aff1a5c0",
-   "FS_WRITE_LIMITS": "variable:537226edb0",
-   "FsFilesAgentToolCatalogInput": "interface:adbc57a032",
+   "FS_WRITE_LIMITS": "variable:b97beaca93",
+   "FsFilesAgentToolCatalogInput": "interface:beabec738a",
    "FsFilesRootDescriptor": "interface:38bf4ee773",
-   "getFsFilesAgentToolCatalog": "function:a3a68e38a9"
+   "FsWriteLimits": "interface:7869033df5",
+   "getFsFilesAgentToolCatalog": "function:d57f1a57cc"
   }
  },
  "./fs-files/custom-root-permission": {
@@ -4004,36 +4050,37 @@
   "symbols": {
    "ChooserFailure": "interface:7ad475fa00",
    "FolderChooserCommand": "interface:b82ce1fb06",
-   "NativeFolderPicker": "interface:c796a05e02",
+   "NativeFolderPicker": "interface:4eefd2044c",
    "chosenFolderPath": "function:099a26a37f",
-   "createNativeFolderPicker": "function:a6d16170f8",
+   "createNativeFolderPicker": "function:4a4bc30916",
    "folderChooserCommand": "function:e8143fb3a9"
   }
  },
  "./fs-files/tool-registrations": {
   "types": "./dist/fs-files/tool-registrations.d.ts",
   "symbols": {
-   "FsFilesToolDeps": "interface:3de8744fb2",
+   "FsFilesToolDeps": "interface:2b3ebff39f",
    "PreparedWriteBatch": "interface:82c3afc96d",
    "buildFsFilesRegistrations": "function:5f20676a98",
    "contributeFsFilesTools": "function:d9ff827441",
    "describeWriteBatch": "function:9707364bd4",
    "fsFilesDerivedRisk": "variable:bed874059c",
-   "preparePickedFolderBatch": "function:6dc8e5da6b",
+   "preparePickedFolderBatch": "function:1c199c3ea7",
    "resolvePickedFolder": "function:94465e86e1"
   }
  },
  "./fs-files/write-files": {
   "types": "./dist/fs-files/write-files.d.ts",
   "symbols": {
-   "FS_WRITE_LIMITS": "variable:537226edb0",
+   "FS_WRITE_LIMITS": "variable:b97beaca93",
    "FsWriteInputError": "class:9ba50ad450",
+   "FsWriteLimits": "interface:7869033df5",
    "PreparedFileWrite": "interface:6a6996ac3e",
    "ResolveFsFilePath": "type:63e12f677f",
    "inspectWriteTarget": "function:511963eb95",
-   "prepareFileWrites": "function:7b1ef8ad63",
+   "prepareFileWrites": "function:0a7532f7c1",
    "requirePickedFolder": "function:e84c02e223",
-   "writePreparedFiles": "function:566425ccfc"
+   "writePreparedFiles": "function:50f23e8586"
   }
  },
  "./html/document-marks": {
@@ -4169,16 +4216,17 @@
    "BlobGcJournalRepoPort": "interface:af803e3f08",
    "BlobReferenceProbes": "interface:56051a611e",
    "BlobStorePort": "interface:320fd5c7a2",
+   "BlobUnlinkFailure": "interface:c0b3a75fe2",
    "CONVERT_VIDEO_TOOL_ID": "variable:48bb3f8744",
    "ConvertMediaVideoDeps": "interface:4aff3dd148",
-   "ConvertMediaVideoOptional": "interface:fe656e8605",
+   "ConvertMediaVideoOptional": "interface:4027236b12",
    "ConvertMediaVideoRequired": "interface:23afaaedb1",
    "ConvertVideoToolDeps": "interface:3291c970aa",
    "DEFAULT_ALLOWED_MIME_TYPES": "variable:bc772b03f4",
    "DEFAULT_GC_GRACE_MS": "variable:299934e46d",
    "DEFAULT_MAX_UPLOAD_BYTES": "variable:c084ead420",
    "DISALLOWED_INLINE_CONTENT_TYPES": "variable:64b6f1f1cb",
-   "DOCUMENT_CONTENT_TYPES": "variable:56688926b7",
+   "DOCUMENT_CONTENT_TYPES": "variable:ec92d33f31",
    "DOCUMENT_EXTRACTION_LIMITS": "variable:004c1299ff",
    "DOCUMENT_TEXT_PAGE_BYTES": "variable:df646e7541",
    "DerivedMediaLinkPort": "type:ed1a852fd8",
@@ -4187,7 +4235,7 @@
    "DocumentTextExtractionError": "class:48ed6a3c02",
    "DocumentTextExtractorPort": "interface:54f5181fab",
    "DocumentTextPage": "interface:8cbb0405b0",
-   "DownloadBindings": "interface:ffe9686acf",
+   "DownloadBindings": "interface:f5ac2d402f",
    "DownloadReceipt": "interface:2186094260",
    "DownloadSource": "type:5419b00a4f",
    "DownloadTarget": "type:22330fb310",
@@ -4208,7 +4256,7 @@
    "InMemoryBlobGcJournalRepo": "class:048ea5d1ee",
    "InMemoryBlobStore": "class:fb71680281",
    "InMemoryImageTransformer": "class:8b375c2bb9",
-   "InMemoryMediaRepo": "class:f31efc5bb2",
+   "InMemoryMediaRepo": "class:f697f622d2",
    "InMemoryTransformDefinitionRepo": "class:b45ac0b34b",
    "InMemoryVersionedMediaRepo": "class:d4c678d921",
    "IsBlobUnreferencedRequired": "interface:1e3f116b95",
@@ -4226,6 +4274,7 @@
    "MediaDiskSpaceError": "class:a8db6ba23b",
    "MediaFileReplacementInput": "type:17e9a1b136",
    "MediaFileReplacementRepoPort": "interface:f37631832d",
+   "MediaFocalPoint": "interface:ffaaa0fe94",
    "MediaFolder": "interface:fd3d35f703",
    "MediaHtmlAttributeError": "interface:e4bcd796a9",
    "MediaHtmlAttributeRejectionReason": "type:8e3ff94e64",
@@ -4239,9 +4288,9 @@
    "MediaProvenance": "type:355df10270",
    "MediaRecord": "interface:b16b434b88",
    "MediaReferenceCheckPort": "interface:0cae301547",
-   "MediaReplacementMetadata": "type:d88cd10140",
-   "MediaRepoPort": "interface:0b1df85146",
-   "MediaRowCleanupDeps": "interface:8121989f59",
+   "MediaReplacementMetadata": "type:e020de4dea",
+   "MediaRepoPort": "interface:7a9e33084e",
+   "MediaRowCleanupDeps": "interface:8fe5494071",
    "MediaSource": "interface:aa91627d41",
    "MediaSourceImmutableError": "class:1d22679351",
    "MediaStatus": "type:fb08580bb1",
@@ -4250,10 +4299,10 @@
    "MediaStoreEnvChoice": "type:963d963378",
    "MediaStoreEnvDeclaration": "interface:06f24bd1fc",
    "MediaToolDeps": "interface:daa25ebbee",
-   "MediaTranscoderPort": "interface:52485bac39",
+   "MediaTranscoderPort": "interface:8aba135329",
    "MediaUploadSizeError": "class:cb908b7281",
    "MediaValidationError": "class:b419fdb163",
-   "MediaVersionConflictError": "class:2c05629707",
+   "MediaVersionConflictError": "class:bbb5a8f122",
    "PRIVATE_NO_STORE": "variable:b3ee4f106d",
    "ParsedMediaHtmlAttributes": "interface:107666f83d",
    "PurgeMediaRequired": "interface:d996f4088b",
@@ -4276,7 +4325,7 @@
    "SVG_CONTENT_SECURITY_POLICY": "variable:119f7762ee",
    "SniffedContentType": "type:5ea94808fa",
    "StagedMediaFile": "interface:b175a1030f",
-   "StagedMediaTranscoderPort": "interface:0a6d578243",
+   "StagedMediaTranscoderPort": "interface:e56103cb83",
    "TombstoneBlobRequired": "interface:d216bda20c",
    "TransformDefinitionRecord": "interface:43d188d3cb",
    "TransformDefinitionRepoPort": "interface:9fef3952ba",
@@ -4287,10 +4336,10 @@
    "TransformParams": "interface:37f709014d",
    "TransformValidationError": "class:7892ba2f0f",
    "TrashMediaRequired": "interface:cf7bdee005",
-   "UpdateMediaMetadataInput": "interface:4a07819236",
+   "UpdateMediaMetadataInput": "interface:e8e252435f",
    "UpdateMediaMetadataRequired": "interface:34e82e1bb8",
    "UploadMediaDeps": "interface:c133b1860b",
-   "UploadMediaInput": "interface:c4dc0248cb",
+   "UploadMediaInput": "interface:1fa0dde30f",
    "UploadMediaOptional": "interface:43f8a57d68",
    "UploadMediaRequired": "interface:a7dd1f0a6e",
    "VIDEO_CONVERSION_MESSAGES": "variable:b79309603a",
@@ -4328,13 +4377,13 @@
    "captureUploadedImageDescription": "function:6aaf8afad2",
    "classifyJournalEntry": "function:7950629067",
    "computeBlobStorageKey": "function:8947237945",
-   "convertMediaVideo": "function:6f8efa5c43",
-   "convertStagedMediaVideo": "function:ab86780f66",
+   "convertMediaVideo": "function:d028e95155",
+   "convertStagedMediaVideo": "function:a27a91fa9e",
    "convertVideoToolDefinition": "variable:cc882812fb",
    "createDocumentTextReader": "function:8c3d998a2a",
    "createDownloadToolRegistrations": "function:e6a01c56cd",
    "createMediaFolderToolRegistrations": "function:434ceb6980",
-   "createMediaFolders": "function:65ac3b1603",
+   "createMediaFolders": "function:bf6f460d8d",
    "decideMediaOriginalForAsset": "function:4767af45f8",
    "decideMediaOriginalReply": "function:4c045f93ac",
    "decodeDocumentUtf8": "function:9de4adfd7e",
@@ -4383,9 +4432,9 @@
    "resolveRenditionTransformSpec": "function:79b1e08c13",
    "resolveWriteOnceSource": "function:51c49c5fc5",
    "rollbackUploadedMedia": "function:dac499b1a5",
-   "runBlobGcCycle": "function:081e0f0dea",
+   "runBlobGcCycle": "function:361e681dc0",
    "runBlobGcDeletePass": "function:1b94d40b20",
-   "runBlobGcUnlinkPass": "function:73e0350c10",
+   "runBlobGcUnlinkPass": "function:415e4a561e",
    "runMonthlyOrphanSweepStub": "function:d25784a9c9",
    "sanitizeOriginalBytes": "function:1fba445586",
    "sanitizeSvg": "function:b4aed85163",
@@ -4398,7 +4447,7 @@
    "uploadMedia": "function:819a968abc",
    "uploadStagedVideo": "function:b518bd5d72",
    "validateDocumentIngress": "function:9da2efa065",
-   "withChatPreview": "function:e74c403252",
+   "withChatPreview": "function:d66abc08ba",
    "withRenditionLock": "variable:6dc5cc8f75",
    "withSha256Lock": "variable:22bdbbc995",
    "withTransformRegistryLock": "variable:53b32c6350"
@@ -4484,7 +4533,7 @@
  "./media/site-generation/bindings-contracts": {
   "types": "./dist/media/site-generation/bindings-contracts.d.ts",
   "symbols": {
-   "MediaGenerationHostToolDeps": "interface:c7981cd904"
+   "MediaGenerationHostToolDeps": "interface:19959a141d"
   }
  },
  "./media/site-generation/generation-credentials": {
@@ -4537,7 +4586,7 @@
   "symbols": {
    "GeneratedMediaView": "interface:2310f3d0ea",
    "MediaGenerationCatalogInput": "type:0bb039b48e",
-   "MediaGenerationToolDeps": "interface:462a802f0e",
+   "MediaGenerationToolDeps": "interface:8dce176513",
    "MediaGenerationValidationError": "class:2c6c5e23aa",
    "bindMediaGenerationTools": "function:abd225e597",
    "buildMediaGenerationRegistrations": "function:9fa1314f15",
@@ -4580,7 +4629,7 @@
    "IMAGE_FORMATS": "variable:825f8a53e3",
    "IMAGE_LIMITS": "variable:5b0d2b461b",
    "ImageTransformError": "class:d020f25c32",
-   "OUTPUT_SCHEMA": "variable:6112b8e313",
+   "OUTPUT_SCHEMA": "variable:5f72e27373",
    "RenderedImage": "interface:8f3705e88c",
    "encodeIco": "function:aa666558ae",
    "inspectImage": "function:626a544315",
@@ -4633,7 +4682,7 @@
   "types": "./dist/media/site/chat-preview.d.ts",
   "symbols": {
    "MEDIA_CHAT_PREVIEW_MAX_EDGE_PX": "variable:c5204930a9",
-   "withChatPreview": "function:e74c403252"
+   "withChatPreview": "function:d66abc08ba"
   }
  },
  "./media/site/content-type-resolution": {
@@ -4726,7 +4775,7 @@
   "types": "./dist/media/site/library-save-attachment.d.ts",
   "symbols": {
    "buildLibrarySaveAttachmentTool": "function:1df26cd7f8",
-   "librarySaveAttachmentDescriptor": "function:b59d737d96",
+   "librarySaveAttachmentDescriptor": "function:425c90cf30",
    "saveLibraryDocument": "function:412b8d0cd7"
   }
  },
@@ -4817,7 +4866,7 @@
    "mediaProviderVault": "function:ca13f0d284",
    "mediaVaultId": "function:6cdedc9510",
    "mediaVaultRecord": "function:3c6868bd9f",
-   "mediaVaultScope": "function:041c99da52",
+   "mediaVaultScope": "function:a31040c8f0",
    "resolveMediaCredentialIds": "function:1d8bc8fdca"
   }
  },
@@ -4900,7 +4949,7 @@
    "VideoAttachmentReader": "type:28c2da3f5e",
    "buildMediaViewVideoRegistrations": "function:b3603f7212",
    "contributeMediaViewVideoTools": "function:6ee35c4eca",
-   "createMediaViewVideoCatalog": "function:02ad51fae8",
+   "createMediaViewVideoCatalog": "function:4651a32207",
    "mediaViewVideoDerivedRisk": "variable:eb569bcfde"
   }
  },
@@ -4923,17 +4972,17 @@
    "AssignLocationDeps": "interface:338a1a0265",
    "AssignLocationOptional": "interface:ddb59bc646",
    "AssignLocationRequired": "interface:be623296f0",
-   "AssignLocationServiceInput": "interface:9ade9b8654",
+   "AssignLocationServiceInput": "interface:1d3cdb9e0f",
    "CreateMenuDeps": "interface:81e3c49f33",
    "CreateMenuOptional": "interface:b659e1e837",
    "CreateMenuRequired": "interface:a47fc9ba7c",
-   "CreateMenuServiceInput": "interface:baf4752046",
+   "CreateMenuServiceInput": "interface:3c0ee5a2d4",
    "DEFAULT_MAX_ITEM_COUNT": "variable:395d29a655",
    "DEFAULT_MAX_TREE_DEPTH": "variable:b688690b9f",
    "DeleteMenuDeps": "interface:6a5ceb9b88",
    "DeleteMenuOptional": "interface:03c094a0f1",
    "DeleteMenuRequired": "interface:99f92d99d7",
-   "DeleteMenuServiceInput": "interface:bd8f11eeb6",
+   "DeleteMenuServiceInput": "interface:bb582a5de0",
    "InMemoryMenuRepo": "class:bff0c60679",
    "InMemoryNavLocationBindingRepo": "class:79f8e25513",
    "MAX_MENU_HTML_LENGTH": "variable:5f43a03fcd",
@@ -4988,7 +5037,7 @@
    "UpdateMenuTreeDeps": "interface:9570b86785",
    "UpdateMenuTreeOptional": "interface:885c7bd201",
    "UpdateMenuTreeRequired": "interface:32a07f17d0",
-   "UpdateMenuTreeServiceInput": "interface:1838bf50fa",
+   "UpdateMenuTreeServiceInput": "interface:61f6b06e96",
    "assignLocation": "function:7b99cf6df3",
    "buildMenusRegistrations": "function:6868e06bd1",
    "createMenu": "function:3f0bd949ef",
@@ -5042,17 +5091,17 @@
    "AssignLocationDeps": "interface:338a1a0265",
    "AssignLocationOptional": "interface:ddb59bc646",
    "AssignLocationRequired": "interface:be623296f0",
-   "AssignLocationServiceInput": "interface:9ade9b8654",
+   "AssignLocationServiceInput": "interface:1d3cdb9e0f",
    "CreateMenuDeps": "interface:81e3c49f33",
    "CreateMenuOptional": "interface:b659e1e837",
    "CreateMenuRequired": "interface:a47fc9ba7c",
-   "CreateMenuServiceInput": "interface:baf4752046",
+   "CreateMenuServiceInput": "interface:3c0ee5a2d4",
    "DEFAULT_MAX_ITEM_COUNT": "variable:395d29a655",
    "DEFAULT_MAX_TREE_DEPTH": "variable:b688690b9f",
    "DeleteMenuDeps": "interface:6a5ceb9b88",
    "DeleteMenuOptional": "interface:03c094a0f1",
    "DeleteMenuRequired": "interface:99f92d99d7",
-   "DeleteMenuServiceInput": "interface:bd8f11eeb6",
+   "DeleteMenuServiceInput": "interface:bb582a5de0",
    "InMemoryMenuRepo": "class:bff0c60679",
    "InMemoryNavLocationBindingRepo": "class:79f8e25513",
    "MAX_MENU_HTML_LENGTH": "variable:5f43a03fcd",
@@ -5107,7 +5156,7 @@
    "UpdateMenuTreeDeps": "interface:9570b86785",
    "UpdateMenuTreeOptional": "interface:885c7bd201",
    "UpdateMenuTreeRequired": "interface:32a07f17d0",
-   "UpdateMenuTreeServiceInput": "interface:1838bf50fa",
+   "UpdateMenuTreeServiceInput": "interface:61f6b06e96",
    "assignLocation": "function:7b99cf6df3",
    "buildMenusRegistrations": "function:d5afa66a4d",
    "createMenu": "function:a652a77025",
@@ -5242,6 +5291,8 @@
  "./pages/authoring-html": {
   "types": "./dist/pages/authoring-html.d.ts",
   "symbols": {
+   "PageMediaEmbedLookup": "type:acb6110e4e",
+   "assertPageMediaReferences": "function:cbb3264555",
    "requirePageAuthoringHtml": "function:015763bc70"
   }
  },
@@ -5268,7 +5319,7 @@
    "PageHtmlStatements": "interface:07c41b450d",
    "PageKindMismatchError": "class:25ad1f5998",
    "PageNotFoundError": "class:f5271295a2",
-   "PagesHtmlDocumentStoreDeps": "interface:6a664a6543",
+   "PagesHtmlDocumentStoreDeps": "interface:f6c5d42280",
    "SqlPagesHtmlDocumentStore": "class:1cfcc1a368",
    "appendPageHtmlRevision": "function:d189ef63e1",
    "readPageEmbedWarnings": "function:fc7cc2a415",
@@ -5280,7 +5331,7 @@
  "./pages/html-document-store.memory": {
   "types": "./dist/pages/html-document-store.memory.d.ts",
   "symbols": {
-   "InMemoryPagesHtmlDocumentStore": "class:a3e77ef415"
+   "InMemoryPagesHtmlDocumentStore": "class:c905cf1d8d"
   }
  },
  "./pages/html-inverse": {
@@ -5333,7 +5384,7 @@
   "symbols": {
    "ContentStatsToolDeps": "interface:2eb45a4bb5",
    "buildContentStatsRegistrations": "function:d2c28f0137",
-   "contentStatsAgentToolCatalog": "variable:b29d92d9b6",
+   "contentStatsAgentToolCatalog": "variable:52b3247348",
    "contentStatsDerivedRisk": "variable:e1edc0a7fd",
    "contributeContentStatsTools": "function:a2ddd5ecb6"
   }
@@ -5381,10 +5432,10 @@
    "PostBodyFormat": "type:4d3bad74c0",
    "PostConflictError": "class:8fce736287",
    "PostNotFoundError": "class:4e2f464212",
-   "PostRecord": "interface:0a3a8633df",
-   "PostRepoPort": "interface:afabeb6998",
+   "PostRecord": "interface:64b44873a2",
+   "PostRepoPort": "interface:426b619886",
    "PostRevisionAppendResult": "interface:9e7c7da1e8",
-   "PostRevisionInput": "interface:1fbbf705a9",
+   "PostRevisionInput": "interface:629ac8eca8",
    "PostRevisionOp": "type:4711bde23f",
    "PostRevisionRecord": "interface:3e5a00599f",
    "PostValidationError": "class:58127a83fb",
@@ -5408,8 +5459,8 @@
  "./posts/post-create": {
   "types": "./dist/posts/post-create.d.ts",
   "symbols": {
-   "CreatePostDeps": "interface:ac190676a6",
-   "CreatePostInput": "interface:dc7c6a092a",
+   "CreatePostDeps": "interface:18da793a63",
+   "CreatePostInput": "interface:83bdbde91b",
    "CreatePostRequired": "interface:1a0ad78917",
    "PostAuthorAccountPort": "interface:32b202a2b4",
    "createPost": "function:d8316058ce"
@@ -5449,8 +5500,8 @@
    "getPublishedPostBySlug": "function:26c6bee235",
    "listAdminPages": "function:7f891892a5",
    "listAdminPosts": "function:3a8031a744",
-   "listPublishedPostPreviews": "function:8227b48a4e",
-   "listPublishedPosts": "function:d4fc11440f"
+   "listPublishedPostPreviews": "function:db43d832a8",
+   "listPublishedPosts": "function:e22b7a93d2"
   }
  },
  "./posts/post-retire": {
@@ -5488,7 +5539,7 @@
  "./posts/post-tool-deps": {
   "types": "./dist/posts/post-tool-deps.d.ts",
   "symbols": {
-   "PostToolDeps": "interface:54ff547cb9",
+   "PostToolDeps": "interface:3ddce0e3e9",
    "PostToolHost": "type:fdadb8abc4",
    "PostToolRuntimeDeps": "type:a2b28f5d17"
   }
@@ -5546,7 +5597,7 @@
   "types": "./dist/posts/post-tool-schemas.d.ts",
   "symbols": {
    "POST_KIND_SCHEMA": "variable:0d004c0283",
-   "POST_LIST_FIELDS": "variable:475390ba68",
+   "POST_LIST_FIELDS": "variable:15da241983",
    "PUBLISH_AT_SCHEMA": "variable:22b33692db",
    "PostSchemaToolNames": "interface:1a150356ad",
    "TIPTAP_TEXT_BODY_EXAMPLE": "variable:a3b1b484f9",
@@ -5564,18 +5615,18 @@
    "loadUpdateTarget": "function:0e20120fcf",
    "mergeUpdatePatch": "function:6c6538f3ca",
    "parseUpdatePatch": "function:ee7ca7797f",
-   "updateInverse": "function:eee92ec875"
+   "updateInverse": "function:fec4e9de6c"
   }
  },
  "./posts/post-tool-views": {
   "types": "./dist/posts/post-tool-views.d.ts",
   "symbols": {
-   "PostToolView": "interface:c25432db8b",
+   "PostToolView": "interface:77edd746b0",
    "PostToolViewDeps": "interface:0f60ee6779",
    "PostToolViewWithPublicUrl": "interface:2cf6802cba",
    "resolveAdminUrl": "function:1e4fd9318b",
    "resolvePublicUrl": "function:4b15261bdc",
-   "scheduleView": "function:f65ad38f66",
+   "scheduleView": "function:feb3589596",
    "toPostToolView": "function:6c58023619",
    "toPostToolViewWithPublicUrl": "function:8f2df93748",
    "toPostWriteResultView": "function:b62e429a24"
@@ -5596,10 +5647,16 @@
  "./posts/post-update": {
   "types": "./dist/posts/post-update.d.ts",
   "symbols": {
-   "UpdatePostDeps": "interface:2c8d3dbb01",
-   "UpdatePostInput": "interface:11a940c852",
+   "UpdatePostDeps": "interface:f86e563cf1",
+   "UpdatePostInput": "interface:d358daf2e2",
    "UpdatePostOptional": "interface:27605c1578",
    "UpdatePostRequired": "interface:e7181a45c4",
+   "comparePostVersions": "function:92920ac4a8",
+   "listPostDocumentRevisions": "function:15b04432e1",
+   "listPostVersions": "function:b01ce4e2ce",
+   "readPostVersion": "function:26ac0350dc",
+   "restorePostDocumentRevision": "function:be14c90ea5",
+   "restorePostVersion": "function:89f8c6218e",
    "updatePost": "function:64bffb6311"
   }
  },
@@ -5631,10 +5688,10 @@
    "normalizePostAuthor": "function:0f5f6e48ba",
    "normalizePublishAt": "function:af983a807a",
    "normalizeShowPostAuthor": "function:b633204b4c",
-   "presentScheduleFields": "function:2255280c62",
+   "presentScheduleFields": "function:f751397265",
    "resolveBodyFields": "function:e339634f2d",
    "resolveUpdateBodyFields": "function:2fff4bfb1f",
-   "savedPostContent": "function:22f3e76bc5"
+   "savedPostContent": "function:384b20d11b"
   }
  },
  "./posts/preview-tool": {
@@ -5696,7 +5753,7 @@
    "SearchAdminPostsOptional": "interface:2a58ac95e4",
    "SearchAdminPostsRequired": "interface:5f3ddb797a",
    "extractPostBodyPlainText": "function:7e892d8982",
-   "extractPostPlainText": "function:53310bc79c",
+   "extractPostPlainText": "function:ea267e36a0",
    "searchAdminPosts": "function:cb9f753ab2",
    "toPostSearchDocument": "function:bed318f8be",
    "toSearchTerms": "function:247c21928d"
@@ -5734,20 +5791,22 @@
    "SqlitePostSearchIndex": "class:3866e1c68c",
    "backfillPostSearchIndex": "function:efb89374fc",
    "foldForIndex": "function:1af0b7750f",
+   "migrateTranslations": "function:001549e1c4",
    "pgPostSearchFor": "function:d91b73d46e",
    "postSearchFor": "function:3ef2ef67e6",
    "postSearchIndexFor": "function:956ff6a5fe",
    "preparePostSearchIndex": "function:d51e34ce18",
    "reindexStalePostSearchIndex": "function:e21ddbbf8c",
    "sqlitePostSearch": "variable:5352c3e96b",
-   "toPostSearchHit": "function:56b357b470"
+   "toPostSearchHit": "function:56b357b470",
+   "translationStore": "function:b1d521220a"
   }
  },
  "./posts/sql/repo": {
   "types": "./dist/posts/sql/repo.d.ts",
   "symbols": {
-   "SqlPostRepo": "class:b106ac4943",
-   "SqlPostRepoRuntime": "interface:32e11fd39d",
+   "SqlPostRepo": "class:df194766ff",
+   "SqlPostRepoRuntime": "interface:9ddcd99cfc",
    "bindPostRepoFor": "function:ed99b909fa"
   }
  },
@@ -5755,13 +5814,14 @@
   "types": "./dist/posts/sql/repo.rows.d.ts",
   "symbols": {
    "PostRevisionRow": "type:67e71ff14d",
-   "PostRow": "type:a02b3eacb1",
+   "PostRow": "type:092c4dec05",
    "PostTables": "type:0d3b1df412",
    "toRecord": "function:a3b8f8c043",
    "toRevisionRecord": "function:e349faba2d",
    "toRevisionRow": "function:481f87d330",
-   "toRow": "function:cfc12a39cb",
-   "updatableColumns": "function:eb1afb0da8"
+   "toRow": "function:01b1eb0fd4",
+   "toVersionSummary": "function:63c99ec643",
+   "updatableColumns": "function:dc742bc4db"
   }
  },
  "./posts/sql/revision-refs": {
@@ -5787,7 +5847,7 @@
   "types": "./dist/posts/tiptap-block-schema.d.ts",
   "symbols": {
    "BLOCK_NODE_REF": "variable:cb5918a55e",
-   "tiptapBlockNodeSchema": "function:40993b2b37"
+   "tiptapBlockNodeSchema": "function:ac602ada43"
   }
  },
  "./posts/tiptap-text-schema": {
@@ -5801,11 +5861,28 @@
   "types": "./dist/posts/tool-registrations.d.ts",
   "symbols": {
    "bindPostTools": "function:c60f3a39b3",
-   "buildPostRegistrations": "function:84c02534d9",
+   "buildPostRegistrations": "function:10c0e37735",
+   "buildPostVersionTools": "function:d1cc37fe5b",
    "contributePostTools": "function:af7e20b37e",
    "createPostToolPost": "function:5b77d6b2a7",
    "deletePostToolPost": "function:f2e899d678",
    "listPostToolPosts": "function:9dbba65851"
+  }
+ },
+ "./posts/version-tools": {
+  "types": "./dist/posts/version-tools.d.ts",
+  "symbols": {
+   "buildPostVersionTools": "function:d1cc37fe5b"
+  }
+ },
+ "./posts/versions": {
+  "types": "./dist/posts/versions.d.ts",
+  "symbols": {
+   "VersionReads": "type:4b844aa6bd",
+   "comparePostVersions": "function:92920ac4a8",
+   "listPostVersions": "function:b01ce4e2ce",
+   "readPostVersion": "function:26ac0350dc",
+   "summary": "function:b301499c42"
   }
  },
  "./presentation": {
@@ -6249,7 +6326,7 @@
   "symbols": {
    "MemberOidcCallbackOutcome": "type:ff25c34822",
    "MemberOidcCallbackRouteDeps": "interface:106f417fae",
-   "bindMemberOidcCallbackRoute": "function:d9e3b0bd2a",
+   "bindMemberOidcCallbackRoute": "function:6ce39847f5",
    "completeMemberOidcRouteOutcome": "function:a8dca892aa",
    "memberOidcCallbackRoute": "variable:08286fadab"
   }
@@ -6267,7 +6344,7 @@
    "MemberOidcEmailProof": "interface:1be43eba59",
    "MemberOidcVerifyEmailOutcome": "type:350821413b",
    "MemberOidcVerifyEmailRouteDeps": "interface:ca74a8d7de",
-   "bindMemberOidcVerifyEmailRoute": "function:c764721466",
+   "bindMemberOidcVerifyEmailRoute": "function:e98389a3a3",
    "memberOidcVerifyEmailRoute": "variable:dd072b52ee",
    "verifyMemberOidcRouteOutcome": "function:77429290d3"
   }
@@ -6396,16 +6473,17 @@
  "./public-http/routes/site/media-rendition": {
   "types": "./dist/public-http/routes/site/media-rendition.d.ts",
   "symbols": {
-   "createPublicMediaHandlers": "function:4f39e1243b",
+   "createPublicMediaHandlers": "function:5140cabeb0",
    "mediaOriginalVideoRoute": "function:a314454918",
-   "mediaRenditionRoute": "function:a9887b1d65"
+   "mediaRenditionRoute": "function:80af415bc9"
   }
  },
  "./public-http/routes/site/media-serving-binding": {
   "types": "./dist/public-http/routes/site/media-serving-binding.d.ts",
   "symbols": {
-   "PublicMediaBindingDeps": "type:d3ca1af92b",
-   "createPublicMediaRouteBinding": "function:0dbe15830b"
+   "PublicMediaBindingDeps": "type:ebbde569af",
+   "createPublicMediaRouteBinding": "function:630bc9ba3a",
+   "publicVideoCopy": "function:51f1e353a0"
   }
  },
  "./public-http/routes/site/member-pages": {
@@ -6577,14 +6655,14 @@
    "resolveStorefrontProducts": "function:7fb4c55206",
    "serveStorefrontProduct": "function:3d88f514fe",
    "serveStorefrontProducts": "function:acd54c0a31",
-   "storefrontProductRoute": "variable:452abbe3a9",
-   "storefrontProductsRoute": "variable:77d721a1f3"
+   "storefrontProductRoute": "variable:e29fa51c0d",
+   "storefrontProductsRoute": "variable:6bac2f7273"
   }
  },
  "./public-http/routes/site/robots": {
   "types": "./dist/public-http/routes/site/robots.d.ts",
   "symbols": {
-   "RobotsRouteDeps": "interface:3e5fdb1055",
+   "RobotsRouteDeps": "interface:3d726b876c",
    "RobotsSeoDeps": "type:da028cb1be",
    "robotsRoute": "variable:b6a8c222c7"
   }
@@ -6860,13 +6938,13 @@
    "PeerVaultServicePort": "interface:16b59f5fde",
    "PublishContentPeerReadDeps": "interface:453bfab7ad",
    "PublishContentPeerRecord": "interface:6aad4ff47f",
-   "PublishContentPeerRepoPort": "interface:df4699fadd",
+   "PublishContentPeerRepoPort": "interface:83620b73ac",
    "PublishContentPeerSummary": "type:dede21a53e",
    "PublishContentPeerVaultBinding": "interface:db507fa23a",
    "PublishContentPeerWriteDeps": "interface:31eab54132",
    "ResolvedPeerCredential": "type:727d3899ae",
    "UpdatePeerInput": "interface:76a64b289d",
-   "VaultPublishContentPeerRepo": "class:3d17fd9ffd",
+   "VaultPublishContentPeerRepo": "class:a222082897",
    "createPublishContentPeer": "function:8982cb208d",
    "deletePublishContentPeer": "function:1b64f58911",
    "getPublishContentPeerSummary": "function:2bf158e5c4",
@@ -7125,7 +7203,7 @@
  "./publish/content/tool-metadata": {
   "types": "./dist/publish/content/tool-metadata.d.ts",
   "symbols": {
-   "toolMetadata": "variable:ef2ddf3852"
+   "toolMetadata": "variable:ec4d2bb9fd"
   }
  },
  "./publish/content/tool-registrations": {
@@ -7584,19 +7662,21 @@
  "./react/posts/editor/header/PostEditorActions": {
   "types": "./dist/react/posts/editor/header/PostEditorActions.d.ts",
   "symbols": {
-   "PostEditorActions": "function:b0b813da76"
+   "PostEditorActions": "function:ddb51f08d0"
   }
  },
  "./react/posts/editor/header/PostEditorHeader": {
   "types": "./dist/react/posts/editor/header/PostEditorHeader.d.ts",
   "symbols": {
-   "PostEditorHeader": "function:4a6f1fd9e3"
+   "PostDocumentHistory": "function:d93b02cd80",
+   "PostDocumentHistoryProps": "interface:0412c1001b",
+   "PostEditorHeader": "function:ed97fca1f6"
   }
  },
  "./react/posts/editor/notices/PostEditorNotices": {
   "types": "./dist/react/posts/editor/notices/PostEditorNotices.d.ts",
   "symbols": {
-   "PostEditorNotices": "function:b690d91115"
+   "PostEditorNotices": "function:b871e6001c"
   }
  },
  "./react/posts/editor/notices/PostEditorSlugCollisionWarning": {
@@ -7608,19 +7688,22 @@
  "./react/posts/editor/preview/PostPreview": {
   "types": "./dist/react/posts/editor/preview/PostPreview.d.ts",
   "symbols": {
-   "PostPreview": "function:ef3a200b89"
+   "PostPreview": "function:74390b84f2"
   }
  },
  "./react/posts/editor/preview/PostPreviewFrame": {
   "types": "./dist/react/posts/editor/preview/PostPreviewFrame.d.ts",
   "symbols": {
-   "PostPreviewFrame": "function:9edfe2f056"
+   "PendingPostPreviewFields": "interface:f11c4fd8a4",
+   "PostPreviewFrame": "function:b0096cac35"
   }
  },
  "./react/posts/editor/view-bar/PostEditorViewBar": {
   "types": "./dist/react/posts/editor/view-bar/PostEditorViewBar.d.ts",
   "symbols": {
-   "PostEditorViewBar": "function:9c55c24549"
+   "PostBlockPicker": "function:93c3924088",
+   "PostBlockPickerProps": "interface:2bd3a49816",
+   "PostEditorViewBar": "function:fb377940ad"
   }
  },
  "./react/posts/hooks/post-editor-messages": {
@@ -7642,16 +7725,16 @@
    "authorFieldsPatch": "function:a16a29d4f1",
    "buildPostUpdatePatch": "function:f7c4979818",
    "keepNewerEdit": "function:d0cb4e3f83",
-   "savedPostFields": "function:0cc2c92194",
-   "scheduleFieldsPatch": "function:5a194b2a02",
+   "savedPostFields": "function:cc42977a36",
+   "scheduleFieldsPatch": "function:2852687d1c",
    "withEverPublished": "function:2e89d92109"
   }
  },
  "./react/posts/hooks/post-editor-state.rules": {
   "types": "./dist/react/posts/hooks/post-editor-state.rules.d.ts",
   "symbols": {
-   "PostFormState": "interface:c232193354",
-   "loadedPostForm": "function:9813ffecaf",
+   "PostFormState": "interface:0b1478bc22",
+   "loadedPostForm": "function:9943451a4f",
    "loadedPostHandles": "function:35bc0a0ff0",
    "postFormSnapshot": "function:ec21124d75",
    "resolveActivePostTheme": "function:6c4313cb8b",
@@ -7706,7 +7789,7 @@
    "postAutosaveStaleBasisMessage": "function:1db48dac00",
    "postSlugFollowsTitle": "function:10221ba577",
    "postSlugForTitle": "function:5aef801e7c",
-   "postVersionConflictMessage": "function:e1343c6d1f",
+   "postVersionConflictMessage": "function:16a4fb8446",
    "resolvePostPreviewBranches": "function:8ac3e7dced"
   }
  },
@@ -7729,7 +7812,7 @@
  "./react/publish-content/api/publish-content-api": {
   "types": "./dist/react/publish-content/api/publish-content-api.d.ts",
   "symbols": {
-   "createPublishContentApi": "function:6665267bd1"
+   "createPublishContentApi": "function:0bee672f03"
   }
  },
  "./react/publish-content/criteria-publish-result": {
@@ -7882,7 +7965,7 @@
   "symbols": {
    "useExistingInstances": "function:8327d83510",
    "useWidgetAddControl": "function:2904905ae0",
-   "useWidgetPickerDialog": "function:cf0abc1f78",
+   "useWidgetPickerDialog": "function:6d1b322d8b",
    "useWidgetPickerDraft": "function:07adabcf26"
   }
  },
@@ -7907,7 +7990,7 @@
    "REDIRECT_MATCH_TYPES": "variable:930a7cc520",
    "REDIRECT_SOURCES": "variable:e936819c52",
    "REDIRECT_STATUSES": "variable:9bf46b24b6",
-   "RedirectConflictError": "class:b5fdb368de",
+   "RedirectConflictError": "class:bd38903eb4",
    "RedirectHitEvent": "type:a9a81dc54e",
    "RedirectHitEventPayload": "interface:e15609b9f9",
    "RedirectHitSink": "interface:04a0b48929",
@@ -8056,7 +8139,7 @@
    "toRevision": "function:eb494968b6",
    "toRevisionRow": "function:c8c9374903",
    "toRow": "function:30a0d768fa",
-   "updatableColumns": "function:0984cedbdd"
+   "updatableColumns": "function:86fbfc6519"
   }
  },
  "./routing": {
@@ -8119,6 +8202,7 @@
   "symbols": {
    "AgentToolDefinition": "type:e8bd587e9c",
    "AgentToolSideEffect": "type:11eb2b47d7",
+   "ContentTranslation": "interface:0166656578",
    "DEFAULT_DESCRIPTION_MAX_LENGTH": "variable:bbc9c1e907",
    "DEFAULT_OG_IMAGE_MAX_LENGTH": "variable:66d56b3c08",
    "FEED_PATH": "variable:1429f9380a",
@@ -8160,7 +8244,7 @@
    "SeoPackageToolDeps": "interface:221706d9bf",
    "SeoPostListPort": "interface:5f5cc83dd5",
    "SeoPostReadPort": "interface:50c82881ff",
-   "SeoPostRecord": "interface:10a24c74bf",
+   "SeoPostRecord": "interface:ba34aa0f08",
    "SeoPostWritePort": "interface:635f640a67",
    "SeoSettingKey": "type:52eadc4855",
    "SeoSettings": "type:4e373cc9e5",
@@ -8189,6 +8273,7 @@
    "buildRobots": "function:1a77c748d0",
    "buildSeoToolRegistrations": "function:066a6cc1e8",
    "computeIndexableEntries": "function:ee59108cc3",
+   "contentLocales": "function:60a8504830",
    "createSitemapService": "function:cd95904285",
    "deriveExcerpt": "function:a461090be0",
    "extractPlainTextFromHtml": "function:c57d32b242",
@@ -8202,9 +8287,11 @@
    "resolveWorkspaceOrigin": "function:37a8e924ce",
    "seoDerivedRisk": "variable:c2c9174fa1",
    "seoImageRefRefusal": "function:aed501a614",
+   "serializeRobots": "function:58092bf221",
    "serializeSitemapXml": "function:94a87dffac",
    "setEntrySeoOverrides": "function:9f91502c5f",
-   "toAbsoluteUrl": "function:8d80df924d"
+   "toAbsoluteUrl": "function:8d80df924d",
+   "withCrawlerRules": "function:24ea18eafe"
   }
  },
  "./seo/content-analysis": {
@@ -8293,6 +8380,8 @@
  "./settings": {
   "types": "./dist/settings/index.d.ts",
   "symbols": {
+   "AGENT_BEHAVIOR_NAMESPACE": "variable:af46b542b5",
+   "AGENT_BEHAVIOR_SWITCHES": "variable:32ba69cbde",
    "AGENT_PREFERENCE_REQUIRED_SCOPE_BIT": "variable:5ebc124b9a",
    "AGENT_PREFERENCE_WRITE_SCOPE": "variable:4a0700ef6a",
    "AGENT_WRITABLE_PREFERENCES": "variable:15f9c19c2c",
@@ -8300,14 +8389,21 @@
    "AGENT_WRITE_CONFIRMATION_SETTINGS": "variable:3e2dfea983",
    "AGENT_WRITE_DENIED_SETTINGS": "variable:fa36c9ca60",
    "APPEARANCE_NAMESPACE": "variable:6ff68930ca",
+   "APPROVAL_CARDS_NAMESPACE": "variable:d9544da85b",
+   "APPROVAL_CARD_SWITCHES": "variable:c99838de36",
+   "AgentBehaviorKey": "type:0167feba78",
+   "AgentBehaviorSettings": "type:a113eaf8af",
    "AgentSettingWriteRule": "interface:6e9ca463aa",
    "AgentWritablePreference": "interface:5f5e38fff4",
    "AliasDepthExceededError": "class:0f9698e8bd",
+   "ApprovalCardCategory": "type:0d45b5af13",
+   "ApprovalCardsSettings": "type:672558b1c1",
    "Authorize": "type:79eec872f6",
    "AuthorizeFn": "type:7bc58b2bf4",
    "ChangeFeedBatch": "interface:62ca41d7d3",
    "ChangeFeedViewer": "interface:002e30cfbd",
    "ClearValueRequired": "interface:85446174a7",
+   "DEFAULT_APPROVAL_CARDS": "variable:84c45621f0",
    "DefinitionInput": "interface:995e36d0c1",
    "DefinitionInvalidError": "class:1aa335dcc6",
    "DefinitionNotFoundError": "class:9694c421d1",
@@ -8343,6 +8439,7 @@
    "PurgeServiceDeps": "interface:bddf9e1bed",
    "PurgeTenantSettingsRequired": "interface:fe19313070",
    "RawSetting": "type:a903bdb875",
+   "ReadApprovalCards": "type:5bd3753903",
    "ReconcileDefinitionDefaultRequired": "interface:12b55d3d9d",
    "RegisterDefinitionsRequired": "interface:0f8ef1fd6e",
    "RenameDefinitionRequired": "interface:37d8fcd3b7",
@@ -8398,8 +8495,11 @@
    "invalidateDefinitionNamespaceCache": "function:e71c5f7b67",
    "invalidateWorkspaceSettingsCache": "function:0fcca975e5",
    "isRevisionVisibleTo": "function:e3b41a8f6e",
+   "listNamespaceResetKeys": "function:488c1fc823",
    "parseNonRegisterDefinitionOp": "function:3929d86ec6",
    "purgeTenantSettings": "function:38bce9dc32",
+   "readAgentBehaviorSettings": "function:a994339343",
+   "readApprovalCardsSettings": "function:3034026d34",
    "readEffectiveFailClosed": "function:3dbfae9e4b",
    "readUserLayerObject": "function:3428d00861",
    "reconcileDefinitionDefault": "function:8b70869a17",
@@ -8457,6 +8557,7 @@
   "types": "./dist/settings/site/chat-execution-write.d.ts",
   "symbols": {
    "CHAT_EXECUTION_KEYS": "variable:f588f90c72",
+   "ensureChatExecutionPickSettings": "function:2f71655dbd",
    "isChatExecutionSetting": "function:aab024c9d6",
    "prepareChatExecutionWrite": "function:956f65909f"
   }
@@ -8527,7 +8628,7 @@
  "./settings/site/settings-confirm-write": {
   "types": "./dist/settings/site/settings-confirm-write.d.ts",
   "symbols": {
-   "SettingsConfirmApprovalHandlerPort": "type:cff36c2810",
+   "SettingsConfirmApprovalHandlerPort": "type:1c9d123207",
    "SettingsConfirmCard": "interface:6179081d02",
    "SettingsConfirmPrepared": "interface:039b008efb",
    "SettingsConfirmWriteCopy": "interface:ca2c25b3cf",
@@ -8622,7 +8723,7 @@
   "symbols": {
    "ChatAgentInventoryPort": "interface:375d73c42a",
    "SettingsToolDeps": "type:24a971fdd0",
-   "ValidateRuntimeSelectionPort": "type:ae6164e6a1"
+   "ValidateRuntimeSelectionPort": "type:2f3c02f0cf"
   }
  },
  "./settings/site/ui-locales-tool": {
@@ -8780,7 +8881,7 @@
    "AssignedTermView": "interface:4ef4085dbe",
    "AssignmentCountEntryTermRepoPort": "interface:dc229e226a",
    "AuthorizeFn": "type:df7119441b",
-   "BuildMergeTermHooksInput": "interface:cd0dd26d0c",
+   "BuildMergeTermHooksInput": "interface:61d84a5f53",
    "CollectionOwnerLookupPort": "interface:e31e581ec7",
    "ConfirmMergeTermRequired": "interface:465ce9541c",
    "ContentLookupPort": "interface:7372139348",
@@ -8812,6 +8913,7 @@
    "InMemoryTaxonomyRepo": "class:bd60eaeee1",
    "InMemoryTaxonomyRevisionRepo": "class:82e1589f0b",
    "InMemoryTermRepo": "class:d9f6be0fcd",
+   "InvalidTermSlugError": "class:daf0f1692b",
    "MergeTermPlanDetails": "interface:50d7e125b4",
    "MergeableEntryTermRepoPort": "interface:af637578e9",
    "OnContentDeletedRequired": "interface:1ad537ae37",
@@ -8821,7 +8923,7 @@
    "PurgeTrashLookupPort": "interface:9375f0dd52",
    "RemoveTaxonomyFn": "type:73dff9acff",
    "RemoveTermFn": "type:06b7e86ea4",
-   "RenameTermRequired": "interface:732b012ccd",
+   "RenameTermRequired": "interface:27e8ff6431",
    "SameTermMergeError": "class:013ded0e87",
    "TAXONOMY_ALLOWED_CONTENT_TYPES": "variable:eb689b85ee",
    "Taxonomy": "interface:de1d9b6e86",
@@ -8833,18 +8935,18 @@
    "TaxonomyMergePrepared": "interface:a43b1b2319",
    "TaxonomyNotApplicableError": "class:d8a85eee7b",
    "TaxonomyNotHierarchicalError": "class:6f0818fd91",
-   "TaxonomyPackageToolDeps": "interface:3312f9a347",
+   "TaxonomyPackageToolDeps": "interface:45a715c578",
    "TaxonomyPublishReadPort": "interface:ac0b248c82",
    "TaxonomyRecordNotFoundError": "class:4d5fa18ed6",
    "TaxonomyRepoPort": "interface:d117952d13",
    "TaxonomyRevisionRepoPort": "interface:b17b53de45",
    "TaxonomyRevisionRow": "interface:8a6a8e1096",
-   "TaxonomyRevisionWritePort": "interface:f572a7cd7e",
+   "TaxonomyRevisionWritePort": "interface:733a6dd220",
    "TaxonomyToolSurfaces": "type:e804204073",
    "TaxonomyTrashReadPort": "interface:2240ae83c9",
    "TaxonomyVersionConflictError": "class:6f68c6b727",
    "TaxonomyWithTerms": "interface:fd7c1c6964",
-   "Term": "interface:8b5b143dd9",
+   "Term": "interface:d4d82a8765",
    "TermHasAssignedContentError": "class:68f02c8c8e",
    "TermHasChildTermsError": "class:b07e2b95fc",
    "TermListPort": "interface:bd8236f9fe",
@@ -8853,6 +8955,7 @@
    "TermPurgeAuditReadPort": "interface:93ff5633e0",
    "TermRecordNotFoundError": "class:0bf2b16c50",
    "TermRepoPort": "interface:e288407d7b",
+   "TermSlugConflictError": "class:f55006f232",
    "TermTrashReadPort": "interface:9b7620563e",
    "TermTreeLookup": "interface:66415a8fab",
    "TrashTaxonomyOutcome": "type:0d61937caf",
@@ -8887,7 +8990,7 @@
    "noopStampWatermark": "function:71f52951da",
    "onContentDeleted": "function:a994b1b688",
    "planMergeTerm": "function:31d08bb651",
-   "renameTerm": "function:77b132899b",
+   "renameTerm": "function:22395929f6",
    "renderHtmlTaxonomy": "function:b4aa995c66",
    "taxonomyAgentToolCatalog": "variable:22228eff9f",
    "taxonomyDerivedRisk": "variable:6f3826079b",
@@ -8944,7 +9047,7 @@
  "./taxonomy/site/tool-metadata": {
   "types": "./dist/taxonomy/site/tool-metadata.d.ts",
   "symbols": {
-   "toolMetadata": "variable:386db273c6"
+   "toolMetadata": "variable:df4bc8930d"
   }
  },
  "./taxonomy/sql": {
@@ -8959,7 +9062,7 @@
    "TaxonomyRow": "interface:50eb46c12c",
    "TaxonomySqlRequired": "interface:d87e2fb458",
    "TaxonomyTables": "interface:ad1fff6a51",
-   "TermRow": "interface:533aaf3fc2"
+   "TermRow": "interface:61c2559afe"
   }
  },
  "./themes/files/atomic-write": {
@@ -9001,7 +9104,7 @@
   "symbols": {
    "ThemeReadSelection": "type:164f17e4a8",
    "pageThemeReadContent": "function:0a1a3c89a3",
-   "selectThemeReadContent": "function:471d6dd2db"
+   "selectThemeReadContent": "function:65ac37e5f9"
   }
  },
  "./themes/files/reviewed-write": {
@@ -9147,7 +9250,7 @@
    "TrashSweepOnce": "type:8c65261e9b",
    "TrashSweepReport": "interface:8b387a6b83",
    "TrashSweeper": "interface:5cea4da2c4",
-   "TrashToolPolicy": "interface:c59ef37a10",
+   "TrashToolPolicy": "interface:06a05de3ca",
    "TrashUserPort": "type:c5233b283a",
    "UnhideFollowUp": "type:693fcba895",
    "bindForgetRemovedEntity": "function:7e9ed9d5f4",
@@ -9185,8 +9288,8 @@
   "symbols": {
    "FileTrashIo": "interface:ea8ea5a946",
    "FileTrashRepoOptions": "interface:7f39b26a18",
-   "TrashDocumentSource": "interface:b56b3c37a2",
-   "createFileTrashRepo": "function:78024c1aca",
+   "TrashDocumentSource": "interface:68cd174abf",
+   "createFileTrashRepo": "function:b9cbfeb0e7",
    "listMarkerFiles": "function:bc28c16cd5"
   }
  },
@@ -9196,7 +9299,7 @@
    "PermanentDeleteSpecs": "type:0f17b72684",
    "PermanentDeleteSpecsArgs": "interface:d80f7b12bb",
    "PermanentDeleteToolId": "type:a827f408ab",
-   "createPermanentDeleteAgentToolCatalog": "function:9f31f70ea7",
+   "createPermanentDeleteAgentToolCatalog": "function:cc1a1b5ebb",
    "createPermanentDeleteSpecs": "function:566360a2d4"
   }
  },
@@ -9374,7 +9477,7 @@
    "PAGE_EMBED_TYPES": "variable:f3e7616ff6",
    "PRE_AUTHORIZED": "variable:42de18fd68",
    "PageEmbedType": "type:c8cb7a0f4b",
-   "PostRecord": "type:383ca4e964",
+   "PostRecord": "type:5289b9f20d",
    "PostRepoPort": "interface:d9aa1023d2",
    "ReconcileWidgetRegionBindingsInput": "interface:dce02b899b",
    "ReconcileWidgetRegionBindingsRequired": "interface:4e09ef008a",
@@ -9397,7 +9500,7 @@
    "WIDGET_CONTENT_TYPE": "variable:88c20d9402",
    "WIDGET_FIELD_NAMESPACE": "variable:45bc4f1864",
    "WIDGET_PAYLOAD_FIELD": "variable:79caabfd08",
-   "WIDGET_TYPE_REGISTRATIONS": "variable:0099cce790",
+   "WIDGET_TYPE_REGISTRATIONS": "variable:921d84d04d",
    "WhereUsedReference": "interface:0334ec4e04",
    "WhereUsedResponse": "interface:21b57ab8d6",
    "WhereUsedSource": "interface:64cdaac857",
@@ -9470,7 +9573,7 @@
    "insertWidgetEmbed": "function:31e0bcf90d",
    "isPageEmbedType": "function:5c518cf8b6",
    "listWidgetInstances": "function:15c499f5b2",
-   "listWidgetRegionsWithCounts": "function:b48ab3feb0",
+   "listWidgetRegionsWithCounts": "function:fc54ff95e1",
    "loadWhereUsedSources": "function:27a3bd93f3",
    "mutateWidgetAreaPlacements": "function:07dcb97768",
    "normalizeTimeZone": "function:36124713db",
@@ -9483,7 +9586,7 @@
    "requireWidgetPermission": "function:c90c75c708",
    "resolvePageWidgets": "function:99ef6682d1",
    "resolveSiteTimeZoneSafely": "function:016e7770b4",
-   "resolveWidgetPlacementView": "function:a1deff6a52",
+   "resolveWidgetPlacementView": "function:8e01b15c7e",
    "restoreWidgetPriorStatus": "function:50f3dd06f6",
    "toWhereUsedResponse": "function:a969eec6e2",
    "toWidgetAreaEntry": "function:dc4c203761",
@@ -9545,7 +9648,7 @@
    "PluginExportRender": "interface:002bb4ca8c",
    "PluginExportTemplate": "interface:7814b62913",
    "PluginExportsPort": "interface:e596909e85",
-   "ResolveHtmlPageEmbedsDeps": "interface:a1c06d35a0",
+   "ResolveHtmlPageEmbedsDeps": "interface:92ca6313fd",
    "ResolveHtmlPageEmbedsResult": "type:679fb91ee4",
    "WidgetFragmentAllowances": "interface:61038aa642",
    "fillPluginExportTemplate": "function:be068c06b9",
@@ -9557,8 +9660,8 @@
    "resolvePluginExportEmbeds": "function:71640a03c6",
    "sanitizePageHtml": "function:d80bf8b509",
    "scanHtmlEmbeds": "function:bc8a20a9b2",
-   "substituteHtmlEmbeds": "function:eaebca1764",
-   "substitutePluginExport": "function:17409970c4",
+   "substituteHtmlEmbeds": "function:baae443da0",
+   "substitutePluginExport": "function:f32b0deef8",
    "validateServerWidgetFragment": "function:b4f1afe525"
   }
  },
@@ -9576,7 +9679,7 @@
    "MAX_HTML_EMBEDS_PER_PAGE": "variable:9efb522a88",
    "PageHtmlEmbedRef": "interface:671b817726",
    "scanHtmlEmbeds": "function:bc8a20a9b2",
-   "substituteHtmlEmbeds": "function:eaebca1764"
+   "substituteHtmlEmbeds": "function:baae443da0"
   }
  },
  "./widgets/html/media-html": {
@@ -9659,7 +9762,7 @@
  "./widgets/media-tags": {
   "types": "./dist/widgets/media-tags.d.ts",
   "symbols": {
-   "renderImageTag": "function:93c229eb7a",
+   "renderImageTag": "function:8f961d1ec5",
    "renderVideoTag": "function:e8910aaee7"
   }
  },
@@ -9738,16 +9841,17 @@
  "./workspace": {
   "types": "./dist/workspace/index.d.ts",
   "symbols": {
-   "DeleteWorkspaceDeps": "interface:4df1e88163",
+   "DeleteWorkspaceDeps": "interface:ba587112cb",
    "DeleteWorkspaceInput": "interface:4e58642845",
    "DeleteWorkspaceRequired": "interface:f49d5f1b07",
    "InMemoryWorkspaceRepo": "class:c5d34e513a",
    "WorkspaceConflictError": "class:3932ff6376",
    "WorkspaceLastRemainingError": "class:b53e5b42f0",
+   "WorkspaceLifecycleEvents": "interface:defd76e3c0",
    "WorkspaceNotFoundError": "class:0f865d4fbe",
    "WorkspaceRecord": "interface:0849e9c8c1",
    "WorkspaceRepoPort": "interface:101eb44009",
-   "WorkspaceToolDeps": "interface:0309dd9946",
+   "WorkspaceToolDeps": "interface:e41d8188c8",
    "WorkspaceValidationError": "class:8410008121",
    "buildWorkspaceRegistrations": "function:3a284cb530",
    "createWorkspace": "function:0388f59712",

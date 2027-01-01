@@ -62,7 +62,7 @@
    "CallerInfo": "interface:06b8289f0f",
    "DestructiveTarget": "type:ad29bde4f9",
    "MemberRowState": "interface:8c02766efe",
-   "MembersApiPort": "interface:50e1ea6151",
+   "MembersApiPort": "interface:d7fa3188f6",
    "MembersController": "type:29d61bde62",
    "MembersRefreshPort": "interface:e1c5ab0ca9",
    "MembersState": "interface:ced7867870",
@@ -84,30 +84,30 @@
    "UsersSafetyPort": "interface:afb36ad6e1",
    "UsersState": "interface:4fb5870a89",
    "authApiToken": "variable:ef7b05fbed",
-   "authMessagesEn": "variable:3029e41e13",
-   "authModule": "variable:1f21b79287",
+   "authMessagesEn": "variable:40e5d37846",
+   "authModule": "variable:dc2bbcae1b",
    "canManageRoles": "function:b4d39d08ba",
-   "createAuthController": "function:bc87e5c5ca",
-   "createMembersController": "function:ddb3e5081d",
-   "createRolesController": "function:d851c83a4a",
-   "createUsersController": "function:81b6fb7c65",
+   "createAuthController": "function:9bf959ec7e",
+   "createMembersController": "function:d913979c62",
+   "createRolesController": "function:61fc82c075",
+   "createUsersController": "function:2074f2acfd",
    "describePeopleError": "function:2d7ddc6ad9",
    "describeRolesError": "function:247b34a458",
-   "destructiveCopy": "function:d703a9a838",
+   "destructiveCopy": "function:580d28286e",
    "grantLabel": "function:c2b1a3b5a8",
    "hasAdminGrant": "function:6461f4c49d",
    "membersApiToken": "variable:02411f43ad",
-   "membersMessagesEn": "variable:3c6445650c",
-   "membersModule": "variable:6c32996940",
+   "membersMessagesEn": "variable:9b1ce00f08",
+   "membersModule": "variable:39d444267c",
    "mutablePolicy": "function:a96a6692b8",
    "mutableRole": "function:c74be0dfaa",
    "rolesApiToken": "variable:034f6d25f0",
    "rolesMessagesEn": "variable:87d4096a4d",
-   "rolesModule": "variable:66e2c8fe02",
+   "rolesModule": "variable:33b5550677",
    "userActionAllowed": "function:fda3714b55",
    "usersApiToken": "variable:b23d6e9669",
-   "usersMessagesEn": "variable:c1a6c25c8b",
-   "usersModule": "variable:78f562dd0e",
+   "usersMessagesEn": "variable:cda1d220ee",
+   "usersModule": "variable:114e562c8b",
    "usersSafetyToken": "variable:4eb1aa182e"
   }
  },
@@ -418,14 +418,14 @@
    "RolesPageProps": "interface:3404c99308",
    "RolesTabProps": "interface:eb0a8555f8",
    "UsersPageProps": "interface:604b61c99c",
-   "auth": "function:a922089341",
-   "authKitNeeds": "variable:b9bf39bff3",
-   "members": "function:da3d433beb",
-   "membersKitNeeds": "variable:534b6f912d",
-   "roles": "function:18b465cf00",
-   "rolesKitNeeds": "variable:8a238ec161",
-   "users": "function:3c81e5db7d",
-   "usersKitNeeds": "variable:8f44899bcc"
+   "auth": "function:6e9e1c146b",
+   "authKitNeeds": "variable:ab41918107",
+   "members": "function:607d32bb44",
+   "membersKitNeeds": "variable:ee210faed4",
+   "roles": "function:613072594c",
+   "rolesKitNeeds": "variable:317203375a",
+   "users": "function:5a3251e41e",
+   "usersKitNeeds": "variable:7e36905db9"
   }
  },
  "./identity/api-key-secret": {
@@ -643,13 +643,13 @@
  "./mail/status/agent-tools": {
   "types": "./dist/mail/status/agent-tools.d.ts",
   "symbols": {
-   "mailStatusAgentToolCatalog": "variable:943a46d8e8"
+   "mailStatusAgentToolCatalog": "variable:987b5dedfa"
   }
  },
  "./mail/status/delivery-agent-tools": {
   "types": "./dist/mail/status/delivery-agent-tools.d.ts",
   "symbols": {
-   "mailDeliveryAgentToolCatalog": "variable:443f5d6361"
+   "mailDeliveryAgentToolCatalog": "variable:6cac7eee8f"
   }
  },
  "./mail/status/delivery-tool-registrations": {
@@ -776,12 +776,12 @@
    "MemberOidcRequestPorts": "interface:4c96a38f22",
    "OidcCallbackResult": "type:be2db14a4e",
    "completeMemberOidcCallback": "function:414d4a7ca8",
-   "completeMemberOidcCallbackRequest": "function:09c43fc97f",
+   "completeMemberOidcCallbackRequest": "function:05bd9563a7",
    "readOidcCallbackParams": "function:e7b7d6576e",
    "readOidcEmailProof": "function:bb1a9fd066",
    "requireOidcContinuationDelivery": "function:2732c323da",
    "verifyMemberOidcEmailProof": "function:f1b662bace",
-   "verifyMemberOidcEmailRequest": "function:f7460637a3"
+   "verifyMemberOidcEmailRequest": "function:46716f7946"
   }
  },
  "./member-login/providers": {
@@ -992,12 +992,12 @@
   "types": "./dist/members/tool-registrations.d.ts",
   "symbols": {
    "MagicLinkRateLimiter": "interface:09d46d43c3",
-   "MembersToolDeps": "interface:b10be2cdff",
+   "MembersToolDeps": "interface:0972e90bc4",
    "MembersToolHostBindings": "type:37801ed6b4",
    "MembersToolRuntimeDeps": "type:9579b05b26",
-   "buildMembersRegistrations": "function:06cfa98979",
-   "contributeMembersTools": "function:d48962a67d",
-   "createMembersToolContributor": "function:0bdc78639b",
+   "buildMembersRegistrations": "function:181333fef3",
+   "contributeMembersTools": "function:626b3bd5d2",
+   "createMembersToolContributor": "function:0c90f54505",
    "membersDerivedRisk": "variable:8bdd89367e"
   }
  },
@@ -1083,8 +1083,9 @@
   "symbols": {
    "CONFIRMATION_TOKEN_TTL_MS": "variable:d39377bbef",
    "ConfirmationDeps": "interface:4d7a6223b8",
+   "ConfirmationRefusal": "interface:e42823b6d3",
    "consumeConfirmationToken": "function:f0bd883cca",
-   "issueConfirmationToken": "function:c663dca284"
+   "issueConfirmationToken": "function:2d7e969ff5"
   }
  },
  "./newsletter/data-module-manifest": {
@@ -1110,7 +1111,7 @@
  "./newsletter/delivery/tool-registrations": {
   "types": "./dist/newsletter/delivery/tool-registrations.d.ts",
   "symbols": {
-   "NewsletterDeliveryToolDeps": "interface:7b900cb56a",
+   "NewsletterDeliveryToolDeps": "interface:bb06c909a8",
    "buildNewsletterDeliveryRegistrations": "function:5b128b475a",
    "contributeNewsletterDeliveryTools": "function:c20caae7a8",
    "newsletterDeliveryAgentToolCatalog": "variable:1896bbd40d",
@@ -1257,8 +1258,8 @@
    "toSendRow": "function:2d79a9eb89",
    "toSubscriptionRecord": "function:0ec909e05c",
    "toSubscriptionRow": "function:8c0587f863",
-   "updatableCampaignColumns": "function:a8c70b8bbe",
-   "updatableListColumns": "function:59668647a6",
+   "updatableCampaignColumns": "function:fd028f81c9",
+   "updatableListColumns": "function:136d3a5a57",
    "updatableSendColumns": "function:617bf925bb",
    "updatableSubscriptionColumns": "function:3c556f788c"
   }
@@ -1270,7 +1271,7 @@
    "NEWSLETTER_INLINE_DEFER_MAX_MS": "variable:fdb254012f",
    "NEWSLETTER_SEND_ROW_LEASE_MS": "variable:77c93d129b",
    "SEND_BATCH_CLAIMED_EVENT": "variable:be2fe45a47",
-   "SendPipelineDeps": "interface:404db63829",
+   "SendPipelineDeps": "interface:25250138fd",
    "authorizeSend": "function:6721007be3",
    "claimBatch": "function:6141853ada",
    "completeIfDrained": "function:b9c35c0f81",
@@ -1286,18 +1287,19 @@
  "./newsletter/subscriptions": {
   "types": "./dist/newsletter/subscriptions.d.ts",
   "symbols": {
+   "IMPORT_BATCH_MAX": "variable:73cb844343",
    "SubscriptionsDeps": "interface:9d3b10851b",
    "UnsubscribeSubscriptionDeps": "interface:351bf0b1d0",
-   "importSubscriptions": "function:c27abef645",
-   "saveSubscription": "function:85f3f501a0",
+   "importSubscriptions": "function:dcaa7d26a9",
+   "saveSubscription": "function:d1b426d90f",
    "unsubscribeSubscription": "function:4f8aa91dd5"
   }
  },
  "./newsletter/tool-registrations": {
   "types": "./dist/newsletter/tool-registrations.d.ts",
   "symbols": {
-   "NewsletterToolDeps": "interface:b185d6811a",
-   "buildNewsletterRegistrations": "function:04cc1a3007",
+   "NewsletterToolDeps": "interface:4a3bfe6ff7",
+   "buildNewsletterRegistrations": "function:39926a7726",
    "contributeNewsletterTools": "function:8b5898d0f3",
    "newsletterDerivedRisk": "variable:42fee4c8c3"
   }
@@ -1336,7 +1338,7 @@
  "./project-keys/attached-vault": {
   "types": "./dist/project-keys/attached-vault.d.ts",
   "symbols": {
-   "AttachedVaultFailure": "type:15a28ce042",
+   "AttachedVaultFailure": "type:5d7be258f6",
    "attachedOnlyVault": "function:8f1a51dd1f"
   }
  },
@@ -1356,7 +1358,7 @@
    "SiteKeyChoice": "interface:c7a57f2fe1",
    "SiteKeySource": "interface:876579ab61",
    "createProjectKeys": "function:93ba376b59",
-   "isSharedOAuthKey": "variable:4e04f43ff2",
+   "isSharedOAuthKey": "variable:8c2b108022",
    "providerKeyId": "variable:3901122a13",
    "providerPluginOf": "variable:6527b50a63"
   }
@@ -1431,15 +1433,15 @@
    "LoginPort": "interface:523c8f6fb4",
    "LoginProps": "interface:e3f5e5a775",
    "Members": "function:cc49adb4f6",
-   "MembersController": "interface:93caeb8323",
-   "MembersPort": "interface:846c3f407c",
-   "MembersProps": "interface:6177888f20",
+   "MembersController": "interface:b10b3ec5ef",
+   "MembersPort": "interface:fe66731b0f",
+   "MembersProps": "interface:503d8df2bb",
    "OwnerRecoveryHookArgs": "interface:3ac2fb9ca8",
    "OwnerRecoveryPort": "interface:90a2870a45",
    "PasskeySettings": "function:dce9ab6e65",
    "PasskeySettingsPort": "interface:d60af8745c",
    "PasskeySignIn": "function:8fda091074",
-   "RecoveryCodesCard": "function:54f8182835",
+   "RecoveryCodesCard": "function:ce1ab4c32d",
    "RolesPort": "interface:2e88ff79c2",
    "TotpSettings": "function:5acc0a6ecb",
    "TotpSettingsPort": "interface:0527fe37d2",
@@ -1503,17 +1505,17 @@
  "./react/auth/owner-recovery-api": {
   "types": "./dist/react/auth/owner-recovery-api.d.ts",
   "symbols": {
-   "OwnerRecoveryFailureArgs": "interface:b45e6a7596",
+   "OwnerRecoveryFailureArgs": "interface:58eab968c7",
    "OwnerRecoveryPort": "interface:90a2870a45",
    "OwnerRecoveryStatus": "interface:f90f5df566",
-   "createOwnerRecoveryClient": "function:428fef6b79"
+   "createOwnerRecoveryClient": "function:1a48032c81"
   }
  },
  "./react/auth/RecoveryCodesCard": {
   "types": "./dist/react/auth/RecoveryCodesCard.d.ts",
   "symbols": {
-   "RecoveryCodesCard": "function:54f8182835",
-   "RecoveryCodesCardProps": "interface:0aac335c3a",
+   "RecoveryCodesCard": "function:ce1ab4c32d",
+   "RecoveryCodesCardProps": "interface:3dc8993f2a",
    "RecoveryFailureNotice": "type:7a5879b2f6"
   }
  },
@@ -1559,7 +1561,7 @@
    "EmailLoadView": "type:00d14e1c26",
    "EmailLoadedProps": "interface:d2a6920bdb",
    "EmailNavigate": "type:e9f0298bf0",
-   "EmailParts": "interface:1e63109a7b",
+   "EmailParts": "interface:0c111d784b",
    "EmailProviderChoice": "interface:3d4007fde6",
    "EmailProviderControl": "interface:5281aa5dd9",
    "EmailProviderField": "interface:1842583faf",
@@ -1572,7 +1574,7 @@
    "EmailSummary": "type:d2349d4921",
    "EmailTabBarProps": "interface:d7c1bca0b0",
    "EmailTabHooks": "interface:9d34cc3636",
-   "EmailTabId": "type:5c2e0b78d1",
+   "EmailTabId": "type:21c9ddd59f",
    "EmailThemeBoundaryHook": "type:f3ac116c17",
    "EmailTone": "type:5a4a39a0dd",
    "EmailTranslate": "type:70da7f2159",
@@ -1614,7 +1616,7 @@
   "types": "./dist/react/members/api/members-api.d.ts",
   "symbols": {
    "MembersApiDeps": "interface:ef73c8fb78",
-   "createMembersApi": "function:a942aeb775"
+   "createMembersApi": "function:d639d5db99"
   }
  },
  "./react/members/members-i18n": {
@@ -1648,7 +1650,7 @@
   "types": "./dist/react/users/api/users-api.d.ts",
   "symbols": {
    "UsersApiDeps": "interface:3c3010166b",
-   "createUsersApi": "function:7174a552b2"
+   "createUsersApi": "function:94e1be1cd5"
   }
  },
  "./server": {

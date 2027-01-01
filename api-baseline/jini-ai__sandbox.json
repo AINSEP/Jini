@@ -86,5 +86,13 @@
    "perCallWorkerEnv": "function:d7586e9328",
    "resolvePerCallWorkerTimeoutMs": "function:12d122bd8e"
   }
+ },
+ "./tool-script": {
+  "types": "./dist/tool-script.d.ts",
+  "symbols": {
+   "ScriptToolCall": "interface:786f9ff045",
+   "ToolScriptError": "class:526f498e29",
+   "runToolScript": "function:2927d91ee2"
+  }
  }
 }

@@ -20,7 +20,7 @@
    "createNodeJobFilesystem": "function:483daa6b12",
    "parseCodexRun": "function:324bc1937c",
    "readPromptJobs": "function:0da545b429",
-   "runAgentJobs": "function:21d3174cea"
+   "runAgentJobs": "function:8683004f1c"
   }
  },
  "./backup/plan-store": {
@@ -60,7 +60,7 @@
    "ARCHIVE_DATABASE_PATH": "variable:2fc9859206",
    "ARCHIVE_MANIFEST_PATH": "variable:da2a0bd614",
    "ArchiveFile": "interface:d3578d5bd1",
-   "ArchiveManifest": "interface:50a3cdf610",
+   "ArchiveManifest": "interface:d5c1054f12",
    "ArchiveManifestCodec": "interface:41a124f929",
    "ArchiveManifestDeps": "interface:ee46bc1fa1",
    "ArchiveMedia": "interface:27990e4109",
@@ -128,9 +128,11 @@
  "./backup/site/import-backend": {
   "types": "./dist/backup/site/import-backend.d.ts",
   "symbols": {
+   "SiteCopyUpdatePorts": "interface:9f095fdb8b",
+   "SiteCopyUpdateRequest": "interface:7fd4832bff",
    "SiteImportAuthority": "interface:62e7a967d7",
-   "SiteImportBackend": "interface:ae9a4b70b2",
-   "SiteImportBackendOptional": "type:173f1167e3",
+   "SiteImportBackend": "interface:1adabf0e8b",
+   "SiteImportBackendOptional": "type:bd75c3d5ae",
    "SiteImportBackendRequired": "type:fe2388d201",
    "SiteImportCreateOptions": "interface:331a0cae1a",
    "SiteImportCreateSite": "type:36a7893248",
@@ -181,7 +183,7 @@
   "types": "./dist/backup/site/import-index/admission.d.ts",
   "symbols": {
    "admitImport": "function:3486757830",
-   "lookupFence": "function:c799dc954c",
+   "lookupFence": "function:558e6f04e9",
    "sameFence": "function:e5abe3a5e6"
   }
  },
@@ -191,8 +193,8 @@
    "BackfillResult": "type:80faca0686",
    "backfillImportIndex": "function:7a95644619",
    "commitBackfill": "function:b45441f66b",
-   "deriveBackfillRows": "function:893a95e97a",
-   "pickFenceOwners": "function:829e8aacd9",
+   "deriveBackfillRows": "function:ae49ba57be",
+   "pickFenceOwners": "function:7658f594bb",
    "scanLegacy": "function:3126318a55",
    "validateLegacyRow": "function:743677a9f8"
   }
@@ -211,7 +213,7 @@
   "types": "./dist/backup/site/import-index/mode.d.ts",
   "symbols": {
    "CutoverIndexState": "type:3dedc18d01",
-   "IMPORT_INDEX_STATE_SCHEMA": "variable:751d36e24e",
+   "IMPORT_INDEX_STATE_SCHEMA": "variable:c02fd1db79",
    "ImportIndexModeHandle": "interface:eb336f4020",
    "ImportIndexState": "type:6f1bab45a3",
    "ImportIndexStateRead": "type:d198ab5cba",
@@ -270,7 +272,7 @@
    "isTerminal": "function:fb7c227e40",
    "minimalOutcome": "function:21292ea363",
    "replayFenceFor": "function:108c6f6adb",
-   "toRowParams": "function:fa0dabadc5"
+   "toRowParams": "function:5106d796a8"
   }
  },
  "./backup/site/import-index/store": {
@@ -303,7 +305,7 @@
    "ImportPluginLifecycle": "interface:7fc24c1f63",
    "ImportPluginStateDeps": "interface:130d3a893f",
    "ImportedArchivePlugin": "interface:f223ebdd69",
-   "ImportedExtensionState": "interface:0e585574bc",
+   "ImportedExtensionState": "interface:f62ce1726e",
    "InstalledImportPlugin": "interface:39bbaa0736",
    "restoreImportedPluginState": "function:0d24caefbf"
   }
@@ -326,7 +328,8 @@
    "ImportRestoreHost": "interface:5265359e19",
    "RestoreStagedImportOptions": "interface:43aeab1c12",
    "RestoreStagedImportRequest": "interface:e946fce39d",
-   "createImportRestore": "function:39144d998e"
+   "createImportRestore": "function:39144d998e",
+   "readStagedSiteCopyId": "function:db9b288da3"
   }
  },
  "./backup/site/import-restore-placement": {
@@ -345,10 +348,10 @@
  "./backup/site/import-verifier": {
   "types": "./dist/backup/site/import-verifier.d.ts",
   "symbols": {
-   "SiteImportManifest": "interface:7ba23c186b",
+   "SiteImportManifest": "interface:6ea74c9225",
    "SiteImportProjection": "interface:7d228c9429",
    "SiteImportVerifierHost": "interface:bb7c03bfa3",
-   "VerifiedSiteImport": "interface:b3779361db",
+   "VerifiedSiteImport": "interface:b59bcbccf2",
    "verifySiteImport": "function:48c12b2a9e"
   }
  },
@@ -521,8 +524,10 @@
   "symbols": {
    "SharePreparationDeps": "interface:bee0156e89",
    "SharePreparationPorts": "interface:82aacef674",
-   "SharePreparedContent": "interface:ae93eaf379",
-   "prepareShareContent": "function:3a1fcc3696"
+   "SharePreparedContent": "interface:21dcbb37ab",
+   "ensureSiteCopyId": "function:d3c1368a30",
+   "prepareShareContent": "function:3a1fcc3696",
+   "readSiteCopyId": "function:3cc7c5609d"
   }
  },
  "./backup/site/share-preparation-steps": {
@@ -590,7 +595,7 @@
   "types": "./dist/backup/site/share-zip.d.ts",
   "symbols": {
    "ShareZipHost": "interface:5dbf757185",
-   "ShareZipPlan": "interface:db45ba5e88",
+   "ShareZipPlan": "interface:00f9df7fc0",
    "ZipFolderFiles": "type:4bd33efa62",
    "buildShareZip": "function:014bfb5e94",
    "buildStaticSiteZip": "function:f9c2e5f02d",
@@ -789,7 +794,7 @@
    "resolveBaseRef": "function:0708c41176",
    "runnerSplitDrift": "function:f82618bb98",
    "serializeBaseline": "function:7452b5f279",
-   "sumCoverageCounters": "function:a23ca40ac3",
+   "sumCoverageCounters": "function:6639685cdb",
    "toRepoRelative": "function:bab7de8f6e",
    "withoutTrailingSlashes": "function:c7d5cf1b07"
   }
@@ -797,7 +802,7 @@
  "./checks/env-access": {
   "types": "./dist/checks/env-access.d.ts",
   "symbols": {
-   "ENV_ACCESS_RULES": "variable:f179eb347d",
+   "ENV_ACCESS_RULES": "variable:ff013a1ba9",
    "EnvAccessSource": "interface:5062355921",
    "createEnvAccessInspector": "function:f9be6ef611",
    "readDeclaredEnvKey": "function:f362858952"
@@ -820,10 +825,10 @@
  "./checks/node": {
   "types": "./dist/checks/node.d.ts",
   "symbols": {
-   "HARDWIRING_RULES": "variable:8ee605bf47",
+   "HARDWIRING_RULES": "variable:e9dd754c2d",
    "HardwiringSource": "interface:10a1ed9d2a",
    "HardwiringViolation": "interface:d82aab580a",
-   "createHardwiringInspector": "function:fd72a0bec8",
+   "createHardwiringInspector": "function:90001f0143",
    "createNodeEnvLoader": "function:6b54c5529e",
    "createNodeFilesystem": "function:e0dbff6be5",
    "createNodeProcessRunner": "function:9b0bd95283",
@@ -911,9 +916,10 @@
    "DeployOpsDescriptor": "interface:7d4b7d1fca",
    "DeployOpsInput": "interface:231b07e0ab",
    "DeployOpsLogs": "interface:efe9d1dad9",
-   "DeployOpsModule": "interface:33995b2368",
+   "DeployOpsModule": "interface:6364143f60",
    "DeployOpsRegistrationHost": "interface:7943142bbc",
    "DeployOpsRegistry": "interface:5b8b445fbd",
+   "DeployOpsReleaseReader": "interface:7b7a8c71ec",
    "DeployOpsResponse": "interface:f88a0827f7",
    "DeployOpsRuntime": "interface:7875d48989",
    "DeployOpsSecretAppliesOn": "type:ae90b37c00",
@@ -1018,11 +1024,12 @@
    "SiteUpdateOutcome": "type:0b4ff54985",
    "SiteUpdatePlan": "interface:b93fcb5b88",
    "SiteUpdatePort": "interface:a61ed03e81",
-   "SiteUpdatePorts": "interface:17dc94f18d",
+   "SiteUpdatePorts": "interface:b6e8337654",
+   "SiteUpdatePreflightPort": "interface:04660ff4a8",
    "SiteUpdatePreparation": "type:3052d593bd",
    "SiteUpdateReadinessOptions": "interface:4140151d49",
    "SiteUpdateRunResult": "interface:407d184e82",
-   "SiteUpdateStep": "type:ccb64c23af",
+   "SiteUpdateStep": "type:74939d0796",
    "SiteUpdateStepLog": "interface:95d378aac1",
    "SiteUpdateStepStatus": "type:f1f8f181dd",
    "SiteUpdateVerification": "type:21f4ea7342",
@@ -1042,6 +1049,7 @@
    "checkForUpdateFromFeed": "function:8ff4a89baf",
    "collectTypedDeploySecret": "function:43f5ebe582",
    "compareSiteVersions": "function:c10498da5d",
+   "createDeployOpsReleaseFeed": "function:0eb8bf42d2",
    "createDeployPublishToolRegistration": "function:f641365a34",
    "createDesktopSiteUpdate": "function:d8e542d1a0",
    "createFakeSiteUpdate": "function:ba6ca6d887",
@@ -1057,14 +1065,14 @@
    "parseDeployConfigsFile": "function:7981a3cd37",
    "parseDeployOpsFile": "function:c58211c36c",
    "parseDeployTargetsFile": "function:feaa540634",
-   "prepareSiteUpdate": "function:8d5e1df886",
+   "prepareSiteUpdate": "function:afc8c5f3ea",
    "publishDeploy": "function:e56766daea",
    "publishJobRecoveryMessage": "function:34fdc7514b",
    "redirectGuardInit": "function:26b0e6dbaa",
    "requireDeployPlatform": "function:282ee9d49f",
    "runDeploy": "function:4b9c3b2c8e",
    "runDeployOps": "function:f6d14f4f16",
-   "runListSecrets": "function:a6b4c20e73",
+   "runListSecrets": "function:bf3f6d706a",
    "runSetSecret": "function:275308c0e7",
    "runSiteUpdate": "function:4ca962010b",
    "runUnsetSecret": "function:61b8113514",
@@ -1098,7 +1106,7 @@
    "DeploymentOverviewArgs": "interface:ce0af6af20",
    "DeploymentOverviewController": "interface:95e2ab607b",
    "HistoryTab": "function:a91ebd24a7",
-   "HistoryTabProps": "interface:59f9b2d6af",
+   "HistoryTabProps": "interface:2c6f287a82",
    "HistoryTabRun": "type:4039735cb5",
    "PublishRunResult": "function:c7b395cdb6",
    "StaticSiteTab": "function:c77ad12d9c",
@@ -1178,7 +1186,7 @@
    "StaticPublishController": "interface:b49b568b81",
    "StaticPublishOptions": "interface:318513c0ff",
    "bindStaticPublish": "function:e535cb3ca3",
-   "useStaticPublish": "function:3edc637afd"
+   "useStaticPublish": "function:9edc074753"
   }
  },
  "./deploy/react/OverviewTab": {
@@ -1365,8 +1373,8 @@
   "symbols": {
    "ExportEngine": "type:6fca04723b",
    "ExportRunCounts": "interface:9466f113a8",
-   "ExportRunReportLike": "interface:33a4a6d966",
-   "ExportRunSnapshot": "interface:d9ab96cddb",
+   "ExportRunReportLike": "interface:05826b65f3",
+   "ExportRunSnapshot": "interface:10b4a83144",
    "ExportRunStatus": "type:40a5c173f5",
    "ExportRunner": "interface:865f74cc58",
    "createExportRunner": "function:8a5b9725bb"
@@ -1482,7 +1490,7 @@
  "./deploy/site/publish-tool-schema": {
   "types": "./dist/deploy/site/publish-tool-schema.d.ts",
   "symbols": {
-   "EXECUTE_STATIC_PUBLISH_SCHEMA": "variable:076b292710"
+   "EXECUTE_STATIC_PUBLISH_SCHEMA": "variable:024348ac06"
   }
  },
  "./deploy/site/static-publish/adapter": {
@@ -1509,10 +1517,10 @@
   "symbols": {
    "createAdminPublishRead": "function:15a15d95ee",
    "credentialChoice": "function:21cbb18107",
-   "describePublishTargets": "function:5e435e332f",
+   "describePublishTargets": "function:4d93ae902b",
    "httpPublishPreview": "function:4764d21aa0",
    "publishPreviewFor": "function:82adac04ab",
-   "publishTargetsFor": "function:3ad5476afe",
+   "publishTargetsFor": "function:6d4bbf526b",
    "readPreviewTarget": "function:73cf3650f6",
    "readTargetConfig": "function:2c7cfd16de"
   }
@@ -1651,6 +1659,8 @@
    "DnsRecord": "type:cba77dcf56",
    "DnsRecordType": "type:c79c3d0428",
    "DnsRecordValue": "type:bcb0b4859b",
+   "DnsRegistrar": "interface:a8752e6766",
+   "DnsRegistrarConnection": "interface:3f3704bb35",
    "DnsVerification": "interface:2220a77859",
    "DnsZone": "interface:02631e1932",
    "DomainBindingSweepScheduler": "interface:3c70c13c9c",
@@ -1660,6 +1670,8 @@
    "MANUAL_DNS_PROVIDER_ID": "variable:1f45a6bc74",
    "ManualDnsProviderOptions": "interface:ace78df69c",
    "MxValue": "interface:dcfe4577fd",
+   "NameserverApplyOutcome": "type:68e29b73ca",
+   "NameserverChangePlan": "interface:ce0f99df26",
    "NameserverObservation": "interface:811455fcbb",
    "PlanDnsChangesInput": "interface:412e6d915e",
    "PlanDnsChangesOptions": "interface:fbc49bd85d",
@@ -1668,6 +1680,7 @@
    "TXT_CHUNK_BYTES": "variable:47454be159",
    "aggregatePropagation": "function:9d1e5ceb14",
    "answerMatches": "function:f9ee634a56",
+   "applyNameserverChange": "function:c4a2469257",
    "bindDnsApproval": "function:55da7ad050",
    "buildRecord": "function:634a1d0c7b",
    "canonicalIpv6": "function:05a9e4be0b",
@@ -1691,6 +1704,7 @@
    "parseCaaText": "function:fe24572345",
    "parseMxText": "function:3c8c6d84cf",
    "planDnsChanges": "function:9e7962bd03",
+   "planNameserverChange": "function:1586d01551",
    "relativeHost": "function:3af0c531e8",
    "renderDnsInstructions": "function:6b90cca2a0",
    "requirementValue": "function:18e7ab7f1c",
@@ -1794,7 +1808,7 @@
  "./dns/site/tool-deps": {
   "types": "./dist/dns/site/tool-deps.d.ts",
   "symbols": {
-   "DnsChangeToolDeps": "interface:5d2e6fd2d5"
+   "DnsChangeToolDeps": "interface:d377bf68e0"
   }
  },
  "./dns/site/tools": {
@@ -1828,6 +1842,7 @@
    "AllowedDuplicate": "type:4105376788",
    "CheckId": "type:42f8710dce",
    "CheckResult": "type:0c6f1bdb71",
+   "CorpusText": "type:e5c31ac331",
    "DebtBaseOptions": "interface:1ce8172c09",
    "DeclaredTool": "type:3ec54099e9",
    "DuplicateReport": "type:5d74a2f3a3",
@@ -1837,15 +1852,22 @@
    "GitRationaleOptions": "interface:27d7ccd7e3",
    "GuardFinding": "interface:96bafb9cc4",
    "HostProfile": "type:2b954dc233",
+   "LostCommentBlock": "type:a68fc336d5",
    "RationaleSources": "interface:d3f28ed9b3",
+   "RemovedFile": "type:2b09c4d55c",
    "blockId": "function:7f9ffa57d2",
-   "classifyBlock": "function:7a9f0dc8e8",
+   "buildCorpus": "function:af8aae1b02",
+   "classifyBlock": "function:473c3a28e0",
    "commentLines": "function:ae8eb6de94",
    "compareDebt": "function:5837ec87ae",
+   "containment": "function:11634f8d63",
    "debtAtBase": "function:9277b499bf",
+   "deletedBlocks": "function:f7dcd93d79",
    "exactRenames": "function:8602cd17f4",
    "extractComments": "function:60ebe7065e",
    "findDuplicateTools": "function:ccebfcf075",
+   "findLostBlocks": "function:7393136eaf",
+   "findSurvivors": "function:fc74bad8a9",
    "findingBaseline": "function:dec7293541",
    "findingRows": "function:7987f005ff",
    "normalizeText": "function:8f02215cea",
@@ -1853,9 +1875,11 @@
    "parseDeclaredTools": "function:e361b281f3",
    "parseFindingBaseline": "function:030e23ab4b",
    "parseHostProfile": "function:5e3ddfa3f2",
+   "parseWhyCommentsDiff": "function:c350c396af",
    "readFindingRows": "function:ac079ac082",
    "resolveDebtBase": "function:96836f25e2",
    "resolveTrustedDebtBase": "function:fdaafca56a",
+   "reviewFileRewordings": "function:1c64035923",
    "runHostChecks": "function:391976b9c7",
    "scanGitRationale": "function:cdcf24f805",
    "scanRationale": "function:6a4e7dd70f",
@@ -1867,7 +1891,8 @@
   "symbols": {
    "ErrorCopyPolicy": "interface:e311aaff19",
    "ErrorRatchetOptions": "interface:fcf21641aa",
-   "checkErrorRatchet": "function:7cc58631d0",
+   "checkErrorRatchet": "function:2bde6258ab",
+   "checkOxlintWorktree": "function:a84ff5f57e",
    "defaultErrorCopyPolicy": "variable:146d912d34",
    "parseErrorBaseline": "function:e19eae55ab",
    "scanErrorSource": "function:7c36d58440",
@@ -2060,17 +2085,17 @@
    "RepositoryTarget": "type:0294ddd27e",
    "RepositoryTargetValidator": "type:6efc89f021",
    "SharedBuildProviderArgs": "interface:8af46cae5c",
-   "SharedLoadedProvider": "interface:35e9f587df",
+   "SharedLoadedProvider": "interface:6cc90de2a1",
    "SharedProviderRegistry": "interface:ef3824a9bb",
    "SourceControlCommitOutcome": "type:f0a71eb7ac",
    "SourceControlCommitResult": "type:7ada8883ba",
    "SourceControlFetchPort": "type:4474ef50da",
-   "SourceControlHostFacts": "interface:1fe0e4b711",
+   "SourceControlHostFacts": "interface:4f4944fc5c",
    "SourceControlProviderDescriptor": "interface:c0e37370b5",
    "SourceControlProviderKit": "interface:be67c1e551",
    "buildLoadedSourceControlProvider": "function:702110e463",
-   "buildSourceControlProvider": "function:52f85d518e",
-   "buildSourceControlProviderForApi": "function:b62b9c2d55",
+   "buildSourceControlProvider": "function:8048e6f11c",
+   "buildSourceControlProviderForApi": "function:4abe561a68",
    "buildSourceControlProviders": "function:ebc5efe34c",
    "commitSiteToSourceControl": "function:3426f89181",
    "createSourceControlFetchAdapter": "function:5b828b26c3",
@@ -2178,7 +2203,7 @@
    "SourceControlCredentialHost": "type:a353615637",
    "SourceControlCredentialWriteHost": "type:7f83073371",
    "bindSourceControlCredentialStore": "function:4962ce5eb3",
-   "bindSourceControlCredentials": "function:258bca5b9e"
+   "bindSourceControlCredentials": "function:e2e0cc2f36"
   }
  },
  "./source-control/site/credential-form": {
@@ -2228,11 +2253,11 @@
    "RepositoryTarget": "type:0294ddd27e",
    "RepositoryTargetValidator": "type:6efc89f021",
    "SourceControlCommitResult": "type:7ada8883ba",
-   "SourceControlHostFacts": "interface:1fe0e4b711",
+   "SourceControlHostFacts": "interface:4f4944fc5c",
    "SourceControlKitHttpClient": "interface:f7ceb2011b",
    "SourceControlProvider": "type:2c6433f810",
    "SourceControlProviderKit": "interface:c8764f8a1d",
-   "SourceControlProviderModule": "interface:15d18c10d4",
+   "SourceControlProviderModule": "interface:141959cf89",
    "SourceControlProviderOperations": "interface:9664bb08fa",
    "UploadedBackupBlob": "interface:4903f64670",
    "WriteFile": "type:de254d0e78"
@@ -2299,7 +2324,7 @@
    "SourceControlCommitOutcome": "type:27c0381aa5",
    "SourceControlSavedKeyReader": "interface:fb194209df",
    "SourceControlToolDeps": "interface:f07b2e9f6d",
-   "bindSourceControlTools": "function:e0b5da738b",
+   "bindSourceControlTools": "function:245a6526c7",
    "buildSourceControlCredentialHandler": "function:5367b7f863",
    "buildSourceControlRegistrations": "function:cb330c7043",
    "contributeSourceControlTools": "function:4c65994fea",
@@ -2318,9 +2343,10 @@
    "ExportFetchPort": "type:6ef9c5e29c",
    "ExportOutputNotEmptyError": "class:738403f26f",
    "ExportPathError": "class:b441e19fd4",
-   "ExportReport": "interface:0ba3f60acf",
+   "ExportReport": "interface:03fbecc1fa",
    "ExportSiteArgs": "interface:2d83805662",
    "ExportSiteOptions": "interface:fe4485ba02",
+   "ExportWarning": "interface:5bf9b3e95d",
    "ExportedAsset": "interface:13fd262a49",
    "ExportedRoute": "interface:43aa07a4e6",
    "FailedAsset": "interface:1727f438ab",
@@ -2409,7 +2435,8 @@
   "types": "./dist/static-export/site/site-exporter.d.ts",
   "symbols": {
    "ExportSiteOptions": "interface:b05d82110d",
-   "ExportSiteRouteDeps": "interface:05423f6e52",
+   "ExportSiteRouteDeps": "interface:9b84563b07",
+   "ExportWarningsInput": "interface:9cf6c4c306",
    "exportHostSite": "function:69f11a2f6e",
    "selectDeclaredThemeScripts": "function:10923fc7d0"
   }

@@ -41,6 +41,7 @@
    "daemonStatusCommand": "function:50c7ae734e",
    "daemonStopCommand": "function:56ccdb1311",
    "daemonUrlPolicyWarning": "function:0953d01820",
+   "exitForFetchFailure": "function:0da0b5328a",
    "exitWithStructuredError": "function:6532bd3c1e",
    "getJsonFromDaemon": "function:0b067ae58c",
    "introspectProgram": "function:f333b9ce96",
