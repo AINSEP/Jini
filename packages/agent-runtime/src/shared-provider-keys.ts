@@ -1,3 +1,6 @@
+import { claudeAuthProfile } from "./defs/claude/auth.js";
+import { codexAuthProfile } from "./defs/codex/auth.js";
+import { BUILT_IN_PROVIDER_KEY_TABLES, OPENCODE_PROVIDER_KEYS } from "./provider-keys.js";
 import type { SavedProviderKeySource } from "./provider-env.js";
 import { randomUUID } from "node:crypto";
 import { providerKeyFields, type ApiKeysPort } from "@jini-ai/core/provider-keys";
@@ -165,4 +168,17 @@ interface ProviderDestination {
   providerId: string;
   /** Omit only for a CLI-only provider using its standard destination. */
   baseUrl?: string;
+}
+
+/** Use this same table for the management port and provider environment resolver.
+ * Explicit host definitions take precedence over the native profiles.
+ */
+export function sharedProviderKeyTables({ tables = BUILT_IN_PROVIDER_KEY_TABLES }: { tables?: ProviderKeyTables } = {}): ProviderKeyTables {
+  const native = (id: string, names: readonly string[]) =>
+    OPENCODE_PROVIDER_KEYS.filter(key => key.providerId === id && names.includes(key.envName));
+  return {
+    ...tables,
+    claude: tables.claude ?? native('anthropic', claudeAuthProfile.apiKeyEnv),
+    codex: tables.codex ?? native('openai', codexAuthProfile.apiKeyEnv),
+  };
 }

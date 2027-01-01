@@ -122,3 +122,30 @@ it('updates the original sealed execution row by revision and keeps CLI data sep
     meta: summary.meta, payload: expect.objectContaining({ extra: 'keep', apiKey: value, uses: [] }) }));
   expect(change).not.toHaveBeenCalled();
 });
+
+it('offers the native subscription assistants only for their provider and only on opt-in', async () => {
+  const { sharedProviderKeyTables } = await import('../provider-env.js');
+  const providerKeys = sharedProviderKeyTables();
+  for (const [id, agent, name] of [['anthropic','claude','ANTHROPIC_API_KEY'],['openai','codex','OPENAI_API_KEY']] as const) {
+    const rows: ProviderSecret[] = [];
+    const { port, chatKey, savedKeysFor } = createSharedProviderKeys({
+      providers: [{ providerId: id, baseUrl, label: id }], tables: providerKeys,
+      records: { read: async () => rows, change: async edit => { rows.splice(0, rows.length, ...edit(rows)); } },
+      approveDelete: async () => false, check: async () => false,
+    });
+    const target = { providerId: id, baseUrl };
+    await port.add({ providerId: id, value });
+    const resolver = createProviderEnvResolver({ cliProviderKeys: {}, baseEnv: {}, loginShell: null },
+      { providerKeys, savedKeys: savedKeysFor(target) });
+    const launch = async (agentId: string) => (await resolver.credentialEnv({ agentId, providerId: id })).env;
+    expect(await chatKey(target)).toBe(value);
+    expect(await launch('opencode')).toEqual({ [name]: value });
+    expect(await launch('opencode-acp')).toEqual({ [name]: value });
+    expect(await launch('claude')).toEqual({});
+    expect(await launch('codex')).toEqual({});
+    const [key] = await port.list();
+    expect(key!.availableUses).toEqual(['chat','opencode','opencode-acp', agent]);
+    await port.switchUse({ id: key!.id, use: agent, enabled: true });
+    expect(await launch(agent)).toEqual({ [name]: value });
+  }
+});
