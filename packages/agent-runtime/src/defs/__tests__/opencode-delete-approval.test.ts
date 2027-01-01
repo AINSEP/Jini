@@ -8,6 +8,7 @@ import { requestLoopbackHttp } from '@jini-ai/platform/net';
 import type { DeleteApprovalDecision, DeleteApprovalPort, LiveBinding } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createOpenCodeDeleteHook } from '../opencode/delete-hook.js';
 import nativeDeletePlugin, * as nativeDeletePluginModule from '../opencode/delete-plugin.js';
+import { mergeEnvContentMcpConfig, withOpenCodeHttpMcp } from '../opencode/mcp-config.js';
 import { OPENCODE_CONFIG_ENV } from '../opencode/constants.js';
 
 const hookTimeout = 20_000;
@@ -16,7 +17,7 @@ afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close();
 });
 
-async function launch(requestApproval: DeleteApprovalPort['requestApproval']) {
+async function launch(requestApproval: DeleteApprovalPort['requestApproval'], bridge?: 'stdio' | 'http') {
   const directory = await mkdtemp(join(tmpdir(), 'opencode-delete-'));
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
   const builtModule = new URL('../../../dist/defs/opencode/delete-hook.js', import.meta.url).href;
@@ -24,7 +25,14 @@ async function launch(requestApproval: DeleteApprovalPort['requestApproval']) {
   const hook = shipped.createOpenCodeDeleteHook();
   cleanup.push(() => hook.close());
   const permission = { bash: { 'git status': 'allow', '*': 'deny' }, edit: 'allow' };
-  const env = await hook.prepare({ [OPENCODE_CONFIG_ENV]: JSON.stringify({ permission, plugin: ['existing-plugin'] }) });
+  const existingRaw = JSON.stringify({ permission, plugin: ['existing-plugin'] });
+  const initial = { [OPENCODE_CONFIG_ENV]: existingRaw };
+  if (bridge === 'stdio') initial[OPENCODE_CONFIG_ENV] = mergeEnvContentMcpConfig({
+    existingRaw, serverName: 'jini', entry: { command: 'fixture', args: [], env: {} },
+  });
+  const env = await hook.prepare(bridge === 'http' ? withOpenCodeHttpMcp({
+    env: initial, envVar: OPENCODE_CONFIG_ENV, serverName: 'jini', endpoint: { url: 'https://fixture.invalid', token: 'fixture' },
+  }) : initial);
   const binding: LiveBinding = {
     input: { runId: 'owner-turn', cwd: directory }, launch: { config: '', servers: {}, invocation: { args: [] } },
     staged: { closeToolConnection: undefined, nativeDeleteApproval: { requestApproval } },
@@ -134,4 +142,15 @@ it('holds the native tools until the loaded plugin releases them from the config
   await plugin.config(config);
   expect(config.permission).toEqual(permission);
   expect(config.agent.build.permission).toEqual({});
+}, hookTimeout);
+
+it.each(['stdio', 'http'] as const)('honors a refused native shell delete with the %s bridge attached', async bridge => {
+  const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>().mockResolvedValue({ approved: false, reason: 'Fixture refusal' });
+  const { directory, env, before } = await launch(requestApproval, bridge);
+  expect(JSON.parse(env[OPENCODE_CONFIG_ENV]!).mcp.jini.type).toBe(bridge === 'stdio' ? 'local' : 'remote');
+  const target = join(directory, 'target.txt');
+  await writeFile(target, 'fixture');
+  await expect(before('bash', { command: 'rm target.txt' })).rejects.toThrow('Fixture refusal');
+  expect(requestApproval.mock.calls).toEqual([[expect.objectContaining({ mode: 'targets', targets: [expect.objectContaining({ realPath: target })] }),
+    expect.objectContaining({ turnId: 'owner-turn' })]]);
 }, hookTimeout);
