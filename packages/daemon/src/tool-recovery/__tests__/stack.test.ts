@@ -218,3 +218,15 @@ test.each([undefined, "deny", "confirm"] as const)("required confirmation with h
   if (!decision) expect(result).toMatchObject({ status: "denied", error: expect.stringMatching(/confirmation.*unavailable/i) });
   else expect(result.status).toBe(decision === "confirm" ? "completed" : "confirmation-denied");
 }, 2000);
+
+test.each([false, true])("delegate-only confirmation respects the host policy with unattended=%s", async unattended => {
+  const { registry, executor } = assemble({});
+  const handler = vi.fn(async () => "done");
+  registry.register({
+    descriptor: { id: "revoke", requiresConfirmation: true, confirmationNeedsDelegate: true },
+    handler, policy: { authorize: () => "allow" },
+  });
+  const result = await executor.execute({ ...call, run: unattended ? { ...call.run, unattended: true } : call.run, toolId: "revoke" });
+  expect(handler).toHaveBeenCalledTimes(unattended ? 0 : 1);
+  expect(result.status).toBe(unattended ? "failed" : "completed");
+});
