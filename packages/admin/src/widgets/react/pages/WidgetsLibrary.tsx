@@ -99,8 +99,8 @@ function TrashDialog({ pendingTrash, trashing, confirmTrash, cancelTrash, t, blo
       {blocked && <p role="alert">{t('Separate or remove each use before moving this block to trash.')}</p>}
       <BlockUses api={blocks} id={pendingTrash.id} uses={conflict.uses} disabled={trashing} t={t} onBusy={setBusy} onEmpty={() => setCleared(conflict)} />
     </>;
-  } else if (pendingTrash) {
-    body = <p>{t('Move "{title}" to trash?').replace("{title}", () => pendingTrash.title)}</p>;
+  } else {
+    body = pendingTrash && <p>{t('Move "{title}" to trash?').replace("{title}", () => pendingTrash.title)}</p>;
   }
   return <ConfirmDialog
     open={pendingTrash !== null} agentHandle="widgets-trash"
