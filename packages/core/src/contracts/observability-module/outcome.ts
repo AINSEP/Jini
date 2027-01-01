@@ -1,3 +1,4 @@
+import { settleTracker } from '../../errors/idioms.js';
 export interface RecordedOutcome {
   readonly result: 'succeeded' | 'refused' | 'failed' | 'cancelled' | 'limited' | 'interrupted' | 'no end recorded';
   readonly reasonCode: string;
@@ -39,11 +40,11 @@ export function recordFallback(input: {
   port: Partial<Pick<import('../observability.js').ObservabilityPort, 'reportError'>> | undefined;
   wanted: string; used: string; reasonCode: string; error: unknown;
 }): void {
-  try {
+  /* The caller owns both the failure and the fallback. */
+  settleTracker({ end: () => {
     const { wanted, used, reasonCode, error } = input;
-    const delivery = input.port?.reportError?.({ error, context: {
+    return input.port?.reportError?.({ error, context: {
       operation: 'fallback', level: 'warning', attributes: { wanted, used, reasonCode },
     } });
-    void Promise.resolve(delivery).catch(() => {});
-  } catch { /* The caller owns both the failure and the fallback. */ }
+  } });
 }

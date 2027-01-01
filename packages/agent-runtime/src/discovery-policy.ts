@@ -1,3 +1,4 @@
+import { settleTracker } from '@jini-ai/core/errors/idioms';
 import { startProcessTrace } from '@jini-ai/platform/process';
 import { probeStops } from './probe-tree.js';
 import type { DetectedAgent } from './types.js';
@@ -109,8 +110,8 @@ export function observeDiscoveryProcess(child: ChildProcess | undefined, scope =
   const base = () => ({ def: scope.def, stage: scope.stage, pid: child.pid });
   const emit = (event: DiscoveryProcessEvent) => {
     // Host diagnostics must not interfere with child cleanup or the result.
-    try { void Promise.resolve(observe(event)).catch(() => {}); }
-    catch { /* Keep observing the child. */ }
+    /* Keep observing the child. */
+    settleTracker({ end: () => observe(event) });
   };
   child.once('spawn', () => emit({ ...base(), kind: 'spawn' }));
   return new Promise(resolve => child.once('close', (code, signal) => {

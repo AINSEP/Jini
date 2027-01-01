@@ -1,3 +1,4 @@
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
 import { startProcessTrace } from '@jini-ai/platform/process';
 import type { CreateAgentExecutorOptions } from './contracts.js';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
@@ -102,8 +103,8 @@ function traceBridge(port: CreateAgentExecutorOptions['processRecorder'], env: R
       const tail = createStderrTail(maskText);
       child.stderr?.on('data', tail.append);
       child.once('close', (code, signal) => {
-        let stderr = '';
-        try { stderr = tail.text(); } catch { /* Omit unavailable diagnostics. */ }
+        /* Omit unavailable diagnostics. */
+        const stderr = readTrackerValue({ read: () => tail.text() }) ?? '';
         trace.finish({ started, code, signal, stoppedBy, stderr });
       });
     },

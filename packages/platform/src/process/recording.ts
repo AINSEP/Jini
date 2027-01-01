@@ -1,13 +1,14 @@
+import { readTrackerValue, settleTracker } from '@jini-ai/core/errors/idioms';
 import { traceIdsFromTraceparent, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { redactSecrets } from '@jini-ai/core/redaction';
 
 type Recorder = Pick<ObservabilityPort, 'recordFinished' | 'activeTraceparent'>;
 
 function current(port: Recorder): string | undefined {
-  try {
+  return readTrackerValue({ read: () => {
     const traceparent = port.activeTraceparent?.();
     return traceIdsFromTraceparent({ traceparent }) ? traceparent : undefined;
-  } catch { return undefined; }
+  } });
 }
 
 function diagnosticTail(stderr: string | undefined, secrets: readonly (string | undefined)[] = []) {
@@ -37,19 +38,18 @@ export function startProcessTrace({ port, label }: { port: Recorder | undefined;
     }) {
       if (ended) return;
       ended = true;
-      try {
+      settleTracker({ end: () => {
         const failed = !started || code !== 0 || stoppedBy !== 'self';
         const tail = diagnosticTail(stderr, secrets);
         const outcome = exitOutcome(stoppedBy, failed);
-        const result = port.recordFinished?.({
+        return port.recordFinished?.({
           kind: 'process', name, startedAt, durationMs: Math.max(0, Date.now() - startedAt), outcome, failed,
           ...(traceparent && { traceparent }), attributes: {
             started: Number(started), stoppedBy, ...(code !== null && { exitCode: code }),
             ...(signal && { signal }), ...(tail && { stderr: tail }),
           },
         });
-        void Promise.resolve(result).catch(() => {});
-      } catch { /* The child owns its result. */ }
+      } }); /* The child owns its result. */
     },
   };
 }

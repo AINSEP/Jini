@@ -1,3 +1,4 @@
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
 import { isLoopbackHostname } from '@jini-ai/core/net';
 import type { FinishedOperation, ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome, RequestTrackingOptions, AgentRunTrackingInput, AgentRunTrackingOptions, AgentRunTrackingOutcome, DbQueryTrackingInput, DbQueryTrackingOutcome, OutboundCallTrackingInput, OutboundCallTrackingOutcome } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
@@ -415,11 +416,12 @@ export function createBrowserObservabilityPort(
 function transportReason(failure: unknown) {
   for (const { error } of errorChain({ error: failure })) {
     if (!error || typeof error !== 'object') continue;
-    try {
+    const reason = readTrackerValue({ read: () => {
       const code = Reflect.get(error, 'code');
       if (code === 'ECONNREFUSED') return 'refused';
       if (code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT' || Reflect.get(error, 'name') === 'TimeoutError') return 'timed out';
-    } catch { /* Unreadable properties supply no transport evidence. */ }
+    } }); /* Unreadable properties supply no transport evidence. */
+    if (reason) return reason;
   }
   return undefined;
 }

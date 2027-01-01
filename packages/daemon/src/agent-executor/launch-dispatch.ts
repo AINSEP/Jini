@@ -1,3 +1,4 @@
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
 import { traceIdsFromTraceparent } from '@jini-ai/core/contracts/observability';
 import type { ChildProcess } from 'node:child_process';
 import type { ModelCatalogSnapshot, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
@@ -132,11 +133,11 @@ function driverImageDelivery({ input, def, text }: { input: AgentExecutorRunInpu
 }
 
 function liveParent(scope: ExecutorScope) {
-  try {
+  /* A failed recorder must not interrupt a turn. */
+  return readTrackerValue({ read: () => {
     const traceparent = scope.options.processRecorder?.activeTraceparent?.();
     if (traceparent && traceIdsFromTraceparent({ traceparent })) return { traceparent };
-  } catch { /* A failed recorder must not interrupt a turn. */ }
-  return {};
+  } }) ?? {};
 }
 
 async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers, nativeDeleteReady }: { scope: ExecutorScope;

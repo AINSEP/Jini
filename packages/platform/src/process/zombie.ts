@@ -1,3 +1,4 @@
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
 import { readFileSync } from "node:fs";
 
 /**
@@ -7,9 +8,7 @@ import { readFileSync } from "node:fs";
  */
 export function isProcessZombie({ pid }: { pid: number }, _optional = {}): boolean {
   if (process.platform !== "linux" || !Number.isSafeInteger(pid) || pid <= 0) return false;
-  try {
-    return /^State:\s+Z\b/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
-  } catch {
-    return false;
-  }
+  return readTrackerValue({ read: () =>
+    /^State:\s+Z\b/m.test(readFileSync(`/proc/${pid}/status`, "utf8"))
+  }) ?? false;
 }

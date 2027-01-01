@@ -1,3 +1,4 @@
+import { readTrackerValue } from '@jini-ai/core/errors/idioms';
 import { requestedTreeStop } from './event-cleanup.js';
 import { launchChild, startProcessTrace } from '@jini-ai/platform/process';
 import type { ChildProcess, StdioOptions } from 'node:child_process';
@@ -44,9 +45,8 @@ function observeAgentExit(child: ChildProcess, trace: NonNullable<ReturnType<typ
   const tail = createStderrTail(maskText);
   child.stderr?.on('data', tail.append);
   child.once('close', (code, signal) => {
-    let detail = {};
-    try { detail = { stderr: tail.text(), secrets: Object.values(env) }; }
-    catch { /* Keep exit evidence if the host masker fails. */ }
+    /* Keep exit evidence if the host masker fails. */
+    const detail = readTrackerValue({ read: () => ({ stderr: tail.text(), secrets: Object.values(env) }) });
     trace.finish({ started: child.pid !== undefined, code, signal, stoppedBy: child.killed || requestedTreeStop(child) ? 'host' : 'self', ...detail });
   });
 }

@@ -1,3 +1,4 @@
+import { settleTracker } from '@jini-ai/core/errors/idioms';
 import { redactSecrets, withPrivateCause } from '@jini-ai/core/redaction';
 import { ToolInputError } from "@jini-ai/core";
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
@@ -286,8 +287,6 @@ async function awaitWithDeadline<T>({ work, signal }: { work: Promise<T>; signal
 }
 
 function observePage(deps: FetchLiveUrlDeps, event: Parameters<NonNullable<FetchLiveUrlDeps['observeFetch']>>[0]) {
-  try {
-    const delivery = deps.observeFetch?.(event);
-    if (delivery !== undefined) void Promise.resolve(delivery).catch(() => {});
-  } catch { /* Page results belong to the transport. */ }
+  /* Page results belong to the transport. */
+  settleTracker({ end: () => deps.observeFetch?.(event) });
 }
