@@ -87,7 +87,7 @@ export interface WidgetPickerDialogProps {
   presentation?: "dialog" | "inline";
 }
 
-export function WidgetPickerDialog({ useDialog, agentHandle: base, ...props }: WidgetPickerDialogProps, _optional = {}) {
+export function WidgetPickerDialog({ useDialog, agentHandle: base, ...props }: WidgetPickerDialogProps) {
   const { Dialog } = props.kit;
   const {
     instances, blockLabel, loadError, selectedExistingId, setSelectedExistingId, newTitle, setNewTitle, newConfig, setNewConfig, error, existingSelectId, newTitleInputId,
