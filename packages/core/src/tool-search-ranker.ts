@@ -309,11 +309,27 @@ function rankHits(
   });
   hits.sort((a, b) => b.score * weights[b.index]! - a.score * weights[a.index]! || a.index - b.index);
   if (!filterCommon || words.length < 2) return hits;
-  return relevantHits(hits, raw, documents.length);
+  return relevantHits(hits, raw, documents);
 }
 
-function relevantHits(hits: ToolSearchHit[], raw: readonly ToolSearchEngineHit[], size: number): ToolSearchHit[] {
+// A shared action at the start of many tool names or descriptions is weak evidence.
+// Repeating a subject in unrelated fields does not make it an action.
+function commonAction(documents: readonly (readonly AnalyzedField[])[], raw: readonly ToolSearchEngineHit[]) {
+  const counts = new Map<string, number>();
+  return raw.some(({ id, matchedTerms }) => documents[id]!.some(({ positions }, field) => {
+    if (positions.size < 2) return false;
+    const term = matchedTerms.find(word => positions.get(word)?.[0] === 0);
+    if (term === undefined) return false;
+    const key = field + ':' + term;
+    const count = (counts.get(key) ?? 0) + 1;
+    counts.set(key, count);
+    return count > documents.length / 2 && count > 1;
+  }));
+}
+
+function relevantHits(hits: ToolSearchHit[], raw: readonly ToolSearchEngineHit[], documents: readonly (readonly AnalyzedField[])[]): ToolSearchHit[] {
   // Keep common-only searches usable, and keep corroborating matches on more than one term.
+  if (!commonAction(documents, raw)) return hits;
   const complete = hits.some(hit => hit.matchedTermCoverage === 1);
   if (!complete && raw.some(hit => hit.matchedTerms.length > 1)) return hits;
   const frequency = new Map<string, number>();
@@ -324,7 +340,7 @@ function relevantHits(hits: ToolSearchHit[], raw: readonly ToolSearchEngineHit[]
   }
   return hits.filter(hit => {
     const term = singles.get(hit.index);
-    return term === undefined || (frequency.get(term) ?? 0) <= size / 2;
+    return term === undefined || (frequency.get(term) ?? 0) <= documents.length / 2;
   });
 }
 
