@@ -161,6 +161,7 @@ export function parseToolSearchQuery({ query }: { query: string }, _optional: Re
 }
 
 interface AnalyzedField {
+  readonly key: string;
   /** Engine terms in document order: stemmed words, then the exact-id token when there is one. */
   readonly terms: readonly string[];
   /** Positions among non-stopword words, so "create a campaign" reads as adjacent. */
@@ -181,7 +182,7 @@ function analyzeField(text: string, field: ToolSearchField): AnalyzedField {
   }
   const whole = field.exactToken ? exactTokenOf(text) : undefined;
   if (whole) terms.push(whole);
-  return { terms, positions };
+  return { key: field.key, terms, positions };
 }
 
 /** The section headings `checkToolDescription` (`./tool-description.ts`) requires, in any order. */
@@ -309,23 +310,33 @@ function rankHits(
   });
   hits.sort((a, b) => b.score * weights[b.index]! - a.score * weights[a.index]! || a.index - b.index);
   if (!filterCommon || words.length < 2) return hits;
-  return relevantHits(hits, raw, documents);
+  return relevantHits(hits, raw, documents, words);
 }
 
-function relevantHits(hits: ToolSearchHit[], raw: readonly ToolSearchEngineHit[], documents: readonly (readonly AnalyzedField[])[]): ToolSearchHit[] {
+function relevantHits(hits: ToolSearchHit[], raw: readonly ToolSearchEngineHit[], documents: readonly (readonly AnalyzedField[])[], words: readonly string[]): ToolSearchHit[] {
   // Keep common-only searches usable, and keep corroborating matches on more than one term.
   const complete = hits.some(hit => hit.matchedTermCoverage === 1);
-  if (!complete) return hits;
   const frequency = new Map<string, number>();
   const singles = new Map<number, string>();
   for (const { id, matchedTerms } of raw) {
     for (const term of matchedTerms) frequency.set(term, (frequency.get(term) ?? 0) + 1);
     if (matchedTerms.length === 1) singles.set(id, matchedTerms[0]!);
   }
+  // Shared action prefixes alone do not identify the requested object. Sparse prose
+  // can still be useful when no tool describes the whole request.
+  const prefixes = new Map<string, number>();
+  for (const { id } of raw) {
+    const prefix = documents[id]!.find(field => field.key === 'id')?.terms[0];
+    if (prefix) prefixes.set(prefix, (prefixes.get(prefix) ?? 0) + 1);
+  }
+  const exact = hits.some(hit => hit.matchedTermCoverage === 1 && documents[hit.index]!.some(field =>
+    field.positions.size === words.length && words.every((word, i) => field.positions.get(word)?.[0] === i)));
   return hits.filter(hit => {
     const term = singles.get(hit.index);
-    return term === undefined || (frequency.get(term) ?? 0) <= documents.length / 2 ||
-      documents[hit.index]!.some(field => field.positions.size === 1 && field.positions.has(term));
+    if (term === undefined || (frequency.get(term) ?? 0) <= documents.length / 2) return true;
+    if ((prefixes.get(term) ?? 0) > documents.length / 2) return false;
+    return !complete || documents[hit.index]!.some(field =>
+      field.positions.has(term) && (field.positions.size === 1 || !exact));
   });
 }
 
