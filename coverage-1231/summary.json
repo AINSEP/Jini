@@ -1,7 +1,7 @@
 {
   "revision": "632c735c304bad4d0cdda487811a822b701a6e0a",
   "parts": 34,
-  "reported": 30,
+  "reported": 33,
   "statuses": [
     {
       "id": "admin-1",
@@ -70,6 +70,11 @@
     },
     {
       "id": "group-2",
+      "buildOutcome": "success",
+      "testOutcome": "failure"
+    },
+    {
+      "id": "group-3",
       "buildOutcome": "success",
       "testOutcome": "failure"
     },
@@ -144,6 +149,11 @@
       "testOutcome": "success"
     },
     {
+      "id": "packages-office",
+      "buildOutcome": "success",
+      "testOutcome": "failure"
+    },
+    {
       "id": "packages-rn-app-modules",
       "buildOutcome": "success",
       "testOutcome": "success"
@@ -152,25 +162,30 @@
       "id": "packages-theming",
       "buildOutcome": "success",
       "testOutcome": "success"
+    },
+    {
+      "id": "packages-voice",
+      "buildOutcome": "success",
+      "testOutcome": "success"
     }
   ],
-  "missingMaps": 9,
-  "files": 8001,
+  "missingMaps": 4,
+  "files": 8964,
   "total": {
     "lines": {
-      "covered": 514016,
-      "total": 525760,
-      "pct": 97.77
+      "covered": 570924,
+      "total": 587678,
+      "pct": 97.15
     },
     "branches": {
-      "covered": 220307,
-      "total": 229052,
-      "pct": 96.18
+      "covered": 243884,
+      "total": 254591,
+      "pct": 95.79
     },
     "functions": {
-      "covered": 53785,
-      "total": 55533,
-      "pct": 96.85
+      "covered": 60667,
+      "total": 63163,
+      "pct": 96.05
     }
   },
   "packages": {
@@ -480,6 +495,23 @@
         "pct": 97.32
       }
     },
+    "db": {
+      "lines": {
+        "covered": 8906,
+        "total": 9658,
+        "pct": 92.21
+      },
+      "branches": {
+        "covered": 4012,
+        "total": 4097,
+        "pct": 97.93
+      },
+      "functions": {
+        "covered": 1016,
+        "total": 1048,
+        "pct": 96.95
+      }
+    },
     "desktop-host": {
       "lines": {
         "covered": 5619,
@@ -546,6 +578,23 @@
         "covered": 662,
         "total": 680,
         "pct": 97.35
+      }
+    },
+    "http-kit": {
+      "lines": {
+        "covered": 4201,
+        "total": 4381,
+        "pct": 95.89
+      },
+      "branches": {
+        "covered": 2329,
+        "total": 2446,
+        "pct": 95.22
+      },
+      "functions": {
+        "covered": 568,
+        "total": 591,
+        "pct": 96.11
       }
     },
     "infra": {
@@ -648,6 +697,23 @@
         "covered": 1824,
         "total": 1931,
         "pct": 94.46
+      }
+    },
+    "office": {
+      "lines": {
+        "covered": 20719,
+        "total": 24636,
+        "pct": 84.1
+      },
+      "branches": {
+        "covered": 7468,
+        "total": 9073,
+        "pct": 82.31
+      },
+      "functions": {
+        "covered": 2444,
+        "total": 3111,
+        "pct": 78.56
       }
     },
     "platform": {
@@ -888,6 +954,23 @@
         "pct": 97.94
       }
     },
+    "user-management": {
+      "lines": {
+        "covered": 19487,
+        "total": 19532,
+        "pct": 99.77
+      },
+      "branches": {
+        "covered": 8112,
+        "total": 8165,
+        "pct": 99.35
+      },
+      "functions": {
+        "covered": 2316,
+        "total": 2323,
+        "pct": 99.7
+      }
+    },
     "vibecoding": {
       "lines": {
         "covered": 3040,
@@ -903,6 +986,23 @@
         "covered": 385,
         "total": 394,
         "pct": 97.72
+      }
+    },
+    "voice": {
+      "lines": {
+        "covered": 3595,
+        "total": 3711,
+        "pct": 96.87
+      },
+      "branches": {
+        "covered": 1656,
+        "total": 1758,
+        "pct": 94.2
+      },
+      "functions": {
+        "covered": 538,
+        "total": 557,
+        "pct": 96.59
       }
     }
   }
