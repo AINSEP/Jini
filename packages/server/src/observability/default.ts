@@ -17,11 +17,8 @@ function failureAccess(record: ReturnType<NonNullable<LocalTraceOpener['openFail
   return { failureReader: record?.timings, failureRecordingSettings: record?.settings };
 }
 
-function configuredSinks(options: DefaultLocalObservabilityOptions) {
-  return {
-    ports: [...(options.extraSinks ?? [])],
-    aiTraceSinks: [...(options.aiTraceSinks ?? [])],
-  };
+function extraDestinations(options: DefaultLocalObservabilityOptions) {
+  return { ports: [...(options.extraSinks ?? [])], aiTraceSinks: [...(options.aiTraceSinks ?? [])] };
 }
 
 /** Composes local diagnostics and host-supplied destinations. Close drains the local store. */
@@ -37,7 +34,7 @@ export function createDefaultLocalObservability(
   } });
   opening = false;
   const failures = openLocalTrace.openFailureRecord?.({ appName, dataDir }, options);
-  const { ports, aiTraceSinks } = configuredSinks(options);
+  const { ports, aiTraceSinks } = extraDestinations(options);
   // Keep independent exporters active even when the optional local driver cannot load.
   if (local) {
     ports.unshift(local.observability);

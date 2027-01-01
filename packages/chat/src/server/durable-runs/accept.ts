@@ -20,6 +20,10 @@ export interface RunAcceptancePorts {
   readonly attach: (required: DurableRun, optional: {}) => void;
 }
 
+function readyForDispatch(run: DurableRun) {
+  return run.message.runStatus === "queued" && run.recoveryCount === 0 && !run.cancelReason;
+}
+
 function observeAcceptance(ports: RunAcceptancePorts, run: DurableRun, runId: string, request: AcceptedRunRequest) {
   if (run.runId !== runId && ports.sameInput && !ports.sameInput({ saved: run.request, incoming: request })) {
     throw new RunInputConflictError({ runId: run.runId });
@@ -40,7 +44,7 @@ export function createRunAcceptance(ports: RunAcceptancePorts, _optional = {}) {
       observeAcceptance(ports, run, runId, request);
       // The stub and accepted input are committed BEFORE dispatch. The daemon uses the stored
       // attempt id as its idempotency key, so duplicate POSTs cannot start two executors.
-      if (run.message.runStatus === "queued" && run.recoveryCount === 0 && !run.cancelReason) {
+      if (readyForDispatch(run)) {
         try { await ports.launch(durableLaunch({ run, request: run.request }), {}); }
         catch { /* The accepted attempt is recoverable even if its response was lost. */ }
       }
