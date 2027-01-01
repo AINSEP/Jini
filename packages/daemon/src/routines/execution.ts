@@ -1,7 +1,7 @@
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { SchedulerPort } from '../scheduler.js';
 import { RoutineJobError } from './handlers.js';
-import type { RoutineLimits, RoutineRunCompletion } from './types.js';
+import type { RoutineCancelSource, RoutineLimits, RoutineRunCompletion } from './types.js';
 
 function dollars(micros: number): string {
   return `$${(micros / 1_000_000).toFixed(2)}`;
@@ -56,8 +56,10 @@ export class RoutineExecution {
     this.spendLimit ??= error;
   }
 
-  cancel(): void {
-    this.stop('canceled', new RoutineJobError('ROUTINE_RUN_CANCELED', 'the routine run was canceled'));
+  get cancellation(): RoutineRunCompletion | undefined { return this.terminal; }
+
+  cancel(source: RoutineCancelSource = 'user'): void {
+    this.stop('canceled', new RoutineJobError('ROUTINE_RUN_CANCELED', 'the routine run was canceled'), source);
   }
 
   recordSpend(amount: number, currency?: string): void {
@@ -99,7 +101,7 @@ export class RoutineExecution {
     // A blocked payment still lets the agent finish composing its result.
     if (!this.spendLimit || result.status === 'canceled') return result;
     return {
-      status: 'limited',
+      status: 'limited', cancelSource: 'limit',
       ...(result.summary === undefined ? {} : { summary: result.summary }),
       error: this.spendLimit.message,
       errorCode: 'ROUTINE_SPEND_CAP_REACHED',
@@ -110,13 +112,13 @@ export class RoutineExecution {
     this.stop('limited', new RoutineJobError('ROUTINE_LIMIT_REACHED', message));
   }
 
-  private stop(status: 'canceled' | 'limited', error: RoutineJobError): void {
+  private stop(status: 'canceled' | 'limited', error: RoutineJobError, cancelSource: RoutineCancelSource = 'limit'): void {
     if (this.terminal) return;
     // RoutineJobError text is written for the run history.
     // The terminal result carries the authored routine refusal.
-    this.terminal = { status, error: errorMessageOf({ error }), errorCode: error.code };
+    this.terminal = { status, cancelSource, error: errorMessageOf({ error }), errorCode: error.code };
     this.finish(this.terminal);
-    this.controller.abort(error);
+    this.controller.abort(Object.assign(error, { cancelSource }));
   }
 }
 

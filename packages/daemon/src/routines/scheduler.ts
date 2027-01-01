@@ -136,7 +136,7 @@ export class RoutineService {
       fireSlot: (id, options) => this.start_(id, 'scheduled', options),
       pendingRunIds: () => [...this.active.values(), ...this.jobs.activeRunIds()],
       leadMs: (routine) => this.jobs.leadMs(routine),
-      onLeaseLost: () => { this.delivery.stop(); this.jobs.cancelAll(); },
+      onLeaseLost: () => { this.delivery.stop(); this.jobs.cancelAll('lease_lost'); },
       onRoutineScheduled: (routine) => this.warnIfOnceWithoutStore(routine),
     });
   }
@@ -186,7 +186,7 @@ export class RoutineService {
 
   stop(_args: Record<string, never>, { releaseLease = true } = {}): void {
     this.delivery.stop();
-    this.jobs.cancelAll();
+    this.jobs.cancelAll('shutdown');
     if (this.durable) { this.durable.stop({}, { releaseLease }); return; }
     for (const entry of this.timers.values()) entry.timer();
     this.timers.clear();

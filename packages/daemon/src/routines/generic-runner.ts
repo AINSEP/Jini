@@ -109,8 +109,8 @@ export class GenericRoutineRunner {
     }
   }
 
-  cancelAll(): void {
-    for (const job of this.active.values()) job.execution.cancel();
+  cancelAll(source: 'lease_lost' | 'shutdown' = 'shutdown'): void {
+    for (const job of this.active.values()) job.execution.cancel(source);
   }
 
   async run(input: GenericRunInput, admission: RunAdmission): Promise<RoutineRunHandlerStart> {
@@ -158,7 +158,7 @@ export class GenericRoutineRunner {
     const context = this.context(input, execution, line => entries.push(line));
     const prepared = await this.prepare(handler, context);
     await this.waitForSlot(input.options.scheduledSlotAt, execution.signal);
-    const handle = this.handle(input.runId, Promise.resolve(prepared ?? { status: 'canceled' }));
+    const handle = this.handle(input.runId, Promise.resolve(execution.cancellation ?? prepared ?? { status: 'canceled' }));
     const attempt = claimStrategy({ ...input, startedAt: this.input.now(), handlerStart: handle }, { holderId: admission.holderId });
     this.clearLegacyIds(attempt.run);
     // Preparation may outlive an edit or lease takeover. Only the current owner can start.

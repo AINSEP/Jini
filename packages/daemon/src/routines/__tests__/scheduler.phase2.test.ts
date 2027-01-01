@@ -392,3 +392,36 @@ it('delivers only the new feed entries after reopening the routine service', asy
   ]);
   expect(await f.store.getLatestRun({ routineId: job.id })).toMatchObject({ status: 'succeeded' });
 });
+
+it.each(['user', 'shutdown', 'limit', 'lease_lost'] as const)('keeps the stop source %s on the signal and completion', async source => {
+  const f = fixture();
+  const routine = await f.create('host-kind', { timeMs: source === 'limit' ? 1000 : 10000 });
+  let signal!: AbortSignal;
+  const service = await f.start([handler('host-kind', ctx => {
+    signal = ctx.signal;
+    return { completion: new Promise<never>(() => {}) };
+  })], undefined, { leaseTtlMs: 3000, monotonicNow: Date.now });
+  const active = await service.runNow({ routineId: routine.id });
+  if (source === 'user') service.cancelRun({ routineId: routine.id, runId: active.runId! });
+  if (source === 'shutdown') service.stop({});
+  if (source === 'lease_lost') {
+    vi.spyOn(f.persistence, 'acquireLease').mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(1100);
+  }
+  if (source === 'limit') await vi.advanceTimersByTimeAsync(1000);
+  expect(await active.completion).toMatchObject({ cancelSource: source });
+  expect(signal.reason).toMatchObject({ cancelSource: source });
+});
+
+it('leaves a successor result intact on late lease loss', async () => {
+  const f = fixture();
+  const routine = await f.create('host-kind');
+  const service = await f.start([handler('host-kind', () => ({ completion: new Promise<never>(() => {}) }))],
+    undefined, { leaseTtlMs: 3000, monotonicNow: Date.now });
+  const active = await service.runNow({ routineId: routine.id });
+  f.persistence.updateRun({ id: active.runId!, patch: { status: 'interrupted', summary: 'successor' } });
+  vi.spyOn(f.persistence, 'acquireLease').mockReturnValue(false);
+  await vi.advanceTimersByTimeAsync(1100);
+  await active.completion;
+  expect(await f.store.getLatestRun({ routineId: routine.id })).toMatchObject({ status: 'interrupted', summary: 'successor' });
+});
