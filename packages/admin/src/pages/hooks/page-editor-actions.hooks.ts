@@ -172,7 +172,8 @@ export function usePageEditorActions(input: ReturnType<typeof usePageEditorSave>
       setError(t({ locale, key: "could not re-read the current version — your changes are still here, try again" }));
       return;
     }
-    setPage(fresh);
+    // `fresh` becomes the loaded page only when the overwrite succeeds (`applySavedPage`). Adopting its
+    // version now would let the next ordinary Save replace the other person's version without asking.
     // Interactive flush (2026-09-23 plan) — same reasoning as `save`'s own call.
     const flushed = await flushInteractiveSafely();
     if (!flushed.ok) return;

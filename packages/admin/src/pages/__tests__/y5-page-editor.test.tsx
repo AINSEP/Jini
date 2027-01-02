@@ -544,6 +544,36 @@ test("preserves the rejected publish intent and local draft when rereading for a
   expect(editor.result.current.saveConflict).toBeNull();
 });
 
+test("a failed overwrite keeps the loaded version, so the next ordinary Save is still refused", async () => {
+  const binding = editorBinding();
+  const conflict = new Error("another operator saved first");
+  binding.deps.readVersionConflict = ({ error, attemptedStatus }: Parameters<PageEditorDependencies["readVersionConflict"]>[0]) =>
+    error === conflict ? { expectedVersion: 3, currentVersion: 8, attemptedStatus } : null;
+  const theirs = { ...editorPage, version: 8, title: "Remote headline", bodyHtml: "<p>remote copy</p>" };
+  const save = vi.mocked(binding.port.updatePost).getMockImplementation()!;
+  vi.mocked(binding.port.updatePost).mockImplementation(async (required) => {
+    if (required.patch.expectedVersion !== 8) throw conflict;
+    return save(required);
+  });
+  const editor = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(editor.result.current.page).toEqual(editorPage));
+  act(() => editor.result.current.setTitle("Local headline"));
+  binding.external(theirs);
+  await act(() => editor.result.current.save());
+  expect(editor.result.current.saveConflict).not.toBeNull();
+
+  vi.mocked(binding.port.updatePost).mockRejectedValueOnce(new Error("network down"));
+  await act(() => editor.result.current.saveOverwritingConflict());
+  expect(editor.result.current.error).toContain("network down");
+  expect(editor.result.current.page).toEqual(editorPage);
+
+  await act(() => editor.result.current.save());
+  expect(vi.mocked(binding.port.updatePost).mock.lastCall?.[0].patch.expectedVersion).toBe(3);
+  expect(editor.result.current.saveConflict).toEqual({ expectedVersion: 3, currentVersion: 8, attemptedStatus: undefined });
+  await act(() => editor.result.current.saveOverwritingConflict());
+  expect(editor.result.current.page).toMatchObject({ title: "Local headline", version: 10 });
+});
+
 test("a publish whose status write fails keeps the stored HTML as saved and the page a draft", async () => {
   const binding = editorBinding();
   vi.mocked(binding.port.updatePost).mockRejectedValueOnce(new Error("slug taken"));
