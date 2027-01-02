@@ -1,3 +1,4 @@
+import { openExternalUrl } from '../../../../utils/dom-subscriptions.js';
 import { useState } from 'react';
 import { CUSTOM_MODEL_SENTINEL } from '../../constants.js';
 import { agentExecutableRepairState, agentTestMatches, binPathEnvField, cliEnvFieldsForAgent } from '../../rules.js';
@@ -80,7 +81,7 @@ export function useLocalCliAgentCard({
 
   const openUrl = (url: string | undefined) => {
     if (!url) return;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    openExternalUrl({ url });
   };
   const diagnosticHandlers = {
     onRescan,
