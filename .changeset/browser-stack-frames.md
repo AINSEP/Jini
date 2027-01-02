@@ -2,4 +2,4 @@
 "@jini-ai/observability": patch
 ---
 
-Keep every frame of a Firefox or Safari error: those of getters and setters, and the whole stack when its first frame starts with the error's message.
+Send every ordinary frame of a page error's stack again: anonymous, constructor, aliased, private, async, built-in and WebAssembly frames, and the frames Firefox and Safari write. Frames are written in Chromium's form with the file name alone. A name or file that is not shaped like code is left out and its frame is kept.
