@@ -25,6 +25,7 @@ import { OPENCODE_CONFIG_ENV } from './defs/opencode/constants.js';
 import { openCodeToolCallReceipt } from './defs/opencode/tool-calls.js';
 import { MIMO_CONFIG_ENV } from './defs/mimo/constants.js';
 import { mergeEnvContentInstructions, mergeEnvContentMcpConfig, withOpenCodeHttpMcp } from './defs/opencode/mcp-config.js';
+import { limitOpenCodeCapabilities } from './defs/opencode/capability-limits.js';
 import { openCodePersonalApproval } from './defs/opencode/personal-approval.js';
 
 /** Structurally the daemon port's `AgentRuntimeStrategies['mcpBridge']`; the host checks the binding against that port. */
@@ -113,6 +114,12 @@ const HTTP_MCP_ENV_BY_ID: ReadonlyMap<string, typeof withOpenCodeHttpMcp> = new 
 const PERSONAL_APPROVAL_BY_ID: ReadonlyMap<string, typeof openCodePersonalApproval> = new Map([
   ['opencode', openCodePersonalApproval],
   ['opencode-acp', openCodePersonalApproval],
+]);
+
+/** Each of these starts with a switch off and no private config home; this turns off what the CLI allows. */
+const CAPABILITY_LIMITS_BY_ID: ReadonlyMap<string, typeof limitOpenCodeCapabilities> = new Map([
+  ['opencode', limitOpenCodeCapabilities],
+  ['opencode-acp', limitOpenCodeCapabilities],
 ]);
 
 /** Claude's folder-limit policy applies to every definition whose probe reports support; its temp and degrade steps are Claude's own. */
@@ -292,9 +299,11 @@ function idSlots({ def }: { def: Pick<RuntimeAgentDef, 'id'> }, _optional: Recor
   const mcpBridge = MCP_BRIDGE_BY_ID.get(def.id);
   const httpMcpEnv = HTTP_MCP_ENV_BY_ID.get(def.id);
   const personalApproval = PERSONAL_APPROVAL_BY_ID.get(def.id);
+  const capabilityLimits = CAPABILITY_LIMITS_BY_ID.get(def.id);
   const nativeDeleteProcess = supportsOpenCodeDeleteHook(def.id) ? createOpenCodeDeleteHook : undefined;
   return { filesystem: FILESYSTEM_BY_ID.get(def.id) ?? SHARED_FILESYSTEM_SLOT, ...(mcpBridge ? { mcpBridge } : {}), ...(httpMcpEnv ? { httpMcpEnv } : {}),
     ...(nativeDeleteProcess ? { nativeDeleteProcess } : {}),
+    ...(capabilityLimits ? { capabilityLimits } : {}),
     ...(personalApproval ? { personalApproval } : {}) };
 }
 

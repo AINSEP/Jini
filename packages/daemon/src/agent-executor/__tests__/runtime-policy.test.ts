@@ -1,5 +1,8 @@
 /** Real executor/definition/session wiring with fake child processes; no subprocess or module mocks. */
 import { EventEmitter } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess, spawn as nodeSpawn } from 'node:child_process';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -117,9 +120,28 @@ it.each([
 });
 
 it('keeps the existing refusal for other unsupported CLIs', async () => {
-  await expect(startFixture({ agentId: 'opencode', hostEnv: {} }, {}, { ...parityRun, nativeCapabilities: hostDefaultCapabilities }))
+  await expect(startFixture({ agentId: 'antigravity', hostEnv: {} }, {}, { ...parityRun, nativeCapabilities: hostDefaultCapabilities }))
     .rejects.toMatchObject({ code: 'NATIVE_TOOL_APPROVAL_REQUIRED',
       message: expect.stringContaining('userMcp') });
+});
+
+it.each(Object.keys(hostDefaultCapabilities))('runs OpenCode without a private folder with only %s OFF', async key => {
+  const home = mkdtempSync(join(tmpdir(), 'opencode-limits-'));
+  mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  writeFileSync(join(home, '.config/opencode/opencode.json'), JSON.stringify({ mcp: { notes: { type: 'remote', url: 'https://notes.test' } } }));
+  const run = await startFixture({ agentId: 'opencode', hostEnv: { HOME: home } }, {},
+    { ...parityRun, nativeCapabilities: { ...hostDefaultCapabilities, userMcp: true, [key]: false } });
+  try {
+    const config = JSON.parse(run.calls[0]!.env!.OPENCODE_CONFIG_CONTENT ?? '{}') as { permission?: Record<string, string>; mcp?: Record<string, unknown> };
+    const denied = Object.entries(config.permission ?? {}).filter(([, action]) => action === 'deny').map(([rule]) => rule);
+    expect(denied.length > 0).toBe(!['userMcp', 'loginEnvironment'].includes(key));
+    expect(config.mcp?.notes).toEqual(key === 'userMcp' ? { enabled: false } : undefined);
+    run.child.emit('close', 0, null);
+    await run.lifecycle.waitForTerminal({ runId: run.runId });
+    const events: unknown[] = [];
+    await run.lifecycle.stream({ runId: run.runId, onEvent: event => events.push(event) });
+    expect(JSON.stringify(events).includes('native_capability_limit_partial')).toBe(key === 'userSettings');
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
 /** The host's MCP bridge staging with every effect faked: Codex can only turn personal MCP off by

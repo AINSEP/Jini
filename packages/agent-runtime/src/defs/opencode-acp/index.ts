@@ -16,6 +16,7 @@ export const opencodeAcpAgentDef = {
   readQuietFailure: opencodeAgentDef.readQuietFailure,
   providerKeys: opencodeAgentDef.providerKeys,
   id: 'opencode-acp',
+  limitsNativeCapabilities: true,
   name: 'OpenCode (ACP)',
   bin: opencodeAgentDef.bin,
   fallbackBins: opencodeAgentDef.fallbackBins,

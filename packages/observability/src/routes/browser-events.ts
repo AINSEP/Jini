@@ -7,7 +7,7 @@ import {
 } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
 import { isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
-import { redactSecrets } from '@jini-ai/core/redaction';
+import { redactOutboundError, redactOutboundUrl, redactSecrets } from '@jini-ai/core/redaction';
 import { activityLabels, admittedActivity, type BrowserActivityLabels, type BrowserActivityStep } from '../browser-activity.js';
 import { ERROR_CODE, ERROR_NAME, MAX_CAUSE_DEPTH, MAX_LINKED_ERRORS, type BrowserError } from '../browser-error.js';
 import { fields, finite, flag, nullable, oneOf, optional, plainObject, refuse, textUpTo, type Check } from './check.js';
@@ -128,6 +128,10 @@ const browserError: Check<AcceptedBrowserError> = (value, at) => {
 /** The ID the page already showed. Anything else is not used, so the report gets a new one. */
 const incidentId: Check<string | undefined> = value => (isIncidentId(value) && value !== UNAVAILABLE_ERROR_ID ? value : undefined);
 
+/** Parsed before it is masked: a masked address is no longer a URL, and its host would be lost. */
+const outboundUrl: Check<string> = (value, at) => redactOutboundUrl({ url: textUpTo(256)(value, at) });
+const outboundError: Check<string> = (value, at) => redactOutboundError({ error: textUpTo(256)(value, at) });
+
 type EventShape = Check<BrowserEvent>;
 
 // Ignore invalid correlation hints while still accepting the measurement.
@@ -152,7 +156,7 @@ function eventShapes(now: () => number, attributes: Check<OperationAttributes>, 
       outcome: fields({ statusCode: finite, routePattern: routeName, failed: optional(flag), outcome: maybeLabel }), requestId: maybeLabel, timing: maybeTiming,
     }),
     db: shape({ input: fields({ system: label }), outcome: fields({ operation: label, table: maybeLabel, error: maybeLabel }), timing: maybeTiming }),
-    outbound: shape({ input: fields({ method: label, url: label }), spanContext, outcome: fields({ statusCode: maybeNumber, error: maybeLabel, reason: optional(cleanText(96)) }), timing: maybeTiming }),
+    outbound: shape({ input: fields({ method: label, url: outboundUrl }), spanContext, outcome: fields({ statusCode: maybeNumber, error: optional(outboundError), reason: optional(cleanText(96)) }), timing: maybeTiming }),
     agent: shape({
       input: fields({ runId: label }),
       options: fields({ traceparent: maybeLabel, agentName: maybeLabel }),

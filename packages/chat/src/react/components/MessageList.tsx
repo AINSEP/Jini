@@ -17,6 +17,7 @@ import type { ChatUsageSummary } from '../../core/turn-usage.js';
 import { useT } from '../hooks/context.js';
 import { useMessageListAutoScroll, useConversationUsage } from './MessageList.hooks.js';
 import { ContinueNotices } from './ContinueNotices.js';
+import { canAnswerCard } from './ApprovalCard.js';
 import { MessageRow, type MessageRowProps } from './MessageRow.js';
 import { QueuedUserMessage, type PendingPrompt, type QueuedUserMessageProps } from './QueuedUserMessage.js';
 
@@ -130,10 +131,6 @@ function approvalsByRow(cards: Iterable<{ messageId: string; card: Card }>) {
 
 function preferApprovalCard(card: Card, existing: Card | undefined): boolean {
   return !existing || (canAnswerCard(card) && !canAnswerCard(existing));
-}
-
-function canAnswerCard(card: Card): boolean {
-  return Boolean(card.onAnswer && !card.expired);
 }
 
 function renderTranscriptMessages({ messages, isStreaming, usageByMessage, rowProps }: {

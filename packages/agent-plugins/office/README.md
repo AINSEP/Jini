@@ -229,7 +229,8 @@ receives `{ container, rows, style }`, where `style` is `bar`, `stacked-bar`, `l
 columns also passes `series` (their names) and gives each row `values`. Pass
 `subscribe(target, changed)` to follow edits made outside the page, such as in the
 assistant chat. Call `changed()` after each one; the page reopens the workbook once
-its own save finishes. `subscribe` may return a teardown callback. Import
+its own save finishes. Return the exported file, or `{ warnings }`, from `download`
+to show what the file could not keep. `subscribe` may return a teardown callback. Import
 `@jini-ai/office/spreadsheets/styles.css` for the editor chrome and
 `@jini-ai/office/spreadsheets/univer.css` for the default grid adapter styles.
 

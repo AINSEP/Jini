@@ -6,9 +6,11 @@ import { uploadMedia, listMedia, updateMediaMetadata, trashMedia, purgeMedia } f
 import { readDocumentText, DOCUMENT_TEXT_PAGE_BYTES, isDocumentOnlyBlob } from '../document-read.js';
 import { MediaValidationError } from '../types.js';
 import { validateDocumentIngress, MAX_DOCUMENT_BYTES } from '../document-ingress.js';
-import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobGcJournalRepo } from '../repo.memory.js';
+import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobGcJournalRepo, InMemoryTransformDefinitionRepo } from '../repo.memory.js';
 import { InMemoryBlobStore } from '../blob-store.memory.js';
 import { runBlobGcCycle } from '../blob-gc.js';
+import { decideMediaOriginalForAsset } from '../original-response.js';
+import { resolveMediaRendition } from '../rendition-service.js';
 
 function fixture() {
   let id = 0;
@@ -218,4 +220,33 @@ test('readDocumentText refuses unnamed rows, missing blobs and oversized stored 
   await assert.rejects(read(), /source blob is missing/);
   const other = { deps, input: { workspaceId: input.workspaceId, sha256: 'f'.repeat(64) } };
   assert.equal(await isDocumentOnlyBlob(other), false);
+});
+
+test('Library: an HTML document is a download to every reader and is never published or rendered', async () => {
+  const deps = fixture();
+  const page = Buffer.from('<!doctype html><title>Plan</title><p>Draft</p>');
+  const { media } = await uploadMedia({ deps, input: { ...input, filename: 'Plan.HTML', bytes: page } });
+  const own = { workspaceId: 'site-a', id: media.id };
+  const blob = (await deps.blobRepo.findByHash({ workspaceId: 'site-a', sha256: media.source.sha256 }))!;
+  const parseRangeHeader = () => ({ kind: 'none' as const });
+  for (const title of ['Plan', 'Plan.html"; inline']) {
+    const reply = await decideMediaOriginalForAsset({ deps: { blobStore: deps.blobStore, parseRangeHeader }, media: { ...media, title }, blob, rangeHeader: undefined });
+    const headers = Object.fromEntries(reply.headers);
+    assert.equal(headers['Content-Type'], 'application/octet-stream');
+    assert.match(headers['Content-Disposition']!, /^attachment; filename="document"; filename\*=UTF-8''[^";]+$/);
+    assert.equal(headers['X-Content-Type-Options'], 'nosniff');
+    assert.equal(headers['Content-Security-Policy'], "default-src 'none'; sandbox");
+  }
+  await assert.rejects(readDocumentText({ deps, input: own }), /supports download only/);
+  assert.equal(await isDocumentOnlyBlob({ deps, input: { workspaceId: 'site-a', sha256: media.source.sha256 } }), true);
+  const rendition = await resolveMediaRendition({
+    deps: { ...deps, transformRepo: new InMemoryTransformDefinitionRepo({}), imageTransformer: { transform: () => assert.fail('a document has no picture') } },
+    input: { workspaceId: 'site-a', assetId: media.id, transformName: 'public', version: 1 },
+  });
+  assert.deepEqual(rendition, { outcome: 'not-found' });
+});
+
+test('Library: markup is not accepted as ordinary media, so it has no public address', async () => {
+  const deps = fixture();
+  await assert.rejects(uploadMedia({ deps, input: { ...input, kind: 'media', filename: 'Plan.html', contentType: 'text/html', bytes: Buffer.from('<!doctype html><p>Draft</p>') } }), MediaValidationError);
 });

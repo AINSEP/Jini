@@ -1667,7 +1667,7 @@
       "licenses/_opentelemetry_sdk-trace-node/package-license.json": "sha256-a9e210dd7a5ae500f89190574449fcfc99d2f9ad8a44bf83e4e81a889841af78",
       "licenses/_opentelemetry_semantic-conventions/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_semantic-conventions/package-license.json": "sha256-0ec80485a2d86ac074d8840badc0243f5c4481e542dfb9c3aa5d9dcbed96c386",
-      "server/index.mjs": "sha256-402d627e4867a4da950802aa68d8b84ce708e8748c11dfe738b287ab1ffcb5fa"
+      "server/index.mjs": "sha256-cd9c1223e9ef91266f5691d6076df74e028b08b9bbe4774a837a3be36128f1d1"
     }
   },
   {
@@ -1730,7 +1730,7 @@
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-038af38ed954472423a49b50ecf9d3ff7992ab93d042309d4795b0e9434c2284",
-      "server/index.mjs": "sha256-d0547510050b0bba205fe45b58827bc0e6ffc00108950e5eee6480fe9a73390c",
+      "server/index.mjs": "sha256-1af97621d578a43d8576ce4e84fe8d56ddf86b34fba5042f3ca09fbe9bc27abb",
       "trace-run.mjs": "sha256-caa78f3796b43f669e5485263ebf4d7e670dd82c55d72357e6e215d8f88fdbf9"
     }
   },
@@ -1748,9 +1748,9 @@
     "version": "0.7.70",
     "description": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
     "expectedDigests": {
-      "README.md": "sha256-ba900fcff7b3fefad8813db13dfeea5085a6930b586924fedde8a9def830fdba",
+      "README.md": "sha256-5f9942a20a1f28d986299dc9233352d3133972b07bc6b3f0d3c52d950e353bcd",
       "docs/page.d.mts": "sha256-5db3708edfdc1915e7c36dfa01909c738083d24a69ca4a0fa8c8ea27dda6312f",
-      "docs/page.mjs": "sha256-9c26cfd6abe0bcb1dabe3f7ac2740cd0513edcdc83ebc69d8495f590ac3f5f1f",
+      "docs/page.mjs": "sha256-1b07ec71343e6cd60a94e32908bae73c93d5269d0b91645cf11430513e09fbc2",
       "export/page.d.mts": "sha256-19d41fe76cda92fdf5bac9c99f848fe58ec22ce1d8eebc43976411ddda6e7a77",
       "export/page.mjs": "sha256-9051eafc054d1aa89ed3d5759cac6ccae45a8c96d33a02342b6df5bdbd218c91",
       "jini-agent-tools.json": "sha256-7180650580fecc4dadd12d673b521a34ab9b94e159819712116ed009718452c3",
@@ -1778,7 +1778,7 @@
       "spreadsheets/grid.mjs": "sha256-b99ed6b2e40fb43d45e666d45166dd92252c148c0c9d553112f94070cad0570a",
       "spreadsheets/list.mjs": "sha256-9917566c1469f5f79e4831988d0b5759ad02e51d5fab8241ca0c1a58b928e807",
       "spreadsheets/page.d.mts": "sha256-c2e3d8122a7adba628aef543e22733fe817b3cb1da212c3333e0388491bf9d9e",
-      "spreadsheets/page.mjs": "sha256-21e2c0e9324b882abdc4f3482ed56215ad2cbbf7ecc931bf4c6949ab3bc02dd5",
+      "spreadsheets/page.mjs": "sha256-4b39eebb50c9cccaaf7517330433d257f0c1ec73331a6343f22b2829a0cfc607",
       "spreadsheets/preview.mjs": "sha256-960e23430579c54d3fa00b19b0ab4cd01e4107b5701f9bf5c988ad1a8109d7a0",
       "stickies/page.d.mts": "sha256-89935ee60987797de80ffaf0859eaced0bfd3d7d396059fc7ffd934f08f7fd5a",
       "stickies/page.mjs": "sha256-877e977149889e139d66ca50c6406962f064407fb70a60db1aa0d80b95bdcf02",
@@ -1862,12 +1862,13 @@
       "tools/stickies-update.mjs": "sha256-588bd6c09f47fa9f1f7accb98bfaa6e16c6fba3047fbf65c18ba18fea4619510",
       "tools/view-file.mjs": "sha256-dc3f2993e67fcc7f46087ed1b520a4cf0ccf94cae18d4690b807ee3fd6014358",
       "ui/copy.mjs": "sha256-b80500c0632ae53dbb51e2718fe200007f1470bf45a97f29eb93b7014e4458d0",
+      "ui/export-warnings.mjs": "sha256-217dbcb80ff6e65cd3c0c2908bbc57ca84bc2354ac41abdf8c9f6fcc63d9e3b6",
       "ui/file-controls.mjs": "sha256-fed2f923f67391bf314899e0b8c21d07387504d481ef78e978ecc730683d8268",
       "ui/file-frame.mjs": "sha256-9335bc60b2c416731d11c28858da00b73977ddac13d6f6604423d13783e0e946",
       "ui/file-list.mjs": "sha256-2228df5a5e574744c95eb93f14715f7e57ba862e8327b18c7fa39384f6a9613a",
       "ui/file-row.mjs": "sha256-498ca5bd1f54e335493c786ae6a5cc708fa2458581f7a252f07aafae9bc24a07",
-      "ui/office-built.html": "sha256-0f306049c7940da7695533438b6c5a2dd75aa149cdfe366a2aad7380f10a0c9c",
-      "ui/office.html": "sha256-a6056db16e74ff0b51396cb1db0669aaf5b9d730bce1353e56577bcc92f0b571",
+      "ui/office-built.html": "sha256-43a618e2744d51878618ca6dfdd7d81f69f656dd1a0c84ef5c3d98deb7fa36c8",
+      "ui/office.html": "sha256-00579584a95dc6e4a0cafae7b19c21b6d8d18c36b8d0d97cbb8da7a68060622a",
       "ui/office.mjs": "sha256-ea62324e60ce8ea12ef64285ee92b99d21cb3d89bfd98e2178caeef16d99df19",
       "ui/styles.css": "sha256-23dc113d2e30bb349ca24b97b5883db735d2b4632d4f1c6331f5ad85a5442990"
     }

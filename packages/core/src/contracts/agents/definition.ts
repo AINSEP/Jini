@@ -379,6 +379,10 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   /** This adapter enforces nativeToolAccess and emits normalized shell/edit tool_use events.
    * A host requesting the policy must fail closed when this capability is absent. */
   supportsNativeToolAccess?: boolean;
+  /** A run with one native capability off starts without a private config home: the adapter turns off
+   * what its CLI lets it and reports the rest. It promises less than `supportsNativeToolAccess`, so a
+   * run with `nativeToolAccess: false` still needs that, a private home or consent. */
+  limitsNativeCapabilities?: boolean;
   /** Missing/unknown isolation needs consent. A per-run claim must identify a verified CLI version and date
    * (`<cli>@<version>@<date>`) and carry `isolatedArgs`, which the daemon runs on the final argv of every
    * launch with personal MCP off: a false answer refuses the spawn (security review C, 2026-11-16). */

@@ -77,7 +77,7 @@ import { CopyMessageButton } from './CopyMessageButton.js';
 import { ForkMessageButton, type ForkMessageHandler } from './ForkMessageButton.js';
 import { applyToolCallDisplay, toolRowsForDisplay, type ToolCallDisplay } from '../tool-call-display.js';
 import { useAssistantMessageRenderers } from './MessageRow.hooks.js';
-import { ApprovalCard, type ApprovalCardProps } from './ApprovalCard.js';
+import { ApprovalCard, canAnswerCard, type ApprovalCardProps } from './ApprovalCard.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 export interface MessageRowProps {
@@ -174,10 +174,10 @@ type UsageSummaryHooks = typeof defaultUsageSummaryHooks;
 /** One "Done · 6m 29s · $0.41 · total $2.50" line from reported usage, never estimated (the total is
  * left off when `showTotal` is false). Partial usage stays partial; output tokens are available to
  * assistive technology and in the tooltip. */
-export function UsageSummary({ usage, showTotal, message, awaitingAnswer, hooks = defaultUsageSummaryHooks, useI18nHook = useI18n }: { usage: ChatUsageSummary; showTotal: boolean; message?: ChatMessage; awaitingAnswer?: boolean } & { hooks?: UsageSummaryHooks | undefined; useI18nHook?: typeof useI18n }) {
+export function UsageSummary({ usage, showTotal, message, approvalOpen, hooks = defaultUsageSummaryHooks, useI18nHook = useI18n }: { usage: ChatUsageSummary; showTotal: boolean; message?: ChatMessage; approvalOpen?: boolean } & { hooks?: UsageSummaryHooks | undefined; useI18nHook?: typeof useI18n }) {
   const t = hooks.useT();
   const { locale } = useI18nHook();
-  const label = usageEndLabel({ usage, message, awaitingAnswer });
+  const label = usageEndLabel({ usage, message, approvalOpen });
   const end = toolErrorEndLabel({ label, message });
   const { text, title, ariaLabel } = hooks.useUsageSummary({ usage }, { showTotal, label: end.key, labelValues: end.values });
   // An empty success summary stays hidden, but a terminal label or token count is useful on its own.
@@ -266,17 +266,24 @@ export function ThinkingBlock({ text, useTHook = useT }: { text: string } & { us
   );
 }
 
+/** A card a run drew ends with that run, whatever its events still show. After the run, only an approval
+ * card the host still takes an answer for continues the chat. */
+/* So the two are told apart: what the events show while the run goes on, for the renderers of its cards, and
+ * the open approval after it, for the footer. That card is the host's; the events need not show it. */
 function messageAwaitingAnswer(
-  { runStreaming, runInProgress, events }: { runStreaming?: boolean; runInProgress: boolean; events: AgentEvent[] | undefined },
+  { runStreaming, runInProgress, events, approvalCards }: { runStreaming?: boolean; runInProgress: boolean; events: AgentEvent[] | undefined; approvalCards: MessageRowProps['approvalCards'] },
   { isAnsweredCard }: { isAnsweredCard?: IsAnsweredCard } = {},
-): boolean {
-  return runStreaming === true && runInProgress && isAwaitingAnswer({ events }, { isAnsweredCard });
+): { awaitingAnswer: boolean; approvalOpen: boolean } {
+  return {
+    awaitingAnswer: runStreaming === true && runInProgress && isAwaitingAnswer({ events }, { isAnsweredCard }),
+    approvalOpen: !runInProgress && approvalCards?.some(canAnswerCard) === true,
+  };
 }
 
 export function AssistantMessageFooter(
-  { message, usageEvent, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard, renderMessageActions, onFork, useTHook = useT }: {
+  { message, usageEvent, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard, approvalOpen, renderMessageActions, onFork, useTHook = useT }: {
     message: ChatMessage; usageEvent: ChatUsageSummary | undefined; showUsageTotal: boolean; terminalNotice: string | null;
-    pending: boolean; runInProgress: boolean; runStreaming?: boolean; runSending: boolean; visibleContent: string; isAnsweredCard: IsAnsweredCard;
+    pending: boolean; runInProgress: boolean; runStreaming?: boolean; runSending: boolean; visibleContent: string; isAnsweredCard: IsAnsweredCard; approvalOpen: boolean;
     sendingLabel: string | undefined; renderMessageActions?: MessageRowProps['renderMessageActions']; onFork?: MessageRowProps['onFork'];
   } & { useTHook?: typeof useT },
 ) {
@@ -284,7 +291,7 @@ export function AssistantMessageFooter(
   return <>
       {pending || runInProgress ? null : <FinishedMessageDetails {...{ message, visibleContent, renderMessageActions, onFork, t }} />}
       {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
-        awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
+        approvalOpen={approvalOpen} /> : null}
       {terminalNotice ? <TerminalNotice message={message} notice={terminalNotice} /> : null}
       <RunTimingDetails events={message.events} inProgress={runInProgress} />
       {runInProgress ? <RunActivityLine runKey={message.runId} startedAt={message.startedAt} events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
@@ -456,6 +463,7 @@ function AssistantMessageRow({
   questionFormSubmittedAnswers,
   onQuestionFormSubmit,
   projectFileNames,
+  approvalCards,
   onRequestOpenFile, onRetryToolCall, renderMessageActions, onFork, hooks = defaultAssistantMessageRowHooks, report,
 }: ResolvedMessageRowProps & { hooks?: AssistantMessageRowHooks | undefined }) {
   const registry = hooks.useExtEventRendererRegistry();
@@ -471,7 +479,7 @@ function AssistantMessageRow({
   const blocks = visibleContent === message.content ? displayBlocks : stripOrderedArtifacts(displayBlocks, visibleContent);
   const pending = isPendingWithNoContent(message, visibleContent, timeline.rows.length);
   const runInProgress = isRunInProgress(message.runStatus);
-  const awaitingAnswer = messageAwaitingAnswer({ runStreaming, runInProgress, events: message.events }, { isAnsweredCard: answeredCards.isAnsweredCard });
+  const { awaitingAnswer, approvalOpen } = messageAwaitingAnswer({ runStreaming, runInProgress, events: message.events, approvalCards }, { isAnsweredCard: answeredCards.isAnsweredCard });
   const usage = usageLayout({ usage: messageUsage, interleaved: blocks !== null, runInProgress }, {
     runStreaming: runStreaming && !isTerminalRunStatus({ status: message.runStatus }),
   });
@@ -485,7 +493,7 @@ function AssistantMessageRow({
   } : undefined;
   const { renderBlock, renderExtGroup, renderAssistantSection } = hooks.useAssistantMessageRenderers({
     message, rows: timeline.rows, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, onRetryToolCall,
-    toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, questionFormInteractive,
+    toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, approvalOpen, questionFormInteractive,
     questionFormSubmittedAnswers, onQuestionFormSubmit, usage, showUsageLine, showUsageTotal,
     lastFinishedReply, extGroups, footerUsage, terminalNotice, pending, runSending, sendingLabel,
     visibleContent, fallback, notice, UsageSummary, ThinkingBlock, AssistantMessageFooter, renderMessageActions, onFork,

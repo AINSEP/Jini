@@ -108,7 +108,7 @@ export function mergeEnvContentInstructions({ existingRaw, instructionsFilePath 
 type OpenCodePermission = 'allow' | 'deny' | 'ask';
 export type OpenCodeLaunchPolicy = NativeToolPolicyInput & Pick<RuntimeBuildOptions, 'allowedTools' | 'disallowedTools'>;
 
-const OPENCODE_CAPABILITY_TOOLS = {
+export const OPENCODE_CAPABILITY_TOOLS = {
   shell: ['bash'],
   fileWrite: ['edit', 'write', 'patch', 'apply_patch'],
   subagents: ['task'],
@@ -135,7 +135,7 @@ const PERMISSION_KEYS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** The key OpenCode checks for a denied name; it names an MCP tool `server_tool`. */
-function permissionKey(name: string): string {
+export function permissionKey(name: string): string {
   if (name.startsWith('mcp__')) {
     const [server, ...tool] = name.slice('mcp__'.length).split('__');
     return `${server}_${tool.join('__') || '*'}`;
@@ -160,6 +160,8 @@ export function isolatedOpenCodePermissions(policy: OpenCodeLaunchPolicy, _optio
   return {
     '*': defaultPermission(policy),
     // Only the daemon's scoped Jini MCP server can be present in this isolated document.
+    /* The person's own servers can come from a file in the private home. `personal-config` leaves out
+     * any whose tools would share this prefix. */
     'jini_*': 'allow',
     ...admittedNativeTools(policy),
     ...deniedNativeTools(policy),

@@ -224,3 +224,26 @@ test('routes the structure commands to the document editor and names what a remo
     assert.equal(typeof module.withWorkspace, 'function', name);
   }
 });
+
+test('shows what an export or its delivery warns about, until the next action', async t => {
+  const { window } = new JSDOM('<main></main>');
+  const root = window.document.querySelector('main');
+  const snapshot = { target: { ref: 'doc' }, html: '<p>Opening</p>', revision: 1, title: 'Report', canUndo: false, pending: 0 };
+  const files = [{ name: 'Report.docx', warnings: ['A video is exported as a link.'] }, { name: 'Report.md' }, { name: 'Report.md' }];
+  const delivered = [{ warnings: ['The file was renamed.', 'A video is exported as a link.'] }, undefined, { warnings: ['The file was renamed.'] }];
+  const office = mountOffice({ root }, { loaders: { docs: async () => createDocsPage({
+    docs: { open: async () => snapshot, export: async () => files.shift() },
+    delivery: { download: () => delivered.shift() },
+    loadEditor: async () => ({ mountEditor: () => ({ render() {}, read: () => ({ html: snapshot.html, revision: 1 }), destroy() {} }) }),
+  }) }, initial: { piece: 'docs', view: 'editor', params: { ref: 'doc' } } });
+  t.after(office.destroy);
+  await office.ready;
+  const exportAs = async label => {
+    [...root.querySelectorAll('button')].find(button => button.textContent === label).click();
+    await new Promise(resolve => setImmediate(resolve));
+    return root.querySelector('.jini-office-docs-status').textContent;
+  };
+  assert.equal(await exportAs('Export DOCX'), 'A video is exported as a link. The file was renamed.');
+  assert.equal(await exportAs('Export MD'), '');
+  assert.equal(await exportAs('Export MD'), 'The file was renamed.');
+});

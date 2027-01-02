@@ -10,7 +10,7 @@ export function logExpiry(path: string, count: number, maxAgeMs: number | undefi
   return () => {
     const now = Date.now();
     if (now < next) return false;
-    next = now + maxAgeMs;
+    let upcoming = now + maxAgeMs;
     let reset = false;
     for (let index = 0; index < count; index++) {
       const file = index ? path + "." + index : path;
@@ -18,12 +18,14 @@ export function logExpiry(path: string, count: number, maxAgeMs: number | undefi
       if (!stat?.isFile()) continue;
       const expiry = stat.mtimeMs + maxAgeMs;
       if (expiry > now) {
-        next = Math.min(next, expiry);
+        upcoming = Math.min(upcoming, expiry);
       } else {
         unlinkSync(file);
         reset ||= index === 0;
       }
     }
+    // Set only after a whole scan, so one that failed part-way is done again on the next try.
+    next = upcoming;
     return reset;
   };
 }

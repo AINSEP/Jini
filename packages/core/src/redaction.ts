@@ -18,6 +18,7 @@ export {
   exportSafeHost, exportSafeModel, exportSafeName, exportSafeRequestName, exportSafeRoute, type ExportNameOptions,
 } from './redaction-export-names.js';
 export { keepTextStart, keepTextEnd, dropBrokenStart } from './redaction-cut.js';
+export { redactOutboundError, redactOutboundUrl } from './redaction-outbound.js';
 export { redactDiagnosticDetail } from './diagnostic-redaction.js';
 export { withoutKey } from './redaction-typed-key.js';
 export {

@@ -20,6 +20,11 @@ export interface ApprovalCardProps {
   useTHook?: typeof useT;
 }
 
+/** Whether the host still takes an answer for this card. */
+export function canAnswerCard({ onAnswer, expired }: Pick<ApprovalCardProps, 'onAnswer' | 'expired'>): boolean {
+  return Boolean(onAnswer && !expired);
+}
+
 function itemTitle({ title, target }: { title?: string | undefined; target: string }): string {
   return title ?? target;
 }

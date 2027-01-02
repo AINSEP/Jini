@@ -90,6 +90,8 @@ export interface ChatPaneAgent {
   supportsTools?: boolean;
   /** Native OFF switches can be enforced and audited; absence fails closed when limits exist. */
   supportsNativeToolAccess?: boolean;
+  /** A single OFF switch starts the run, limited as far as the CLI allows. */
+  limitsNativeCapabilities?: boolean;
   fullCliAccessOnly?: boolean;
   fullCliAccessNote?: string;
 }

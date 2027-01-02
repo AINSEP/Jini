@@ -39,6 +39,13 @@ describe("LIBRARY_ACCEPT", () => {
   });
 });
 
+describe("an HTML document", () => {
+  it("can be picked, and is offered as a download, never as a preview", () => {
+    expect(libraryFileProblem({ name: "Plan.html", size: 10 })).toBeNull();
+    expect(documentPreviewKind({ originalFilename: "Plan.html" })).toBe("download");
+  });
+});
+
 describe("libraryFileProblem", () => {
   it("refuses an extension the server does not accept", () => {
     expect(libraryFileProblem({ name: "photo.png", size: 10 })).toBe("type");

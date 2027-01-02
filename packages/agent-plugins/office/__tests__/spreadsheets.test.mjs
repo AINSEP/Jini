@@ -441,6 +441,35 @@ test('draws the menu row with only the actions that can run, and says what an XL
   window.close();
 });
 
+test('shows the warnings a download returns, for a CSV export too', async () => {
+  const { window } = new JSDOM(fragment);
+  const root = window.document.querySelector('section');
+  const snapshot = { title: 'Budget', revision: 2, pending: 0, canUndo: false, workbook: { format: 'xlsx', worksheets: [
+    { name: 'Data', rows: 0, columns: 0, cells: [] },
+  ] }, charts: [] };
+  const blank = 'CSV has blank formula results in A1.';
+  const lost = 'Icon-set conditional formats are not included.';
+  const replies = [
+    { name: 'Budget.csv', warnings: [blank] }, undefined, { name: 'Budget.xlsx', warnings: [lost, lost] }, { warnings: 'not a list' },
+  ];
+  const app = mountOfficeSpreadsheets({ root }, {
+    target: { ref: 'book-1' }, locale: 'es', bindings: { open: async () => snapshot, download: async () => replies.shift() },
+  });
+  await app.ready;
+  const notice = root.querySelector('[data-export-notice]');
+  const exportAs = async format => {
+    root.querySelector(`[data-action="${format}"]`).click();
+    await new Promise(resolve => setImmediate(resolve));
+    return [notice.hidden, notice.textContent];
+  };
+  assert.deepEqual(await exportAs('csv'), [false, blank]);
+  assert.deepEqual(await exportAs('csv'), [true, '']);
+  assert.deepEqual(await exportAs('xlsx'), [false, 'Los formatos condicionales con iconos no se incluyen.']);
+  assert.deepEqual(await exportAs('csv'), [true, '']);
+  app.destroy();
+  window.close();
+});
+
 test('passes every series of a chart to the host renderer, named by the header row', async () => {
   const { window } = new JSDOM(fragment);
   const root = window.document.querySelector('section');

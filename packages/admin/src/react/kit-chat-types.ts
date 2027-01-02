@@ -104,7 +104,7 @@ export interface ChatPaneAgent {
     | { status: 'unresolved'; selectionId?: string; reason: string };
   reasoningOptions?: readonly ChatPaneAgentOption[]; defaultReasoning?: string; reasoningInModelId?: { levels: readonly ChatPaneAgentOption[] };
   supportsCustomModel?: boolean; supportsConcreteModelSelection?: boolean; diagnostic?: string; supportsTools?: boolean;
-  supportsNativeToolAccess?: boolean; fullCliAccessOnly?: boolean; fullCliAccessNote?: string;
+  supportsNativeToolAccess?: boolean; limitsNativeCapabilities?: boolean; fullCliAccessOnly?: boolean; fullCliAccessNote?: string;
 }
 export interface ChatPaneAgentSelection { agentId: string; model?: string; reasoning?: string }
 /** The chat pane's agent inventory, rescan and daemon-health access (the host's runtime wiring). */

@@ -32,11 +32,16 @@ function completedTool(message: ChatMessage | undefined, usage: ChatUsageSummary
 
 /** A run's terminal state wins over its last model response; interrupted usage never claims success.
  * Missing lifecycle data keeps the legacy completed label. O(n) in terminal notice events. */
+/* `awaitingAnswer` is read from the events, where an answered card can still look open. `approvalOpen` is
+ * the host still taking an answer, so a completed tool does not settle it. */
 export function usageEndLabel(
-  { usage, message, awaitingAnswer = false }: { usage: ChatUsageSummary; message?: ChatMessage | undefined; awaitingAnswer?: boolean | undefined }, _options = {},
+  { usage, message, awaitingAnswer = false, approvalOpen = false }: {
+    usage: ChatUsageSummary; message?: ChatMessage | undefined; awaitingAnswer?: boolean | undefined; approvalOpen?: boolean | undefined;
+  }, _options = {},
 ): string {
   const terminal = terminalUsageLabel(message);
   if (terminal) return terminal;
+  if (approvalOpen) return 'Waiting for your answer';
   if (completedTool(message, usage)) return 'Done';
   return awaitingAnswer ? 'Waiting for your answer' : usageStopReasonLabel(usage.stopReason);
 }

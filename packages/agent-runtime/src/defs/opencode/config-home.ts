@@ -2,12 +2,13 @@ import { channel } from 'node:diagnostics_channel';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { createLaunchTempDirectory } from '@jini-ai/platform/process';
 import { existsSync } from 'node:fs';
-import { copyFile, lstat, mkdir } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, rm } from 'node:fs/promises';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
+import { stagePersonalConfig } from './personal-config.js';
 import type { AgentConfigHome, AgentConfigHomePolicy, RuntimeAgentDef, RuntimeEnv } from '@jini-ai/core/contracts/agents';
 
-function managedConfigExists(programData: string | undefined): boolean {
+export function managedConfigExists(programData: string | undefined): boolean {
   const base = process.platform === 'darwin' ? '/Library/Application Support/opencode'
     : process.platform === 'win32' ? join(programData || 'C:\\ProgramData', 'opencode') : '/etc/opencode';
   // Managed config takes precedence over inline config, so it cannot be safely combined with this mode.
@@ -52,8 +53,15 @@ export async function stageConfigHome({ policy, hostEnv }: { policy: AgentConfig
   // This can only stage a plan with explicitly admitted providers and no managed configuration.
   if (providers === undefined || managedConfigExists(hostEnv.ProgramData)) throw new Error('Cannot use a private config home');
   const home = await createLaunchTempDirectory({ prefix: join(tmpdir(), 'jini-opencode-') });
-  await stageModelCache(home, hostEnv);
-  return { home, providers, policy };
+  try {
+    await stageModelCache(home, hostEnv);
+    await stagePersonalConfig({ home, hostEnv, policy, providers });
+    return { home, providers, policy };
+  } catch (error) {
+    // The caller cleans up only a home it was given, and this one can hold the person's own keys.
+    await rm(home, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 // The launch probe and the run both use this private cache. Leave provider validation to OpenCode.

@@ -5,6 +5,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../core/index.js';
+import { SURFACE_QUESTION_META_KEY } from '../../../core/question-answer.js';
+import { readApprovalCardRequest } from '../../../core/ag-ui/approval-cards.js';
+import type { ApprovalCardProps } from '../ApprovalCard.js';
 import { assistantContentFromEvents } from '../../../core/index.js';
 import { translateRunAgentPayload } from '../../../core/run-events/entry.js';
 import { clearExtEventRenderers, createExtEventRendererRegistry, registerExtEventRenderer } from '../../ext-event-renderer-registry.js';
@@ -521,14 +524,73 @@ describe('MessageRow', () => {
       expect(footer.textContent).toBe('Reply length limit reached');
     });
 
-    it('labels a reply ending on an unanswered surface as waiting', () => {
-      render(<MessageRow message={reply('waiting', [
-        { kind: 'text', text: 'Choose a theme.' }, { kind: 'usage', costUsd: 0.1 },
-        { kind: 'tool_use', id: 'q', name: 'assistant_ask_choice', input: { question: 'Which theme?' } },
-        { kind: 'ext', name: 'mcp-ui', data: {} },
-      ], 'succeeded')} />);
-      expect(document.querySelector('.jini-message-usage')).toHaveTextContent('Waiting for your answer · $0.10');
+    const unanswered = (usage: object = {}): AgentEvent[] => [
+      { kind: 'text', text: 'Choose a theme.' }, { kind: 'usage', costUsd: 0.1, ...usage },
+      { kind: 'tool_use', id: 'q', name: 'assistant_ask_choice', input: { question: 'Which theme?' } },
+      { kind: 'ext', name: 'mcp-ui', data: {} },
+    ];
+    const footer = () => document.querySelector('.jini-message-usage');
+
+    it('never says a finished reply waits: its unanswered card closed with the run', () => {
+      const view = render(<MessageRow message={reply('ended', unanswered(), 'succeeded')} />);
+      expect(footer()).toHaveTextContent('Done · $0.10');
+      view.rerender(<MessageRow message={reply('ended', unanswered({ stopReason: 'tool_use' }), 'succeeded')} />);
+      expect(footer()).toHaveTextContent('Interrupted · $0.10');
+    });
+
+    it('says a finished reply is done when it went on past a question nobody answered', () => {
+      const question: AgentEvent = { kind: 'ext', name: 'mcp-ui', data: { type: 'resource', resource: {
+        uri: 'ui://question/one', mimeType: 'text/html', text: '<form></form>',
+        _meta: { [SURFACE_QUESTION_META_KEY]: { title: 'Plugins', options: [] } },
+      } } };
+      render(<MessageRow message={reply('moved-on', [question, { kind: 'text', text: 'Went on without it.' }, { kind: 'usage', costUsd: 0.1 }], 'succeeded')} />);
+      expect(footer()).toHaveTextContent('Done · $0.10');
+    });
+
+    it('keeps waiting after the run only while an approval card can still continue the chat', () => {
+      const card = { id: 'approval-1', kind: 'batch', items: [{ id: 'one', title: 'Publish', target: 'site' }] } as unknown as ApprovalCardProps['card'];
+      const show = (approval: Partial<ApprovalCardProps>) => <MessageRow message={reply('parked', unanswered(), 'succeeded')} approvalCards={[{ card, ...approval }]} />;
+      const onAnswer = async () => true;
+      const view = render(show({ onAnswer }));
+      expect(footer()).toHaveTextContent('Waiting for your answer · $0.10');
       expect(document.querySelector('.jini-message-usage-dot')).toBeNull();
+      view.rerender(show({ onAnswer, expired: true }));
+      expect(footer()).toHaveTextContent('Done · $0.10');
+      view.rerender(show({}));
+      expect(footer()).toHaveTextContent('Done · $0.10');
+    });
+
+    describe('with an approval card the host still takes an answer for', () => {
+      const card = readApprovalCardRequest({ value: { kind: 'batch', id: 'approval-1', items: [{ id: 'one', title: 'Publish', target: 'site' }] } })!;
+      const approvalCards = [{ card, onAnswer: async () => true }];
+      const said = (usage: object = {}): AgentEvent[] => [{ kind: 'text', text: 'Ready to publish.' }, { kind: 'usage', costUsd: 0.1, ...usage }];
+
+      it.each([
+        ['only text and usage', said()],
+        ['a reply that stopped to call a tool', said({ stopReason: 'tool_use' })],
+        ['a completed tool', [{ kind: 'tool_use', id: 'p', name: 'publish', input: {} },
+          { kind: 'tool_result', toolUseId: 'p', content: 'Parked', isError: false }, ...said({ stopReason: 'tool_use' })] as AgentEvent[]],
+      ])('waits in the footer of a finished reply whose events hold %s', (_name, events) => {
+        const view = render(<MessageRow message={reply('parked', events, 'succeeded')} approvalCards={approvalCards} />);
+        expect(screen.getByRole('button', { name: 'Approve all' })).toBeEnabled();
+        expect(footer()).toHaveTextContent('Waiting for your answer · $0.10');
+        expect(document.querySelector('.jini-message-usage-dot')).toBeNull();
+        view.rerender(<MessageRow message={reply('parked', events, 'succeeded')} approvalCards={[{ card }]} />);
+        expect(footer()).toHaveTextContent('Done · $0.10');
+      });
+
+      it('keeps a failed run failed', () => {
+        render(<MessageRow message={reply('failed', said(), 'failed')} approvalCards={approvalCards} />);
+        expect(footer()).toHaveTextContent('Failed · $0.10');
+      });
+
+      it('tells the renderers of the run\'s own cards that nothing waits once it has finished', () => {
+        const seen: unknown[] = [];
+        registerExtEventRenderer({ name: 'mcp-ui', renderer: ({ awaitingAnswer }) => { seen.push(awaitingAnswer); return null; } });
+        render(<MessageRow message={reply('closed', unanswered(), 'succeeded')} approvalCards={approvalCards} />);
+        expect(footer()).toHaveTextContent('Waiting for your answer · $0.10');
+        expect(new Set(seen)).toEqual(new Set([false]));
+      });
     });
 
     it('gives each finished mid-run reply its own Done line where that reply ends, with the running total as of that reply', () => {

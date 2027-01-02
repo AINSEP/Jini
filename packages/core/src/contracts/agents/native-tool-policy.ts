@@ -41,8 +41,9 @@ export interface AgentConfigHomeOptions {
    * OpenCode only. Explicit, host-admitted provider map for a new run with a private config home.
    * In `restricted`, a tool that is on still asks, and nobody answers. In `bypass`, a tool that is on
    * runs; one switched off (`nativeCapabilities`, `disallowedTools`) is denied, and deletes still wait
-   * for the delete approval card. The person's own configuration is not loaded, so `userMcp` and
-   * `userSettings` switched on add none of it.
+   * for the delete approval card. Of the person's own configuration only what a switch stated on
+   * asks for is loaded: their MCP servers for `userMcp`, their settings for `userSettings`. Their
+   * permission rules, plugins, providers and sign-ins never are.
    */
   readonly openCodeIsolatedProviders?: Readonly<Record<string, unknown>>;
 }
