@@ -1,4 +1,5 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { expandManifest } from '../lib/exports-map.mjs';
 import { join, posix } from 'node:path';
 import { expect, it } from 'vitest';
@@ -6,6 +7,7 @@ import { fixture, run } from '../testing/packed-fixture.js';
 import { assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, rewritePackedDependencies } from '../lib/packed-install-dependencies.js';
 import { assertPackedSiblingImports, verifyPackedProbe, planPackedProbeRetries } from '../check-packed-install.js';
 import { probePackedBrowserImport } from '../lib/packed-browser-import.js';
+import { packedUses } from '../lib/packed-use.js';
 import { isolatedNpmArgs, npmFailure, probeFailureDescription } from '../lib/packed-install-diagnostics.js';
 import {
   allowsMissingPackedPeer, blockedPackedPeers, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedNativeAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
@@ -528,4 +530,16 @@ it('blocks every unadmitted optional peer, even if it is not a framework', () =>
   const host = { ...manifest, peerDependencies: { ...manifest.peerDependencies, react: '^19', required: '*' },
     peerDependenciesMeta: { ...manifest.peerDependenciesMeta, react: { optional: true }, required: { optional: false } } };
   expect(blockedPackedPeers({ manifest: host, peers: ['driver'] })).toEqual(['second', 'react']);
+});
+
+it('fails a packed use whose program version or turn is not the expected one', async () => {
+  const consumer = mkdtempSync(join(tmpdir(), 'packed-use-'));
+  const use = packedUses.get('@jini-ai/agent-harness')!;
+  const input = { consumer, dependencies: { 'opencode-ai': '1.2.3' } };
+  const answer = (seen: object) => ({ runNode: async () => JSON.stringify(seen) });
+  try {
+    await use(input, answer({ version: '1.2.3', reason: 'done', text: 'packed reply' }));
+    await expect(use(input, answer({ version: '1.2.4', reason: 'error', text: 'packed reply' })))
+      .rejects.toMatchObject({ code: 'PACKED_USE_MISMATCH', detail: 'version, reason' });
+  } finally { rmSync(consumer, { recursive: true, force: true }); }
 });

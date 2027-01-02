@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -47,4 +48,18 @@ test('the root entry names the engine subpath and its packages', () => {
   assert.throws(() => createRootHarness({ ...options, engine: 'pi' }), {
     message: 'Import @jini-ai/agent-harness/pi to select Pi, and install @earendil-works/pi-ai and @earendil-works/pi-coding-agent.',
   });
+});
+
+test('the root entry loads no OpenCode package', () => {
+  const script = `
+    import { registerHooks } from 'node:module';
+    registerHooks({ resolve(specifier, context, next) {
+      if (specifier.startsWith('@opencode-ai/') || specifier.startsWith('opencode-ai')) throw new Error('loaded ' + specifier);
+      return next(specifier, context);
+    } });
+    const { createAgentHarness } = await import(${JSON.stringify(new URL('../src/index.ts', import.meta.url).href)});
+    console.log(typeof createAgentHarness);
+  `;
+  const output = execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', script], { encoding: 'utf8' });
+  assert.equal(output.trim(), 'function');
 });
