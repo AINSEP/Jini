@@ -1,3 +1,5 @@
+import { missingPackage } from '@jini-ai/core/optional-peer';
+
 export class MissingDocumentEngineError extends Error {
   readonly code: `MISSING_OPTIONAL_PEER:${string}`;
 
@@ -10,11 +12,8 @@ export class MissingDocumentEngineError extends Error {
 
 export function reportMissingEngine(cause: unknown, packages: readonly string[]): never {
   // A peer can fail for reasons other than its absence. Preserve errors from its own dependencies.
-  if (cause instanceof Error && 'code' in cause && ['ERR_MODULE_NOT_FOUND', 'MODULE_NOT_FOUND'].includes(String(cause.code))) {
-    const specifier = /^Cannot find (?:package|module) '([^']+)'/u.exec(cause.message)?.[1];
-    const missing = packages.find(name => specifier === name || specifier?.startsWith(`${name}/`));
-    if (missing) throw new MissingDocumentEngineError(missing, cause);
-  }
+  const missing = missingPackage({ cause, packages });
+  if (missing) throw new MissingDocumentEngineError(missing, cause);
   throw cause;
 }
 

@@ -60,7 +60,7 @@ async function saveCopy(input: Parameters<SheetCodec['save']>[0], processor: Wor
     checkLimit(limits, 'fileBytes', bytes.byteLength);
     return bytes;
   }
-  return saveXlsx(input);
+  return saveXlsx(input, processor.readXlsx);
 }
 
 function sameCells(first: Worksheet, second: Worksheet | undefined) {
@@ -91,6 +91,8 @@ export const encodeWorkbook = (processor: WorkbookFileProcessor): NonNullable<Wo
     if (original && !content.charts.length && await unchangedGridlessImport(content.workbook, original, processor.readXlsx)) {
       return { bytes: original, mime: xlsxMime };
     }
+    // The template is loaded whole to keep its content, so it passes the same checks as on opening first.
+    if (original) await processor.readXlsx({ bytes: original });
     const bytes = await exportXlsx(content.workbook.worksheets, processor.writeXlsx, original, numberFormats(content.workbook), workbookGrid(content.workbook.grid));
     return { bytes: await addXlsxCharts(bytes, content.charts, content.workbook.worksheets),
       mime: xlsxMime };

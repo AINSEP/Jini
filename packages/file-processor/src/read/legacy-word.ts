@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { reportMissingEngine } from '../base/optional-engine.js';
-import { Worker } from 'node:worker_threads';
 import { FileProcessingError } from '../base/contracts.js';
+import { mammothText, runWordWorker, WordWorkerRefusal, type WordStopReason } from './mammoth-text.js';
 
 function invalid(): never {
   throw new FileProcessingError({ code: 'denied', message: 'The legacy Word file has an invalid OLE header or sector count.' });
@@ -37,36 +37,21 @@ export async function isolatedWordText(
   if (parser === 'doc') validateOle(bytes);
   checkParserInstalled(parser === 'mammoth' ? 'mammoth' : 'word-extractor');
   const label = parser === 'doc' ? 'Legacy Word' : 'Word';
-  // Cyclic allocation chains can stall synchronous OLE parsers. Bound their lifetime and heap.
-  const path = new URL(import.meta.url.endsWith('.ts') ? './legacy-word-worker.ts' : './legacy-word-worker.js', import.meta.url);
-  const worker = new Worker(path, { workerData: { bytes, maximum, parser, maxCharacters }, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 96 } });
-  const stop = () => { void worker.terminate(); };
-  signal?.addEventListener('abort', stop, { once: true });
-  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const text = await new Promise<string | null>((resolve, reject) => {
-      timer = setTimeout(() => {
-        reject(new FileProcessingError({ code: 'too_large', message: `${label} extraction exceeded its time limit.` }));
-        stop();
-      }, 12_000);
-      worker.once('message', resolve);
-      worker.once('error', (cause: Error & { code?: string }) => {
-        // An exhausted V8 heap is a resource refusal, even when the OLE byte count is small.
-        if (cause.code === 'ERR_WORKER_OUT_OF_MEMORY') {
-          reject(new FileProcessingError({ code: 'too_large', message: `${label} extraction exceeded its memory limit.`, cause }));
-          return;
-        }
-        reject(cause);
-      });
-      worker.once('exit', () => reject(new FileProcessingError({ code: 'denied', message: `${label} extraction stopped before returning text.` })));
-    });
-    signal?.throwIfAborted();
-    // A null reply means the worker avoided sending an oversized string.
-    if (text === null) throw new FileProcessingError({ code: 'too_large', message: `${label} text exceeds the output byte limit.` });
-    return text;
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', stop);
-    stop();
+    if (parser === 'mammoth') return await mammothText({ bytes, maximum, maxCharacters }, signal);
+    const worker = new URL(import.meta.url.endsWith('.ts') ? './legacy-word-worker.ts' : './legacy-word-worker.js', import.meta.url);
+    return await runWordWorker({ worker, workerData: { bytes, maximum, parser, maxCharacters } }, signal);
+  } catch (cause) {
+    if (!(cause instanceof WordWorkerRefusal)) throw cause;
+    throw stoppedError(cause, label);
   }
+}
+
+const STOPPED: Readonly<Record<WordStopReason, string>> = {
+  time: 'extraction exceeded its time limit.', memory: 'extraction exceeded its memory limit.',
+  size: 'text exceeds the output byte limit.', ended: 'extraction stopped before returning text.',
+};
+
+function stoppedError({ reason, cause }: WordWorkerRefusal, label: string): FileProcessingError {
+  return new FileProcessingError({ code: reason === 'ended' ? 'denied' : 'too_large', message: `${label} ${STOPPED[reason]}`, ...(cause === undefined ? {} : { cause }) });
 }

@@ -1,3 +1,4 @@
+import { prepareMessageForStorage } from '@jini-ai/core/chat-storage';
 import { withPrivateCause } from '@jini-ai/core/redaction';
 import type { JsonFileRead } from '@jini-ai/core/contracts/site/fs-durable-json';
 import type {
@@ -12,25 +13,26 @@ async function readSource({ input }: { input: LegacyConversationImport }, _optio
   catch (cause) { throw withPrivateCause({ error: new Error('Legacy conversation data could not be read. Nothing was imported.'), cause }); }
 }
 
-async function insertConversation({ db, row }: {
-  db: ConversationDatabase; row: LegacyConversation;
+async function insertConversation({ context, db, row }: {
+  context: SqliteConversationContext; db: ConversationDatabase; row: LegacyConversation;
 }, _optional: Pad = {}): Promise<void> {
   const existing = await db.selectFrom('jini_daemon_conversations').select('id').where('id', '=', row.id).executeTakeFirst();
   if (existing) throw new Error('Legacy conversation IDs overlap existing history. Nothing was imported.');
   await db.insertInto('jini_daemon_conversations').values({
     id: row.id, title: row.title, created_at: row.createdAt, updated_at: row.updatedAt,
   }).execute();
-  for (const [position, message] of row.messages.entries()) {
+  for (const [position, incoming] of row.messages.entries()) {
+    const { message } = prepareMessageForStorage({ message: incoming }, context.preparation);
     await db.insertInto('jini_daemon_messages').values({ conversation_id: row.id, id: message.id, position,
       json: encodeConversationJson({ value: message, failureMessage: 'Legacy conversation data is malformed. Nothing was imported.' }),
     }).execute();
   }
 }
 
-async function insertSnapshot({ db, snapshot, sourceId }: {
-  db: ConversationDatabase; snapshot: LegacySnapshot; sourceId: string;
+async function insertSnapshot({ context, db, snapshot, sourceId }: {
+  context: SqliteConversationContext; db: ConversationDatabase; snapshot: LegacySnapshot; sourceId: string;
 }, _optional: Pad = {}): Promise<LegacyConversationImportResult> {
-  for (const row of snapshot.conversations) await insertConversation({ db, row });
+  for (const row of snapshot.conversations) await insertConversation({ context, db, row });
   for (const entry of snapshot.toolGaps) await writeGap({ db, ...entry });
   await pruneGaps({ db });
   const counts = { conversations: snapshot.conversations.length,
@@ -54,6 +56,6 @@ export async function importLegacySnapshot({ context, input }: {
     const read = await readSource({ input });
     if (read.state === 'missing') return { status: 'missing' };
     if (read.state === 'unreadable') throw new Error('Legacy conversation data is unreadable. Nothing was imported.');
-    return insertSnapshot({ db, snapshot: validateLegacySnapshot({ value: read.value }), sourceId: input.sourceId });
+    return insertSnapshot({ context, db, snapshot: validateLegacySnapshot({ value: read.value }), sourceId: input.sourceId });
   }));
 }

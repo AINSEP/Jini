@@ -1,6 +1,10 @@
 import { withFolderReceipt, foldersFromReceipts } from "../../../core/accepted-input.js";
 import type { ChatMessage } from "../../../core/messages.js";
-import { redactUserText, type SecretRedactionSignal, type UserTextRedactionOptions } from '../../../core/user-text-redaction.js';
+import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
+import {
+  persistedEvent, persistedEvents, prepareMessageForStorage, reportPreparedMessage,
+  type AssistantReplyRedactionOptions, type MessagePreparationOptions, type SecretRedactionSignal,
+} from '@jini-ai/core/chat-storage';
 /**
  * @module db/messages/messages
  * Chat message CRUD, streamed-event append, and telemetry finalization. Imports only the
@@ -99,16 +103,20 @@ export class MessageConversationMismatchError extends Error {
  * @returns The normalized, re-fetched message row, or null if the row vanished between write and read.
  * @throws {MessageConversationMismatchError} if `m.id` already exists under a different conversation.
  */
-export function upsertMessage({ db, conversationId, m: incoming }: { db: SqliteDb; conversationId: string; m: DbRow }, options: UserTextRedactionOptions = {}): (ReturnType<typeof normalizeMessage> & { secretRedaction?: SecretRedactionSignal }) | null {
-  const redaction = incoming.role === 'user' && typeof incoming.content === 'string'
-    ? (options.redactUserText ?? redactUserText)({ text: incoming.content })
-    : null;
-  const m = redaction ? { ...incoming, content: redaction.text } : incoming;
+export function upsertMessage({ db, conversationId, m: incoming }: { db: SqliteDb; conversationId: string; m: DbRow }, options: MessagePreparationOptions = {}): (ReturnType<typeof normalizeMessage> & { secretRedaction?: SecretRedactionSignal }) | null {
+  const { m, signal } = prepareRow(incoming, options);
   const saved = db.transaction(() => writeMessage({ db, conversationId, m })).immediate();
-  if (!saved || !redaction?.secretRedacted) return saved;
-  const signal = { secretRedacted: true as const, count: redaction.count };
-  options.onSecretRedacted?.(signal);
+  if (!saved || !signal) return saved;
+  reportPreparedMessage({ signal }, options);
   return { ...saved, secretRedaction: signal };
+}
+
+/** @internal The shared preparation step over an untyped row, whose content may not be a string. */
+function prepareRow(incoming: DbRow, options: MessagePreparationOptions): { m: DbRow; signal?: SecretRedactionSignal } {
+  const isText = typeof incoming.content === 'string';
+  const row = { ...incoming, role: String(incoming.role), content: isText ? incoming.content as string : '' };
+  const { message, signal } = prepareMessageForStorage({ message: row }, options);
+  return { m: { ...message, role: incoming.role, content: isText ? message.content : incoming.content }, ...(signal ? { signal } : {}) };
 }
 
 /**
@@ -270,7 +278,7 @@ export function appendMessageStatusEvent({ db, messageId, event }: { db: SqliteD
     : { kind: 'status', label };
   const next = [...events, nextEvent];
   db.prepare(`UPDATE messages SET events_json = ? WHERE id = ?`)
-    .run(JSON.stringify(next), messageId);
+    .run(JSON.stringify(persistedEvents(next as unknown as AgentEvent[])), messageId);
   return next;
 }
 
@@ -285,12 +293,23 @@ function isRepeatedStatus(last: DbRow | undefined, { label, detail }: { label: s
 }
 
 /** @internal Reads a message's stored events (non-array JSON reads as []), or null when the message does not exist. */
-function readStoredEvents({ db, messageId }: { db: SqliteDb; messageId: string }): DbRow[] | null {
+function readStoredEvents({ db, messageId }: { db: SqliteDb; messageId: string }): readonly DbRow[] | null {
+  return readStoredReply({ db, messageId })?.events ?? null;
+}
+
+/** @internal The stored reply as the starting point of a stream, or null when the message does not exist. */
+function readStoredReply({ db, messageId }: { db: SqliteDb; messageId: string }): StreamedReply | null {
   const row = db
-    .prepare(`SELECT events_json AS eventsJson FROM messages WHERE id = ?`)
+    .prepare(`SELECT COALESCE(content, '') AS content, events_json AS eventsJson FROM messages WHERE id = ?`)
     .get(messageId) as DbRow | undefined;
   if (!row) return null;
-  const parsed = parseJsonOrUndef({ s: row.eventsJson });
+  const savedEvents = typeof row.eventsJson === 'string' ? row.eventsJson : '';
+  return { content: row.content, events: parseStoredEvents(savedEvents), savedContent: row.content, savedEvents };
+}
+
+/** @internal Parsed events; anything but a JSON array reads as []. */
+function parseStoredEvents(json: string): DbRow[] {
+  const parsed = parseJsonOrUndef({ s: json });
   return Array.isArray(parsed) ? parsed : [];
 }
 
@@ -298,25 +317,58 @@ function readStoredEvents({ db, messageId }: { db: SqliteDb; messageId: string }
  * Appends an arbitrary agent event to the message's events array, also streaming `text` deltas
  * into the `content` column so the message text grows incrementally during a run.
  * Deduplicates byte-identical consecutive events.
+ *
+ * It sees one piece of a reply at a time, so it takes no reply policy. A host with one uses
+ * {@link createMessageEventAppender}, which holds the whole reply.
  * @param db - Open SQLite connection.
  * @param messageId - Target message id.
  * @param event - Must carry a non-empty `kind`; `text` field is appended to content when kind is 'text'.
  * @returns The updated events array, or null if the message does not exist or kind is empty.
  */
 export function appendMessageAgentEvent({ db, messageId, event }: { db: SqliteDb; messageId: string; event: DbRow }) {
-  const kind = agentEventKind(event);
-  if (!kind) return null;
-  const events = readStoredEvents({ db, messageId });
-  if (!events) return null;
-  const last = events[events.length - 1];
-  if (last && JSON.stringify(last) === JSON.stringify(event)) {
-    return events;
-  }
-  const next = [...events, event];
-  const textDelta = kind === 'text' && typeof event.text === 'string' ? event.text : '';
-  db.prepare(`UPDATE messages SET content = COALESCE(content, '') || ?, events_json = ? WHERE id = ?`)
-    .run(textDelta, JSON.stringify(next), messageId);
-  return next;
+  return createMessageEventAppender({ db, messageId })({ event });
+}
+
+/** @internal A streamed reply: `content` and `events` as received, and the text this appender last saved. */
+interface StreamedReply { content: string; events: readonly DbRow[]; savedContent: string; savedEvents: string }
+
+/**
+ * {@link appendMessageAgentEvent} for one reply, with the host's reply policy. Text arrives in pieces
+ * that can split a value, so the appender keeps the reply as received and prepares all of it on every
+ * save, as the run ledger does. If another writer changed the row, it continues from what is stored.
+ * @param db - Open SQLite connection.
+ * @param messageId - Target message id.
+ * @param options - `redactAssistantReply`, called on the complete text so far.
+ * @returns The append function: the stored events array, or null as for `appendMessageAgentEvent`.
+ */
+export function createMessageEventAppender(
+  { db, messageId }: { db: SqliteDb; messageId: string }, options: AssistantReplyRedactionOptions = {},
+): (required: { event: DbRow }) => readonly DbRow[] | null {
+  let reply: StreamedReply | null = null;
+  return ({ event }) => {
+    const kind = agentEventKind(event);
+    if (!kind) return null;
+    const stored = readStoredReply({ db, messageId });
+    if (!stored) return null;
+    if (!reply || reply.savedContent !== stored.savedContent || reply.savedEvents !== stored.savedEvents) reply = stored;
+    const savedEvents = parseStoredEvents(stored.savedEvents);
+    if (isRepeatedEvent(reply.events[reply.events.length - 1], event)) return savedEvents;
+    const textDelta = kind === 'text' && typeof event.text === 'string' ? event.text : '';
+    const content = reply.content + textDelta;
+    const events = [...reply.events, event];
+    const { message } = prepareMessageForStorage({ message: { role: 'assistant', content, events } }, options);
+    const next = JSON.stringify(message.events);
+    db.prepare(`UPDATE messages SET content = ?, events_json = ? WHERE id = ?`).run(message.content, next, messageId);
+    reply = { content, events, savedContent: message.content, savedEvents: next };
+    return message.events;
+  };
+}
+
+/** @internal True when `event` repeats `last`, which may already be in its stored form. */
+function isRepeatedEvent(last: DbRow | undefined, event: DbRow): boolean {
+  if (!last) return false;
+  const saved = JSON.stringify(last);
+  return saved === JSON.stringify(event) || saved === JSON.stringify(persistedEvent(event as unknown as AgentEvent));
 }
 
 /** @internal An agent event's `kind`, or '' when the event is not an object or has no string kind. */

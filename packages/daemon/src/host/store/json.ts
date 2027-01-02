@@ -1,4 +1,5 @@
 import { conversationRemovalEvents } from './removal.js';
+import { prepareMessageForStorage, reportPreparedMessage, type MessagePreparationOptions } from '@jini-ai/core/chat-storage';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { ToolGapEntry } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import type { FileLockOptions, JsonFileRead } from '@jini-ai/core/contracts/site/fs-durable-json';
@@ -83,11 +84,22 @@ function upsertMessage<Message extends TranscriptMessage>({ row, message }: {
   return { ...row, messages, title: row.title ?? titleFrom({ message }) };
 }
 
+/** Save the prepared form of a message, then report masked user text once the file holds it. */
+function saveMessage<Message extends TranscriptMessage>({ file, now, conversationId, message }: {
+  file: JsonConversationFilePort; now: Clock['nowMs']; conversationId: string; message: Message;
+}, options: MessagePreparationOptions = {}): void {
+  const prepared = prepareMessageForStorage({ message }, options);
+  mutateFile<Message, void>({ file, change: snapshot => updateConversation({
+    snapshot, id: conversationId, now, change: ({ row }) => upsertMessage({ row, message: prepared.message }),
+  }) });
+  reportPreparedMessage(prepared, options);
+}
+
 /** JSON transcript and bounded audit storage over a host-owned durable file.
  * @complexity O(file size) to read and write; listing additionally sorts the conversation summaries. */
 export function createJsonConversationStore<Message extends TranscriptMessage>(
   { file, now, newId }: { file: JsonConversationFilePort; now: Clock['nowMs']; newId: ConversationIdPort },
-  _optional: Pad = {},
+  preparation: MessagePreparationOptions = {},
 ): ConversationStorePort<Message> {
   const read = () => readPayload({ read: file.read({}) });
   const events = conversationRemovalEvents();
@@ -111,8 +123,7 @@ export function createJsonConversationStore<Message extends TranscriptMessage>(
     },
     loadMessages: ({ conversationId }, _optional = {}) => readConversations<Message>({ value: read() })
       .find(row => row.id === conversationId)?.messages ?? [],
-    saveMessage: ({ conversationId, message }, _optional = {}) => mutateFile<Message, void>({ file, change: snapshot =>
-      updateConversation({ snapshot, id: conversationId, now, change: ({ row }) => upsertMessage({ row, message }) }) }),
+    saveMessage: ({ conversationId, message }, _optional = {}) => saveMessage({ file, now, conversationId, message }, preparation),
     appendToolGap: ({ entry }, _optional = {}) => mutateFile<Message, void>({ file, change: snapshot => {
       snapshot.toolGaps = [...snapshot.toolGaps.filter(gap => gap.id !== entry.id), entry].slice(-1000);
     } }),

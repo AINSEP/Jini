@@ -90,4 +90,11 @@ describe('MarkdownRenderer', () => {
   it('refuses a non-markdown text file', () => {
     expect(MarkdownRenderer.canRender({ file: file({ name: 'notes.txt' }) })).toBe(false);
   });
+
+  it('follows the shared link rule and also keeps ./ and ../ links', () => {
+    for (const href of ['//host/x', '/\\\\host', '/%2Fhost', '/%09/host', '//host "t"']) {
+      expect(renderMarkdownToSafeHtml({ markdown: `[x](${href})` })).toBe('<p>x</p>');
+    }
+    for (const href of ['./a.md', '../a.md', '/a']) expect(renderMarkdownToSafeHtml({ markdown: `[x](${href})` })).toContain(`<a href="${href}" rel=`);
+  });
 });

@@ -3226,7 +3226,7 @@
    "openSandboxedPreviewInNewTab": "function:b45bebe210",
    "parseDiagramArtifact": "function:aa46f3a24a",
    "parseForceInline": "function:4b619916a2",
-   "renderMarkdownToSafeHtml": "function:4be54e543b",
+   "renderMarkdownToSafeHtml": "function:a4ee7024ba",
    "resolveArtifactManifest": "function:5b155397e8",
    "resolveInitialViewId": "function:29bf659fb2",
    "sanitizePreviewTitle": "function:da098f6b38",

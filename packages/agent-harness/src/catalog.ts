@@ -102,10 +102,10 @@ const catalogRetryMs = 300_000;
 
 /**
  * Reuse one download for an hour. A failed refresh keeps the last good copy, and waits five minutes
- * before trying again so that an unreachable catalog does not delay every caller.
+ * (or `retryMs`) before trying again so that an unreachable catalog does not delay every caller.
  */
-export function cachedCatalog({ load = fetchModelCatalog, now = Date.now }:
-  { load?: () => Promise<ModelCatalog>; now?: (() => number) | undefined } = {}) {
+export function cachedCatalog({ load = fetchModelCatalog, now = Date.now, retryMs = catalogRetryMs }:
+  { load?: () => Promise<ModelCatalog>; now?: (() => number) | undefined; retryMs?: number } = {}) {
   let good: ModelCatalog | undefined;
   let until = 0;
   let pending: Promise<ModelCatalog> | undefined;
@@ -120,7 +120,7 @@ export function cachedCatalog({ load = fetchModelCatalog, now = Date.now }:
       .then(catalog => keep(catalog, catalogTtlMs))
       .catch(error => {
         if (!good) throw error;
-        return keep(good, catalogRetryMs);
+        return keep(good, retryMs);
       })
       .finally(() => { pending = undefined; });
     return pending;

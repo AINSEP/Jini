@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { missingPackage } from '@jini-ai/core/optional-peer';
 import { test } from 'vitest';
 import { createUnpdfDocumentTextExtractor } from '../../plugins/document-text/unpdf.js';
 import { createMammothDocumentTextExtractor } from '../../plugins/document-text/mammoth.js';
+import { mammothText, WordWorkerRefusal } from '../../plugins/document-text/mammoth-text.js';
 import { DocumentTextExtractionError } from '../../document-text.js';
 import { MediaValidationError } from '../../types.js';
 import { tinyDocx, fixtureArchiveReader } from '../fixtures/document-text.js';
@@ -120,4 +123,46 @@ test('a live Word text signal lets the parse finish, and a cancel during parsing
   }) });
   await assert.rejects(cancelling.extract({ bytes: tinyDocx, limits }, { signal: midParse.signal }), (error: unknown) =>
     error instanceof DocumentTextExtractionError && error.code === 'DOCUMENT_TEXT_FAILED' && error.cause === reason);
+});
+
+test('PDF options refuse evaluated code and XFA forms, as the file processor does', async () => {
+  let seen: Record<string, unknown> = {};
+  const extractor = createUnpdfDocumentTextExtractor({}, { loadModule: async () => ({ async getDocumentProxy(_bytes, options) {
+    seen = options;
+    return { numPages: 0, async getPage() { throw new Error('no pages'); }, loadingTask: { async destroy() {} } };
+  } }) });
+  await extractor.extract({ bytes: tinyDocx, limits });
+  assert.deepEqual(seen, { isEvalSupported: false, enableXfa: false, useSystemFonts: false, disableFontFace: true,
+    useWorkerFetch: false, useWasm: false, maxImageSize: 0 });
+});
+
+// REGRESSION: a loader that names the imported subpath was treated as a broken install.
+test('a missing pdf.js is recognised by package name or subpath, a broken one is not', () => {
+  const missing = (message: string) => missingPackage({ cause: Object.assign(new Error(message), { code: 'ERR_MODULE_NOT_FOUND' }), packages: ['pdfjs-dist'] });
+  assert.equal(missing("Cannot find package 'pdfjs-dist' imported from /app"), 'pdfjs-dist');
+  assert.equal(missing("Cannot find module 'pdfjs-dist/legacy/build/pdf.worker.mjs'"), 'pdfjs-dist');
+  assert.equal(missing("Cannot find package 'other' imported from /node_modules/pdfjs-dist/x.mjs"), undefined);
+  assert.equal(missingPackage({ cause: new Error("Cannot find package 'pdfjs-dist'"), packages: ['pdfjs-dist'] }), undefined);
+});
+
+// REGRESSION: this path parsed Word files in the caller's thread, without the file processor's limits.
+test('Word text has the file processor input limit and parses in a worker that cancellation stops', async () => {
+  const extractor = createMammothDocumentTextExtractor({ archiveReader: fixtureArchiveReader });
+  await assert.rejects(extractor.extract({ bytes: new Uint8Array(64 * 1024 * 1024 + 1), limits }), (error: unknown) =>
+    error instanceof MediaValidationError && /64 MiB/.test(error.message));
+  const controller = new AbortController();
+  const reason = new Error('Word preview cancelled');
+  const running = mammothText({ bytes: tinyDocx, maximum: 1000 }, controller.signal);
+  controller.abort(reason);
+  await assert.rejects(running, error => error === reason);
+  await assert.rejects(mammothText({ bytes: tinyDocx, maximum: 3 }), (error: unknown) => error instanceof WordWorkerRefusal && error.reason === 'size');
+  assert.equal(await mammothText({ bytes: tinyDocx, maximum: 1000 }), 'Hello Library\n\n');
+});
+
+test('the generated Word files match the file processor they come from', async () => {
+  for (const name of ['docx-equations.ts', 'mammoth-text.ts', 'mammoth-text-worker.ts']) {
+    const copy = await readFile(new URL(`../../plugins/document-text/${name}`, import.meta.url), 'utf8');
+    const source = await readFile(new URL(`../../../../../file-processor/src/read/${name}`, import.meta.url), 'utf8');
+    assert.equal(copy.slice(copy.indexOf('\n') + 1), source);
+  }
 });
