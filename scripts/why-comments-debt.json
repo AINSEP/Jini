@@ -4020,6 +4020,22 @@
     {
       "id": "a4dcef48c5d7",
       "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "7a37a13ff3ae",
+      "reason": "Rewritten in place: the OpenCode packages are regular dependencies now, and the new comment says why one can still be absent."
+    },
+    {
+      "id": "bab555aaf4e6",
+      "reason": "Rewritten in place: only Pi's packages are optional now. The new comment states why the root still loads no engine."
+    },
+    {
+      "id": "a51097f6798b",
+      "reason": "Obsolete: the separate OpenCode package and its injected SDK loader are gone."
+    },
+    {
+      "id": "6285f9313f8f",
+      "reason": "Obsolete: the package this layer entry placed was folded into agent-harness."
     }
   ]
 }
