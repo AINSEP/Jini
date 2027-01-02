@@ -73,6 +73,19 @@ function applyTabState(tab: Tab, sheet: Worksheet) {
   if (sheet.properties.tabColor?.argb) delete (sheet.properties as Partial<Worksheet['properties']>).tabColor;
 }
 
+function carriesWidths(tab: Tab, sheet: Worksheet) {
+  // The file's default width is undeclared on the type when the file states none.
+  const { defaultColWidth }: { defaultColWidth?: number } = sheet.properties;
+  return defaultColWidth !== undefined || Object.values(tab.columnData ?? {}).some(column => column?.w !== undefined);
+}
+
+/** A file with values only gets the widths its text needs, as a CSV does. Its hidden columns stay hidden. */
+function withInferredWidths(inferred: Tab['columnData'], columns: Tab['columnData']) {
+  const sized: NonNullable<Tab['columnData']> = { ...inferred };
+  for (const [key, column] of Object.entries(columns ?? {})) sized[Number(key)] = { ...sized[Number(key)], ...column };
+  return sized;
+}
+
 export function importSizes(grid: Grid, workbook: Workbook) {
   // Older grids and ones first captured on screen do not know the file's merges and sizes.
   grid.custom = { ...grid.custom, xlsxSizes: 1 };
@@ -81,7 +94,9 @@ export function importSizes(grid: Grid, workbook: Workbook) {
     const tab = grid.sheets?.[id];
     if (!sheet || !tab) continue;
     tab.mergeData = sheet.model.merges.map(mergeRange);
+    const inferred = tab.columnData;
     tabSizes(tab, sheet);
+    if (!carriesWidths(tab, sheet)) tab.columnData = withInferredWidths(inferred, tab.columnData);
     tabState(tab, sheet);
   }
 }

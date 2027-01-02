@@ -2,6 +2,7 @@ import { readXlsx } from '@jini-ai/file-processor/read/xlsx';
 import { xlsxExporter } from '@jini-ai/file-processor/write/xlsx';
 import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
 import { captureWorkbook, restoreWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
@@ -70,6 +71,39 @@ it('round-trips workbook layout and shares equivalent cell styles', async () => 
   expect(sheet.getCell('B2').master.address).toBe('A2');
   expect(sheet.getRow(2)).toMatchObject({ height: 24, hidden: true });
   expect(sheet.getColumn(2)).toMatchObject({ width: 20, hidden: true });
+});
+
+const longHeader = 'Quarterly operating expenses';
+
+/** ExcelJS always writes a width for a hidden column. Other writers leave it out. */
+async function withoutColumnWidths(bytes: Uint8Array) {
+  const zip = await JSZip.loadAsync(bytes);
+  const path = 'xl/worksheets/sheet1.xml';
+  const xml = await zip.file(path)!.async('string');
+  zip.file(path, xml.replace(/(<col [^>]*?) width="[^"]*"/gu, '$1'));
+  return zip.generateAsync({ type: 'uint8array' });
+}
+
+async function valuesOnly(change?: (sheet: ExcelJS.Worksheet) => void, finish = async (bytes: Uint8Array) => bytes) {
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet('Data');
+  sheet.addRow([longHeader, 'Id', 'x'.repeat(500)]);
+  sheet.addRow([1, 2, 3]);
+  change?.(sheet);
+  const { grid } = await load(await finish(new Uint8Array(await book.xlsx.writeBuffer())));
+  return tab(workbookGrid(grid)).columnData;
+}
+
+it('sizes the columns of an XLSX that carries no widths from its header and values', async () => {
+  // The default width holds a short column, and a very long value stops at the limit.
+  expect(await valuesOnly()).toEqual({ 0: { w: 16 + 8 * longHeader.length }, 2: { w: 400 } });
+  expect(await valuesOnly(sheet => { sheet.getColumn(1).hidden = true; }, withoutColumnWidths))
+    .toEqual({ 0: { w: 16 + 8 * longHeader.length, hd: 1 }, 2: { w: 400 } });
+});
+
+it('keeps the widths an XLSX carries, and adds none beside them', async () => {
+  expect(await valuesOnly(sheet => { sheet.getColumn(2).width = 20; })).toEqual({ 1: { w: 145 } });
+  expect(await valuesOnly(sheet => { sheet.properties.defaultColWidth = 30; })).toEqual({});
 });
 
 it('clears grid formatting and borders on one cell without clearing a shared neighbor style', async () => {
