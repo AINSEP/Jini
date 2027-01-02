@@ -541,6 +541,48 @@
    "createChainedBatchHandler": "function:baaf816110"
   }
  },
+ "./chat-storage": {
+  "types": "./dist/chat-storage/index.d.ts",
+  "symbols": {
+   "AssistantReplyRedactionOptions": "interface:307c4e6976",
+   "CREDENTIAL_CARD_GUIDANCE": "variable:7b4b7e68d3",
+   "MessagePreparationOptions": "type:4d1cc7f623",
+   "PreparedMessage": "interface:9693a7abfa",
+   "RedactUserText": "type:9b0962ca56",
+   "SECRET_REDACTED_NOTICE": "variable:b9cf573583",
+   "SecretRedactionSignal": "interface:dcdfefb06a",
+   "UserTextRedaction": "interface:8d100a49b9",
+   "UserTextRedactionOptions": "interface:9d71b827a7",
+   "persistedEvent": "function:8dd25bb545",
+   "persistedEvents": "function:b0f89f2a6c",
+   "prepareMessageForStorage": "function:8c650f26a3",
+   "prepareMessageText": "function:04b5c7aa64",
+   "redactReplyForStorage": "function:18e8feb2f3",
+   "redactUserMessage": "function:dd3a2954b6",
+   "redactUserText": "function:71db177177",
+   "reportPreparedMessage": "function:b4092cbe6d"
+  }
+ },
+ "./chat-storage/persisted-events": {
+  "types": "./dist/chat-storage/persisted-events.d.ts",
+  "symbols": {
+   "PERSISTED_INPUT_STRING_CHARS": "variable:79bb647e38",
+   "PERSISTED_RAW_LINE_CHARS": "variable:cb83fdcf69",
+   "PERSISTED_TOOL_INPUT_CHARS": "variable:605e4e6be8",
+   "RAW_CHUNKS_DROPPED_MARKER": "variable:ef8ebe23c6",
+   "RAW_CHUNK_CHARS": "variable:c1ba38d01c",
+   "TRUNCATED_INPUT_KEY": "variable:8484bb9f74",
+   "TRUNCATED_MARKER": "variable:3193990c3a",
+   "TruncatedToolInput": "interface:0d8d3b29d5",
+   "canonicalJson": "function:4b742c8459",
+   "isCutToolInput": "function:f3aa0eebe0",
+   "persistedEvent": "function:8dd25bb545",
+   "persistedEvents": "function:b0f89f2a6c",
+   "persistedToolInput": "function:2391468cc2",
+   "standInToolId": "function:b13e410144",
+   "toolInputIdentity": "function:48edab2ff4"
+  }
+ },
  "./composition": {
   "types": "./dist/composition.d.ts",
   "symbols": {
@@ -655,11 +697,12 @@
    "ProviderToolTurnResult": "interface:794cf99464",
    "ProviderTurnEventRecord": "interface:aab17ed56e",
    "ResumedModelOptions": "interface:3987d43795",
+   "ResumedModelUnknownError": "class:2158f7dcee",
    "RunConsentKey": "type:335db9d5b0",
    "RunContextSelection": "interface:c7e2d5827b",
    "RunPlan": "type:47862acb92",
    "RunPlanHost": "interface:9fea502a5a",
-   "RuntimeAgentDef": "type:a949cf5b34",
+   "RuntimeAgentDef": "type:34bceeea2c",
    "RuntimeBuildOptions": "type:b797e3f4b1",
    "RuntimeCapabilityMap": "type:9c0cf463b2",
    "RuntimeContext": "type:9da0be55a4",
@@ -1446,7 +1489,7 @@
    "RequestTracker": "interface:7827d27dfd",
    "RequestTrackingInput": "interface:6f344b2b09",
    "RequestTrackingOptions": "interface:b3b041bb54",
-   "RequestTrackingOutcome": "interface:dd1940c64f",
+   "RequestTrackingOutcome": "interface:a4461b7492",
    "SLOW_WORK_MS": "variable:276c1cec73",
    "SlowTrace": "interface:19e4a6dc20",
    "TEST_RUN_NAME_HEADER": "variable:a561355f77",
@@ -1483,6 +1526,7 @@
    "readTestRunHeaders": "function:956ade209a",
    "recordFinishedOperation": "function:b419079987",
    "requestDatabaseWork": "function:59ff207870",
+   "requestFailed": "function:cf6c637803",
    "runTracedMessage": "function:346609fd4c",
    "telemetryAliasScope": "function:a2ed1a6cf4",
    "traceIdsFromTraceparent": "function:e4a9c1bdd4",
@@ -3673,12 +3717,14 @@
    "ErrorEvidence": "interface:08229b11b1",
    "ErrorGroupSettings": "interface:9659b0f62a",
    "GroupFacts": "interface:9a79fedbef",
+   "ProgramOutcome": "interface:3dd9982df6",
    "ReportedError": "interface:7024fc6b79",
    "TraceErrorText": "type:054d53586c",
    "crashFacts": "function:fd5730de6b",
    "errorEvidence": "function:232133e191",
    "errorGroup": "function:f380746115",
    "errorGroupFacts": "function:5abc29eb0f",
+   "programOutcome": "function:10c4e0bf5f",
    "reportedErrorType": "function:968709c8b0"
   }
  },
@@ -3910,6 +3956,41 @@
    "parseListPageRequest": "function:64af6bc360"
   }
  },
+ "./media-content-rules": {
+  "types": "./dist/media-content-rules.d.ts",
+  "symbols": {
+   "MAX_MEDIA_HTML_LENGTH": "variable:de46c4dd4c",
+   "MAX_MEDIA_ITEMS": "variable:20a745320b",
+   "MediaContentMode": "type:918ff4afb7",
+   "MediaContentStash": "interface:5a34cc0f73",
+   "MediaContentState": "interface:b99ebbcfa7",
+   "MediaDraft": "interface:e5370ec26f",
+   "MediaItem": "interface:c274fd1660",
+   "MediaKind": "type:fe7bb5fe9c",
+   "MediaLayout": "type:bf4b435902",
+   "MediaSlugProblem": "type:a423e87572",
+   "appendMediaSlugs": "function:c02f22b6f2",
+   "hasModeContent": "function:180f7086a0",
+   "inactiveTabWillBeDropped": "function:09ee811608",
+   "insertAtSelection": "function:d242b78fa4",
+   "isPlausibleMediaRefId": "function:9a70325a80",
+   "isValidMediaSlug": "function:c9491b3551",
+   "layoutUsesColumns": "function:21e9724bf3",
+   "legacyImagesToItems": "function:99c44ad905",
+   "lineCount": "function:7c25ed04b9",
+   "mediaKindOf": "function:8dbad3a33e",
+   "mediaLayoutsFor": "function:251b73b94f",
+   "mediaSlugProblem": "function:4c973e21f9",
+   "mediaSnippetFor": "function:6e662d70e3",
+   "moveMediaItem": "function:7289d2329b",
+   "plausibleMediaRefId": "function:ae66b9fac8",
+   "readMediaContent": "function:69c4435223",
+   "slugCanShowEnd": "function:1d7fa1ac02",
+   "switchMediaContentMode": "function:15130e605a",
+   "toMediaConfig": "function:a5f3e7d069",
+   "viewedMediaContent": "function:06c8e5a8e2"
+  }
+ },
  "./model-facing-tool-errors": {
   "types": "./dist/model-facing-tool-errors.d.ts",
   "symbols": {
@@ -4015,7 +4096,8 @@
  "./optional-peer": {
   "types": "./dist/optional-peer.d.ts",
   "symbols": {
-   "loadOptionalPeer": "function:03da84b6f0"
+   "loadOptionalPeer": "function:03da84b6f0",
+   "missingPackage": "function:3822beaf7a"
   }
  },
  "./origin-validation": {
@@ -4044,6 +4126,12 @@
  "./package.json": {
   "types": null,
   "symbols": {}
+ },
+ "./pdf-text-options": {
+  "types": "./dist/pdf-text-options.d.ts",
+  "symbols": {
+   "PDF_TEXT_OPTIONS": "variable:1402931451"
+  }
  },
  "./plugin-directory": {
   "types": "./plugin-directory.d.ts",
@@ -4427,6 +4515,24 @@
    "postDisplayDateIso": "function:55ef92d771"
   }
  },
+ "./secret-text": {
+  "types": "./dist/secret-text/index.d.ts",
+  "symbols": {
+   "BuiltInRule": "type:2891c7c875",
+   "CODE_VENDOR_RULES": "variable:2761fbbb94",
+   "PageRule": "type:6533e00009",
+   "RedactionPolicy": "interface:1f5f8e65af",
+   "RedactionRule": "interface:4d753c668d",
+   "SecretRedaction": "interface:20b483383d",
+   "applyRedactionRules": "function:fb0baa90a2",
+   "pageSecretRedactionRules": "function:8d99a73cb6",
+   "redactPageSecretText": "function:16af4082ba",
+   "redactRequestCredentials": "function:befa697a51",
+   "redactSecretText": "function:5bd021a844",
+   "shannonEntropy": "function:d829378774",
+   "strictRedactionRules": "function:7ee3a389b0"
+  }
+ },
  "./settings": {
   "types": "./dist/settings/index.d.ts",
   "symbols": {
@@ -4501,6 +4607,8 @@
    "RevisionOp": "type:e49b9b75b2",
    "SCOPE_BIT": "variable:ff12057551",
    "SETTINGS_DIALOG_DICTIONARIES": "variable:47bdb6f991",
+   "SETTINGS_HTTP_ERRORS": "variable:b4f0d832e0",
+   "SETTINGS_UNAVAILABLE_MESSAGE": "variable:02e5cbf861",
    "ScopeNotAllowedError": "class:85b9c9eaed",
    "SecretNotSupportedError": "class:ea4e19ca4a",
    "SetValueRequired": "interface:c3c9b6d21c",
@@ -4517,20 +4625,24 @@
    "SettingsPermissions": "interface:e6f7548c05",
    "SettingsPrincipalLookupPort": "interface:6d07168366",
    "SettingsRepoPort": "interface:7288fea2a9",
+   "SettingsResumePoint": "interface:73dc32c5e8",
    "SettingsRevisionConflictError": "class:f2babe76e9",
    "SettingsService": "interface:a863da5b39",
    "SettingsToolDeps": "interface:0f50578426",
    "SettingsValueWriteOptions": "interface:b92d74a0a8",
    "SettingsValueWriteToolId": "type:c9baff3b09",
    "SettingsWriteConfirmation": "interface:49227da91e",
+   "SettingsWriteFence": "interface:b803d73f46",
    "SettingsWriteServiceDeps": "interface:16fc1d4884",
    "TargetWorkspaceResolution": "type:c19f98293c",
    "TombstoneDefinitionRequired": "type:89b9ff372a",
    "UserLayerReadTarget": "type:b2d44772bd",
    "ValueState": "type:8be3ceea73",
    "ValueValidationFailedError": "class:c58afba0fc",
+   "advanceSettingsCursor": "function:11a276db5b",
    "applyDefinitions": "function:759780cafa",
    "buildSettingsRegistrations": "function:54ffcd6eb4",
+   "buildSettingsResumeFrame": "function:5528a9c4f7",
    "clear": "function:d92f2799fd",
    "collectChangedNamespaces": "function:576aad9ac8",
    "createCmsSettingsChangeFeed": "function:737838afec",
@@ -4545,6 +4657,7 @@
    "invalidateDefinitionNamespaceCache": "function:e71c5f7b67",
    "invalidateWorkspaceSettingsCache": "function:0fcca975e5",
    "isRevisionVisibleTo": "function:e3b41a8f6e",
+   "latestVisibleSettingsSeq": "function:ce3c73ce30",
    "listNamespaceResetKeys": "function:488c1fc823",
    "parseNonRegisterDefinitionOp": "function:3929d86ec6",
    "purgeTenantSettings": "function:38bce9dc32",
@@ -4559,13 +4672,17 @@
    "resolveAgentWritablePreference": "function:a2658e911f",
    "resolveDefinition": "function:7039764ac8",
    "resolveDefinitionRaw": "function:22cc6b9bbb",
+   "resolveSettingsResumePoint": "function:4035995f41",
    "resolveTargetWorkspaceId": "function:3b81d92502",
    "resolveUserLayerReadTarget": "function:3337f23ab6",
    "retypeDefinition": "function:71b0785363",
    "set": "function:ede470745a",
    "settingsDerivedRisk": "variable:09d6465dbd",
+   "settingsStreamHeaders": "function:e81456d1fb",
+   "settingsWriteFenceRefusal": "function:7182356570",
    "settingsWritePermission": "function:af03e11c6a",
    "tombstoneDefinition": "function:68e1a9a259",
+   "touchesProtectedNamespaces": "function:f9d1a094c2",
    "translateSettingsDialog": "function:287258fbdf",
    "validateDefinitionInput": "function:60d1d6a70a",
    "validateValueAgainstSchema": "function:3a9138d461"
@@ -4656,6 +4773,7 @@
    "LocaleDictionary": "type:f3e45492e9",
    "MAX_CANDIDATE_LENGTH": "variable:a544945da1",
    "MergedLocaleDictionary": "type:a9462dbf32",
+   "SAFE_LINK_HREF": "variable:ca1aac3950",
    "SanitizeTextOptions": "interface:001fc141ce",
    "StreamEventSink": "type:fa73d4e13e",
    "StreamTextEvent": "type:ae0ed011a4",
@@ -4687,6 +4805,7 @@
    "isAbortError": "function:f0712c11c5",
    "isEmptyCellText": "function:1adc19b638",
    "isNumericCellText": "function:3144cd1223",
+   "isSafeLinkHref": "function:3f904b2618",
    "isSafeUploadRelativePath": "function:9538d94539",
    "localeEntry": "function:4c64e8490c",
    "mergeLocaleOverlays": "function:288d4c4a85",

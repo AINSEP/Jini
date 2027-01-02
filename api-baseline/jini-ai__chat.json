@@ -954,7 +954,7 @@
    "useSurfaceExpiry": "function:f255f1991e",
    "useT": "function:ee57c6e5ff",
    "useToolTimeline": "function:b63d375365",
-   "useUserTextGuard": "function:17539acdff",
+   "useUserTextGuard": "function:3e702758cf",
    "withErrorReference": "function:fd5af67beb",
    "writeAgentPluginChatState": "function:b1b69ba193",
    "writeCachedAttachmentBatchId": "function:791bb8a878"
@@ -1315,8 +1315,9 @@
    "ChatSessionMode": "type:685af89e13",
    "LEGACY_CHAT_DDL": "variable:5fc037f7c7",
    "MessageConversationMismatchError": "class:9635d08e92",
-   "appendMessageAgentEvent": "function:eabb6a2201",
-   "appendMessageStatusEvent": "function:f3df66306f",
+   "appendMessageAgentEvent": "function:b094ceee7c",
+   "appendMessageStatusEvent": "function:f0493700e7",
+   "createMessageEventAppender": "function:1fa632df25",
    "deleteConversation": "function:f98ebc1874",
    "deleteMessage": "function:a5c7ab9dd9",
    "getConversation": "function:9489d550fe",
@@ -1326,7 +1327,7 @@
    "listMessages": "function:8094e83ff1",
    "normalizeConversationSessionMode": "function:80bfe0d96b",
    "updateConversation": "function:5a1b641afd",
-   "upsertMessage": "function:d3aedec547"
+   "upsertMessage": "function:e5926c3435"
   }
  },
  "./store/pglite": {
