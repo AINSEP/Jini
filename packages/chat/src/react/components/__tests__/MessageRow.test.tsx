@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../core/index.js';
 import { SURFACE_QUESTION_META_KEY } from '../../../core/question-answer.js';
+import { readApprovalCardRequest } from '../../../core/ag-ui/approval-cards.js';
 import type { ApprovalCardProps } from '../ApprovalCard.js';
 import { assistantContentFromEvents } from '../../../core/index.js';
 import { translateRunAgentPayload } from '../../../core/run-events/entry.js';
@@ -557,6 +558,39 @@ describe('MessageRow', () => {
       expect(footer()).toHaveTextContent('Done · $0.10');
       view.rerender(show({}));
       expect(footer()).toHaveTextContent('Done · $0.10');
+    });
+
+    describe('with an approval card the host still takes an answer for', () => {
+      const card = readApprovalCardRequest({ value: { kind: 'batch', id: 'approval-1', items: [{ id: 'one', title: 'Publish', target: 'site' }] } })!;
+      const approvalCards = [{ card, onAnswer: async () => true }];
+      const said = (usage: object = {}): AgentEvent[] => [{ kind: 'text', text: 'Ready to publish.' }, { kind: 'usage', costUsd: 0.1, ...usage }];
+
+      it.each([
+        ['only text and usage', said()],
+        ['a reply that stopped to call a tool', said({ stopReason: 'tool_use' })],
+        ['a completed tool', [{ kind: 'tool_use', id: 'p', name: 'publish', input: {} },
+          { kind: 'tool_result', toolUseId: 'p', content: 'Parked', isError: false }, ...said({ stopReason: 'tool_use' })] as AgentEvent[]],
+      ])('waits in the footer of a finished reply whose events hold %s', (_name, events) => {
+        const view = render(<MessageRow message={reply('parked', events, 'succeeded')} approvalCards={approvalCards} />);
+        expect(screen.getByRole('button', { name: 'Approve all' })).toBeEnabled();
+        expect(footer()).toHaveTextContent('Waiting for your answer · $0.10');
+        expect(document.querySelector('.jini-message-usage-dot')).toBeNull();
+        view.rerender(<MessageRow message={reply('parked', events, 'succeeded')} approvalCards={[{ card }]} />);
+        expect(footer()).toHaveTextContent('Done · $0.10');
+      });
+
+      it('keeps a failed run failed', () => {
+        render(<MessageRow message={reply('failed', said(), 'failed')} approvalCards={approvalCards} />);
+        expect(footer()).toHaveTextContent('Failed · $0.10');
+      });
+
+      it('tells the renderers of the run\'s own cards that nothing waits once it has finished', () => {
+        const seen: unknown[] = [];
+        registerExtEventRenderer({ name: 'mcp-ui', renderer: ({ awaitingAnswer }) => { seen.push(awaitingAnswer); return null; } });
+        render(<MessageRow message={reply('closed', unanswered(), 'succeeded')} approvalCards={approvalCards} />);
+        expect(footer()).toHaveTextContent('Waiting for your answer · $0.10');
+        expect(new Set(seen)).toEqual(new Set([false]));
+      });
     });
 
     it('gives each finished mid-run reply its own Done line where that reply ends, with the running total as of that reply', () => {

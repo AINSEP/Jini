@@ -41,7 +41,7 @@ type AssistantRendererInputs = {
   notice?: string | undefined;
   message: ChatMessage; rows: ToolTimelineRow[]; runStreaming: boolean; runSucceeded: boolean;
   projectFileNames: MessageRowProps['projectFileNames']; onRequestOpenFile: MessageRowProps['onRequestOpenFile']; onRetryToolCall?: MessageRowProps['onRetryToolCall']; toolCallDisplay: ToolCallDisplay;
-  registry: ExtEventRendererRegistry; answeredCards: AnsweredCards; runInProgress: boolean; awaitingAnswer: boolean;
+  registry: ExtEventRendererRegistry; answeredCards: AnsweredCards; runInProgress: boolean; awaitingAnswer: boolean; approvalOpen: boolean;
   questionFormInteractive: boolean; questionFormSubmittedAnswers: MessageRowProps['questionFormSubmittedAnswers']; onQuestionFormSubmit: MessageRowProps['onQuestionFormSubmit'];
   usage: ReturnType<typeof usageLayout>; showUsageLine: boolean; showUsageTotal: boolean; lastFinishedReply: number;
   extGroups: ExtEventGroup[]; footerUsage: ReturnType<typeof usageLayout>['footer']; terminalNotice: string | null; pending: boolean; runSending: boolean;
@@ -192,10 +192,10 @@ function createTextRenderer({
 }
 
 function createSectionRenderer({
-  input: { message, notice, footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, answeredCards, awaitingAnswer, fallback, AssistantMessageFooter, renderMessageActions, onFork },
+  input: { message, notice, footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, answeredCards, approvalOpen, fallback, AssistantMessageFooter, renderMessageActions, onFork },
   renderers: { renderBlock, renderExtGroup, renderTextSegments, renderTools },
 }: {
-  input: Pick<AssistantRendererInputs, 'message' | 'notice' | 'footerUsage' | 'showUsageTotal' | 'terminalNotice' | 'pending' | 'runInProgress' | 'runStreaming' | 'runSending' | 'sendingLabel' | 'visibleContent' | 'answeredCards' | 'awaitingAnswer' | 'fallback' | 'AssistantMessageFooter' | 'renderMessageActions' | 'onFork'>;
+  input: Pick<AssistantRendererInputs, 'message' | 'notice' | 'footerUsage' | 'showUsageTotal' | 'terminalNotice' | 'pending' | 'runInProgress' | 'runStreaming' | 'runSending' | 'sendingLabel' | 'visibleContent' | 'answeredCards' | 'approvalOpen' | 'fallback' | 'AssistantMessageFooter' | 'renderMessageActions' | 'onFork'>;
   renderers: Pick<AssistantMessageRenderers, 'renderBlock' | 'renderExtGroup'> & { renderTextSegments: RenderTextSegments; renderTools: RenderTools };
 }): AssistantMessageRenderers['renderAssistantSection'] {
   const finished = !pending && !runInProgress;
@@ -224,7 +224,7 @@ function createSectionRenderer({
         )}
       {footer && <>
         {noticeElement}
-        <AssistantMessageFooter {...{ message, usageEvent: footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, renderMessageActions, onFork, awaitingAnswer, isAnsweredCard: answeredCards.isAnsweredCard }} />
+        <AssistantMessageFooter {...{ message, usageEvent: footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, renderMessageActions, onFork, approvalOpen, isAnsweredCard: answeredCards.isAnsweredCard }} />
       </>}
     </div>
   );
