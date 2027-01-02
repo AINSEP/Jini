@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ADMIN_MENU_DEFAULT_MAX_DEPTH } from "@jini-ai/core/contracts/site/cms-menus";
 import type { AdminMenu, AdminMenuItem, AdminMenuMode } from "../api/menus-api.types.js";
+import { rebaseDraft } from "../../../core/rebase-draft.js";
 import { menuHtmlStarter } from "../html-rules.js";
 import { pageItemsForSave, type MenuPageChoice } from "../page-link-rules.js";
 import type { MenusHostKit } from "../menus-host-kit.js";
@@ -41,25 +42,32 @@ export function useMenuEditorState({ isNew }: { isNew: boolean }, _optional = {}
   // is still in flight — set immediately for `isNew` (an empty menu IS the loaded state to diff
   // against), and refreshed after every successful save so a saved edit stops reading as dirty.
   const [original, setOriginal] = useState<MenuFormState | null>(null);
+  // What a create sent, until that menu's own editor opens; see `hydrateMenuForm`.
+  const createdDraft = useRef<{ id: string; sent: MenuFormState } | null>(null);
   return {
-    copyFeedback, setCopyFeedback, menu, setMenu, title, setTitle, slug, setSlug, slugEdited, items, setItems,
+    createdDraft, copyFeedback, setCopyFeedback, menu, setMenu, title, setTitle, slug, setSlug, slugEdited, items, setItems,
     mode, setMode, html, setHtml, message, setMessage, error, setError, loading, setLoading, original, setOriginal,
   };
 }
 
 export type MenuEditorState = ReturnType<typeof useMenuEditorState>;
 
-/** Puts one loaded menu (or, for `null`, the blank create-mode menu) into the form and its baseline. */
+/** Puts one loaded menu (or, for `null`, the blank create-mode menu) into the form and its baseline.
+ *  A menu just created from this form keeps what was typed while the create ran, as an unsaved edit. */
 export function hydrateMenuForm({ state, menu }: { state: MenuEditorState; menu: AdminMenu | null }, _optional = {}): void {
   const form: MenuFormState = menu === null
     ? { title: "", slug: "", items: [], mode: "items", html: "" }
     : { title: menu.title, slug: menu.slug, items: menu.items, mode: menu.mode ?? "items", html: menu.html ?? "" };
+  const created = state.createdDraft.current;
+  state.createdDraft.current = null;
+  const { title, slug, items, mode, html } = state;
+  const draft = created && created.id === menu?.id ? rebaseDraft({ current: { title, slug, items, mode, html }, sent: created.sent, saved: form }) : form;
   state.setMenu(menu);
-  state.setTitle(form.title);
-  state.setSlug(form.slug);
-  state.setItems(form.items);
-  state.setMode(form.mode);
-  state.setHtml(form.html);
+  state.setTitle(draft.title);
+  state.setSlug(draft.slug);
+  state.setItems(draft.items);
+  state.setMode(draft.mode);
+  state.setHtml(draft.html);
   state.setOriginal({ ...form });
 }
 

@@ -114,7 +114,7 @@ async function copyEmbed({ state, setters, t, clipboard }: EditorActionDeps) {
   } catch { setters.setCopyFeedback(t("Could not copy embed")); }
 }
 
-async function handleCreate({ state, mutations, navigate }: EditorActionDeps) {
+async function handleCreate({ state, stateController, mutations, navigate }: EditorActionDeps) {
   const { slug } = state;
   // Same authoring rule as an update with nothing saved yet: HTML mode is explicit, and a
   // non-built-in collection is carried. A new form has no basis to send.
@@ -124,6 +124,7 @@ async function handleCreate({ state, mutations, navigate }: EditorActionDeps) {
     // `notify` here is always this hook's own blank default — a new form has no earlier value
     // to carry through, and there is no UI on this screen to set one instead.
     const created = await mutations.createMutation.mutate({ input: { name, slug, fields, notify, ...authoring } });
+    stateController?.created({ id: created.id, sent: state });
     // Slug, not id — see this hook's own file header / `get-by-id.ts` for the id-or-slug
     // resolution this now lands on (ui-fixes-backlog.md #8).
     navigate(`/forms/${created.slug}`);
@@ -148,7 +149,7 @@ async function handleSave(deps: EditorActionDeps) {
   if (!generation.settleWrite(write)) return;
   // Seeded from the write's own response — `updateMutation` doesn't invalidate this hook's own
   // `KEYS.form(id)` read, so there is no redundant background refetch of data already in hand.
-  if (response) stateController?.seed({ form: formView({ form: response }) });
+  if (response) stateController?.seed({ form: formView({ form: response }) }, { sent: state });
   else if (isVersionConflict({ error: failure })) refresh.conflict();
   // Any other failure is already surfaced through updateMutation.error -> error below.
   refresh.afterWrite();

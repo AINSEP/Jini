@@ -1,5 +1,6 @@
 import type { AdminFormProviderSelection } from "../../core/ports/forms.js";
 import type { FormsCatalogPort } from "../../core/ports/forms-catalog.js";
+import { rebaseDraft } from "../../core/rebase-draft.js";
 import { createFormsDraftStore } from "./draft-store.js";
 import type { AdminFormDefinition, AdminFormField, AdminFormNotify } from "../models.js";
 import { blankField } from "../rules.js";
@@ -20,6 +21,12 @@ export function formEditorFields({ form }: { form: AdminFormDefinition | null })
   return { name: form.name, slug: form.slug, fields: form.fields, mode: form.mode ?? "builder", html: form.html ?? "" };
 }
 
+/** The editable values a Save sends; a save's response may replace only the ones not edited since. */
+type FormDraft = Pick<FormEditorState, "name" | "slug" | "fields" | "mode" | "html" | "provider" | "notify">;
+function formDraftOf({ name, slug, fields, mode, html, provider, notify }: FormDraft): FormDraft {
+  return { name, slug, fields, mode, html, provider, notify };
+}
+
 /** New forms start with the existing built-in collection policy.
  * @complexity O(1) time/space; no I/O.
  * @overallScore 98 — Recommended: defaults remain explicit rather than derived from installed plugins. */
@@ -32,10 +39,19 @@ export function initialFormEditorState(_required: Record<string, never>, _option
  * @overallScore 97 — Recommended: callers replace provider configuration rather than mutate its readonly record. */
 export function createFormEditorController({ catalog }: { catalog: FormsCatalogPort }, _optional = {}) {
   const store = createFormsDraftStore({ initial: initialFormEditorState({}) });
+  let created: { id: string; sent: FormDraft } | null = null;
   return {
     ...store,
-    seed({ form }: { form: AdminFormDefinition }, _options = {}) {
-      store.patch({ patch: { form, provider: form.provider ?? { id: "builtin", config: {} }, ...formEditorFields({ form }), notify: form.notify } });
+    /** Shows a stored form. `sent` is the draft the save that returned it sent: edits made since then stay, unsaved. */
+    seed({ form }: { form: AdminFormDefinition }, { sent = created?.id === form.id ? created.sent : undefined }: { sent?: FormDraft | undefined } = {}) {
+      created = null;
+      const saved: FormDraft = { provider: form.provider ?? { id: "builtin", config: {} }, ...formEditorFields({ form }), notify: form.notify };
+      const draft = sent ? rebaseDraft({ current: formDraftOf(store.getSnapshot()), sent: formDraftOf(sent), saved }) : saved;
+      store.patch({ patch: { form, ...draft } });
+    },
+    /** A create succeeded: its editor opens by route, so text typed meanwhile waits for that form's first `seed`. */
+    created({ id, sent }: { id: string; sent: FormDraft }, _options = {}) {
+      if (store.getSnapshot().form === null) created = { id, sent };
     },
     changeMode({ mode }: { mode: 'builder' | 'html' }, { submitLabel = 'Send' }: { submitLabel?: string } = {}) {
       const state = store.getSnapshot();

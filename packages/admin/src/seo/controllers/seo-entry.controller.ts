@@ -1,4 +1,5 @@
 import { withErrorCode } from '../../core/load-error.js';
+import { rebaseDraft } from '../../core/rebase-draft.js';
 import { createControllerStore } from '@jini-ai/core/admin-runtime';
 import type { AdminSeoPort } from '../ports.js';
 import { initialSeoEntryState, describeSeoError } from '../models.js';
@@ -12,6 +13,7 @@ export function createSeoEntryController(
 ) {
   const store = createControllerStore<SeoEntryState>({ initial: initialSeoEntryState });
   let analyzeGeneration = 0;
+  let saveRunning = false;
   async function load(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
     store.set({ patch: initialSeoEntryState });
     try {
@@ -34,11 +36,14 @@ export function createSeoEntryController(
   }
   async function save(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
     const { touched } = store.getSnapshot();
-    if (Object.keys(touched).length === 0) return;
+    if (saveRunning || Object.keys(touched).length === 0) return;
+    saveRunning = true;
     store.set({ patch: { saving: true, saveError: null, notice: null } });
     try {
       const resolved = await api.putSeoEntry({ entryId }, touched);
-      store.set({ patch: { resolved, touched: {}, notice: t('Saved.') } });
+      // An override edited since this save began is still unsaved; the ones it sent are done.
+      const unsaved = rebaseDraft<SeoEntryOverridesPatch>({ current: store.getSnapshot().touched, sent: touched, saved: {} });
+      store.set({ patch: { resolved, touched: unsaved, notice: t('Saved.') } });
       // Saving finishes with the PUT, before this best-effort analysis settles. A newer save's
       // analysis must supersede an earlier slow response (the source's 2026-09-07 race fix).
       analyzeGeneration += 1;
@@ -47,7 +52,7 @@ export function createSeoEntryController(
         if (ticket === analyzeGeneration) store.set({ patch: { analysis } });
       }).catch(() => { /* analysis refresh is best-effort; the save already succeeded */ });
     } catch (error) { store.set({ patch: { saveError: describeError({ error, fallback: t('failed to save SEO overrides') }) } }); }
-    finally { store.set({ patch: { saving: false } }); }
+    finally { saveRunning = false; store.set({ patch: { saving: false } }); }
   }
   return { ...store, load, fieldValue, setField, save };
 }
