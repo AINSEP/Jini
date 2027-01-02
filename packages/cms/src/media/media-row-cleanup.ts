@@ -87,3 +87,33 @@ export async function removeMediaRowsAndTombstoneBlob(
   if (deps.cleanupTransaction) await deps.cleanupTransaction({ work });
   else await work();
 }
+
+/**
+ * Runs the last write of an upload and, if it fails, undoes the media row saved before it, so a
+ * refused upload never leaves an active library item without its file entry. The bytes are only
+ * marked for the ordinary collection pass, and only when no other media or host reference uses them.
+ *
+ * Call it while holding {@link withSha256Lock} for `sha256`: the cleanup joins that section, because
+ * the lock is not reentrant.
+ *
+ * @throws The original failure, or an `AggregateError` of both when the undo fails too.
+ * @complexity O(1) on success; the cleanup's own cost on failure.
+ */
+export async function saveOrUndoUploadedMedia(
+  { deps, media, save }: { deps: MediaRowCleanupDeps; media: { id: UUID; workspaceId: UUID; source: { sha256: string } }; save: () => Promise<void> },
+  _optional: Record<string, never> = {},
+): Promise<void> {
+  try {
+    await save();
+  } catch (error) {
+    try {
+      await removeMediaRowsAndTombstoneBlob(
+        { ...deps, tombstoneLock: ({ criticalSection }) => criticalSection() },
+        { workspaceId: media.workspaceId, id: media.id, sha256: media.source.sha256, reason: "upload-rollback" },
+      );
+    } catch (undoError) {
+      throw new AggregateError([error, undoError], "media upload failed, and its library item could not be removed");
+    }
+    throw error;
+  }
+}
