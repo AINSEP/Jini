@@ -70,10 +70,13 @@ describe('resolveOAuthBearer', () => {
       scope: 'openid',
     } });
     const fetchMock = vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ access_token: 'fresh', token_type: 'Bearer', expires_in: 3600, scope: 'openid email' }),
+      JSON.stringify({ access_token: 'fresh', token_type: 'Bearer', expires_in: 3600, scope: 'openid email', refresh_token: 'rt-2' }),
       { status: 200, headers: { 'content-type': 'application/json' } },
     ));
     const result = await resolveOAuthBearer({ config: config, tokenFileName: FILE_NAME, dataDir: dataDir }, { fetchImpl: fetchMock });
+    expect(await getStoredOAuthToken({ dataDir, fileName: FILE_NAME })).toMatchObject({
+      accessToken: 'fresh', refreshToken: 'rt-2', scope: 'openid email',
+    });
     expect(result).toEqual({ accessToken: 'fresh', source: 'refreshed' });
 
     const secondCall = await resolveOAuthBearer({ config: config, tokenFileName: FILE_NAME, dataDir: dataDir });
