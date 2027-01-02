@@ -136,12 +136,14 @@ const ENGINE_STACKS: readonly [engine: string, stack: string, frames: readonly s
     '@https://app.invalid/assets/app.js:13:2',
     'async*start@https://app.invalid/assets/app.js:14:2',
     'promise callback*load/inner@https://app.invalid/assets/app.js:15:2',
+    'outer/inner<@https://app.invalid/assets/app.js:18:2',
+    'load/<<@https://app.invalid/assets/app.js:19:2',
     'run@https://app.invalid/assets/app.js line 4 > eval:16:2',
     'work@blob:https://app.invalid/3f2c:17:2',
     'blit@https://app.invalid/draw.wasm:wasm-function[123]:0x4a5b', '',
   ].join('\n'), [
     'render (/app.js:10:2)', 'load (/app.js:11:2)', 'Store.prototype.save (/app.js:12:2)', '/app.js:13:2',
-    'async start (/app.js:14:2)', 'async load.inner (/app.js:15:2)', 'run (/<eval>:16:2)', 'work (/<inline>:17:2)',
+    'async start (/app.js:14:2)', 'async load.inner (/app.js:15:2)', 'outer.inner (/app.js:18:2)', 'load (/app.js:19:2)', 'run (/<eval>:16:2)', 'work (/<inline>:17:2)',
     'blit (/draw.wasm:wasm-function[123]:0x4a5b)',
   ]],
   ['Safari', [

@@ -128,6 +128,8 @@ describe('model-discovery policy import isolation', () => {
       'packages/agent-runtime/src/model-discovery-yaml.ts',
       'packages/agent-runtime/src/model-discovery.ts',
       'packages/agent-runtime/src/probe-clock.ts',
+      // Picks the model a resumed session keeps. It loads only core/errors/idioms; the record is read by the injected def.
+      'packages/agent-runtime/src/resumed-model.ts',
       // The barrel re-exports the harness default from this pure contract leaf.
       'packages/core/src/contracts/agents/agent-harness.ts',
       // The barrel re-exports shortAgentVersion, a pure leaf with no imports.
