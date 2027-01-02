@@ -6,7 +6,8 @@
     "**/coverage/**",
     "**/generated/**",
     "**/.generated/**",
-    "**/*.generated.*"
+    "**/*.generated.*",
+    "scripts/lib/packed-opencode-use.mjs"
   ],
   "workspaces": {
     ".": {
