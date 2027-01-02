@@ -181,8 +181,7 @@ describe("publish-request.store", () => {
     });
 
     expect(result.current).toBeNull();
-    expect(settled?.opened).toBe(true);
-    expect(settled?.planned).toBe(false);
+    expect(settled).toEqual(unplannedResult());
   });
 
   it("closing with nothing open is a no-op", () => {
