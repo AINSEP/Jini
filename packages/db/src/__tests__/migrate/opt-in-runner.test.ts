@@ -66,6 +66,11 @@ describe("opt-in migration atomicity", () => {
     assert.deepEqual(report.applied, ["0002_second"]);
     assert.deepEqual(report.alreadyApplied, ["0001_first"]);
     assert.equal(calls, 1);
+    assert.deepEqual(await listTables({ kernel }), ["0001_first", "0002_second", "history"]);
+    assert.deepEqual(await kernel.query(sql`select id, checksum from history order by id`), [
+      { id: "0001_first", checksum },
+      { id: "0002_second", checksum },
+    ]);
     assert.deepEqual(await kernel.query(sql`select applied_at from history where id = '0001_first'`), [{ applied_at: "competitor" }]);
   });
 
