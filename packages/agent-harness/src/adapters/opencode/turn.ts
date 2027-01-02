@@ -14,7 +14,7 @@ import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
 import { opencodeProviderId } from './config.js';
 import { openCodeEvents } from './events.js';
-import { turnBudget, type TurnBudget } from '../../limits.js';
+import { endedTurn, turnBudget, type TurnBudget } from '../../limits.js';
 import { sessionReplies } from './usage.js';
 import type { TurnSlot } from './relay.js';
 import type { ChatSession } from '../../sessions.js';
@@ -89,6 +89,15 @@ async function stopped(client: OpencodeClient, event: Event, sessionID: string, 
   return (data[sessionID]?.type ?? 'idle') === 'idle';
 }
 
+/**
+ * OpenCode also retries an error that cannot succeed, when its text looks like a busy provider.
+ * A subagent's session counts too: the turn waits for it, and it uses the same key and account.
+ */
+function pointlessRetry(event: Event, { current }: TurnSlot) {
+  if (event.type !== 'session.status' || event.properties.status.type !== 'retry') return undefined;
+  return current?.finalErrors.get(event.properties.sessionID);
+}
+
 // Only iterator failures are transport errors. Exceptions while handling a frame retain their cause.
 async function* received(stream: AsyncIterable<Event>, onFailure: (error: unknown) => void) {
   try {
@@ -140,7 +149,12 @@ async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSign
     for await (const event of received(stream, error => { readFailure = error; })) {
       rememberWorkdir(event, workdirs);
       if (event.type === 'session.idle' && event.properties.sessionID === sessionID) {
-        return { reason: events.failed() ? 'error' as const : 'done' as const };
+        return endedTurn(events);
+      }
+      const finalError = pointlessRetry(event, input.slot);
+      if (finalError !== undefined) {
+        events.send({ type: 'error', sessionId: sessionID, message: finalError });
+        return { reason: 'error' as const };
       }
       await handle(event);
       if (await stopped(client, event, sessionID, signal)) return { reason: 'error' as const };
@@ -217,6 +231,7 @@ function turnHooks(input: OpenCodeTurn, sessionID: string, budget: TurnBudget, c
   const resumed = new Set(input.chat?.data?.messages.map(message => message.info.id));
   return {
     sessionID,
+    finalErrors: new Map<string, string>(),
     review: toolReview(input, context),
     async admit() {
       if (!budget.limited) return undefined;

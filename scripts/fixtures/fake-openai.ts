@@ -12,7 +12,7 @@ export interface ModelRequest {
 }
 
 type Call = { name: string; arguments: Record<string, unknown> };
-type Answer = { text: string | string[] } | { commands: string[] } | { calls: Call[] } | { error: string };
+type Answer = { text: string | string[]; finish?: 'stop' | 'length' } | { commands: string[] } | { calls: Call[] } | { error: string; status?: number; code?: string };
 
 export async function fakeOpenAI(answer: (step: number, request: ModelRequest) => Answer, report: (request: ModelRequest) => void) {
   let step = 0;
@@ -25,8 +25,8 @@ export async function fakeOpenAI(answer: (step: number, request: ModelRequest) =
       report(captured);
       const reply = answer(step++, captured);
       if ('error' in reply) {
-        response.writeHead(400, { 'content-type': 'application/json' });
-        response.end(JSON.stringify({ error: { message: reply.error } }));
+        response.writeHead(reply.status ?? 400, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ error: { message: reply.error, code: reply.code } }));
         return;
       }
       response.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -46,7 +46,7 @@ export async function fakeOpenAI(answer: (step: number, request: ModelRequest) =
           function: { name: call.name, arguments: JSON.stringify(call.arguments) },
         })) }, null);
       }
-      write({}, 'text' in reply ? 'stop' : 'tool_calls', { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 });
+      write({}, 'text' in reply ? reply.finish ?? 'stop' : 'tool_calls', { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 });
       response.end('data: [DONE]\n\n');
     });
   });

@@ -41,6 +41,7 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
   const partTypes = new Map<string, Part['type']>();
   const completedSteps = new Set<string>();
   let failed = false;
+  let outputLimited = false;
   let providerError: string | undefined;
   let streamed = false;
   const startedAt = Date.now();
@@ -54,6 +55,7 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
     if (part.type === 'tool') toolUpdate(part);
     if (part.type === 'step-finish' && !completedSteps.has(part.id)) {
       completedSteps.add(part.id);
+      if (part.sessionID === sessionID) outputLimited = part.reason === 'length';
       const { input, output, total, cache } = part.tokens;
       send({ type: 'usage', usage: { input_tokens: input, output_tokens: output, total_tokens: total,
         cached_read_tokens: cache.read, cached_write_tokens: cache.write }, costUsd: part.cost, durationMs: Date.now() - startedAt });
@@ -85,6 +87,8 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
   return {
     send,
     failed: () => failed,
+    /** Whether the turn's last reply was cut off by the model's output limit. */
+    outputLimited: () => outputLimited,
     disconnected(sessionId: string, failure: unknown) {
       if (failed) return;
       failed = true;
