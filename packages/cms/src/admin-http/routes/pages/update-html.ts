@@ -99,9 +99,12 @@ function readPageExpectedVersion(
  * here, and another save can land between the write and the re-read: theirs must stay a conflict.
  * @complexity O(1).
  */
-function writtenVersion({ store }: { store: PageHtmlStore }): { version?: number } {
+/* The editor reads it from the `post` the host's mapper answers, so that is where it goes. */
+function withWrittenVersion({ response, store }: { response: object; store: PageHtmlStore }): object {
   const version = store.capturedVersion?.() ?? null;
-  return version === null ? {} : { version };
+  const post = "post" in response ? response.post : undefined;
+  if (version === null || typeof post !== "object" || post === null) return response;
+  return { ...response, post: { ...post, version } };
 }
 
 /**
@@ -134,7 +137,7 @@ async function writePageHtml(
     // The row was deleted between the write and this read. Nothing was lost that the caller still
     // owns, but it must not be told the write succeeded against a live page.
     if (!updated) rejectRoute({ status: 404, error: `page '${input.pageId}' was not found`, code: "ENTRY_NOT_FOUND" });
-    const response = { ...deps.toAdminPageResponse({ post: updated }), ...writtenVersion({ store }) };
+    const response = withWrittenVersion({ response: deps.toAdminPageResponse({ post: updated }), store });
     const warnings = store.embedWarnings?.() ?? [];
     return warnings.length ? { ...response, warnings } : response;
   } catch (err) {
