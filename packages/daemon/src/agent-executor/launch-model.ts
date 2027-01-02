@@ -5,13 +5,28 @@ import type { AgentExecutorRunInput } from './contracts.js';
 import type { ConfirmedAgentLaunchResolution } from './launch-admission.js';
 import type { ExecutorScope } from './launch.js';
 
+function named(id: string | undefined): string | undefined {
+  return id?.trim() && id !== 'default' ? id : undefined;
+}
+
+/** What a resumed session ran on. An agent with a launch policy settles its own in `prepareLaunchModel`. */
+function savedModel({ agentId, resumeSessionId, resumedModelId }: AgentExecutorRunInput): string | undefined {
+  return resumeSessionId && !verifiedOfferPolicy(agentId) ? named(resumedModelId?.trim()) : undefined;
+}
+
+/** The model to prepare the launch environment for, before it is checked. */
+export function expectedModel(input: AgentExecutorRunInput): string | undefined {
+  return named(input.model) ?? savedModel(input) ?? input.model;
+}
+
 /** Model discovery consumes the exact spawn environment and caller-supplied settings. */
 function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorRunInput; launch: ConfirmedAgentLaunchResolution; spawnEnv: NodeJS.ProcessEnv },
   _optional: Record<string, never> = {},
 ): ModelDiscoveryContext {
+  const model = named(input.model);
   return {
     executable: launch.launchPath, cwd: input.cwd, env: spawnEnv,
-    ...(input.model && input.model !== 'default' ? { model: input.model } : {}),
+    ...(model ? { model } : {}),
     ...resumedModelContext(input),
     ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
     ...(input.settingSources ? { settingSources: input.settingSources } : {}),
@@ -31,14 +46,21 @@ type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: Agen
 /** Pin known choices before the launch environment is scoped to the provider. */
 export function prepareLaunchModel(input: LaunchSelectionInput, defaults: LaunchModelDefaults) {
   const policy = verifiedOfferPolicy(input.agentId);
+  // A saved model is not a pick, and the checks for a pick could refuse it. It stays in `resumedModelId`.
+  if (!policy) return;
   const resumed = !input.resumedModelWasDefault && input.resumeSessionId ? input.resumedModelId : undefined;
-  const chosen = [input.model, resumed, policy?.hostDefault(defaults)].find(id => id?.trim() && id !== 'default');
+  const chosen = [input.model, resumed, policy.hostDefault(defaults)].find(named);
+  if (chosen) input.model = chosen;
+  else delete input.model;
+}
+
+function pinSavedModel(input: LaunchSelectionInput): void {
+  const saved = savedModel(input);
+  if (named(input.model) || !saved) return;
   // A CLI resumed without a model can switch to its current default, so the session's own one is named.
-  if (chosen) {
-    input.model = chosen;
-    return;
-  }
-  if (policy) delete input.model;
+  input.model = saved;
+  // The person chose no model here, so the effort is left to the CLI as well.
+  if (input.resumedModelWasDefault) input.selectionSource = 'discovery';
 }
 
 function usesCliModel({ input, def, trace }: {
@@ -53,7 +75,8 @@ function usesCliModel({ input, def, trace }: {
   if (input.model === 'default') delete input.model;
   if (input.reasoning) return false;
   // A runtime can require current catalog evidence even for an explicit model in parity mode.
-  if (input.model && def.validateLaunchModel) return false;
+  if (expectedModel(input) && def.validateLaunchModel) return false;
+  pinSavedModel(input);
   // CLI parity delegates selection to the runtime, so there is no discovery interval to time.
   if (def.recordStartupTimings) trace?.({ name: 'model.discovery-skipped', phase: 'point' });
   return true;
@@ -103,5 +126,7 @@ function refusalCode(error: unknown) {
 }
 
 function allowsDiscovery(input: LaunchSelectionInput, def: RuntimeAgentDef) {
+  // The person picked this model when the session started.
+  if (savedModel(input) && !input.resumedModelWasDefault) return false;
   return !input.reasoning || Boolean(verifiedOfferPolicy(def.id));
 }
