@@ -248,7 +248,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/consent/consent-settings.css` | asset | browser | A |
 | `@jini-ai/admin/screens/consent/rules` | `resolveConsentTabId`, `consentProblemTab`, `pausedByCategory`, `CONSENT_TAB_IDS`, `ConsentTabId`, `ConsentErrors`, `ConsentSaveState`, `consentStatusKey`, `canPublishConsent`, `canResetConsentCss` | universal | A |
 | `@jini-ai/admin/screens/consent/settings.hooks` | `createConsentRevisionsPort`, `ConsentRevision`, `ConsentEditorLimits`, `ConsentSettingsSnapshot`, `ConsentDetectedItem`, `ConsentReadiness`, `ConsentPreview`, `ConsentDraftSaved`, `ConsentRevisionsPort`, `ConsentRequest` | universal | A |
-| `@jini-ai/admin/screens/consent/use-consent-page.hooks` | `useConsentPage`, `useConsentPreview`, `useConsentPreviewScale`, `ConsentPageController`, `ConsentPreviewScale`, `ConsentPreviewState`, `useConsentReadiness` | browser | A |
+| `@jini-ai/admin/screens/consent/use-consent-page.hooks` | `useConsentPage`, `useConsentPreview`, `useConsentPreviewScale`, `ConsentPageController`, `ConsentPreviewScale`, `ConsentPreviewState`, `useConsentReadiness`, `useConsentLeaveGuard`, `ConsentLeaveSaveFailed` | browser | A |
 | `@jini-ai/admin/screens/content-analysis/ContentAnalysisCard` | `ContentAnalysisCard` | browser | A |
 | `@jini-ai/admin/screens/content-analysis/content-analysis-i18n` | `t`, `CONTENT_ANALYSIS_KEYS`, `CONTENT_ANALYSIS_ROWS`, `ContentAnalysisRow`, `CONTENT_ANALYSIS_DICT` | universal | — |
 | `@jini-ai/admin/screens/content-analysis/hooks/content-analysis-dependencies.hooks` | `createFakeContentAnalysisPort`, `FakeContentAnalysisPortOptions` | universal | — |

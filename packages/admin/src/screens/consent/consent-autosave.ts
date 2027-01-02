@@ -26,6 +26,8 @@ export interface ConsentAutosave {
   change(required: { config: ConsentSettingsView }): void;
   /** Saves queued edits now; resolves after this save (and any edits queued behind it) settles. */
   flush(): Promise<void>;
+  /** The screen is going away: saves whatever is not saved yet, then accepts no more edits. */
+  close(): Promise<void>;
   stop(): void;
 }
 
@@ -45,20 +47,27 @@ export function createConsentAutosave(
   let running: Promise<void> | null = null;
   let queued = false;
   let stopped = false;
+  let closed = false;
+  let sending: ConsentSettingsView | null = null;
+  let stored: ConsentSettingsView | null = null;
 
   /** One PUT; edits that arrived meanwhile are saved right after it, with its new draft id. */
   async function saveOnce(): Promise<void> {
     queued = false;
     const config = latest;
     if (config === null) throw new Error('consent autosave has no draft to save');
+    sending = config;
     events.onSaving();
     try {
       const result = await port.saveDraft({ config, expectedDraftId: lastDraftId });
       lastDraftId = result.revision.id;
+      stored = config;
       events.onSaved({ result, settled: !queued && timer === null });
     } catch (error) {
       if (isConflict({ error })) { stopped = true; events.onConflict(); return; }
       events.onError({ error });
+    } finally {
+      sending = null;
     }
     if (queued && !stopped) await saveOnce();
   }
@@ -74,12 +83,19 @@ export function createConsentAutosave(
 
   return {
     change({ config }) {
-      if (stopped) return;
+      if (stopped || closed) return;
       latest = config;
       timers.clearTimeout({ handle: timer });
       timer = timers.setTimeout({ callback: () => { void flush(); }, ms: delayMs });
     },
     flush,
+    close() {
+      closed = true;
+      if (latest === stored) return Promise.resolve();
+      // The newest edits are already on their way; asking again would save them twice.
+      if (running && latest === sending) return running;
+      return flush();
+    },
     stop() { stopped = true; timers.clearTimeout({ handle: timer }); },
   };
 }

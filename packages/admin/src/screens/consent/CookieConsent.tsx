@@ -10,7 +10,8 @@ import { ConsentOverviewTab } from "./ConsentOverviewTab.js";
 import type { ConsentTranslation } from "./consent-i18n.js";
 import { canResetConsentCss, consentStatusKey, resolveConsentTabId, type ConsentErrors, type ConsentTabId } from "./rules.js";
 import type { ConsentEditorLimits, ConsentRevisionsPort } from "./settings.hooks.js";
-import type { useConsentPage, useConsentPreview, useConsentPreviewScale, useConsentReadiness, ConsentPageController, ConsentPreviewScale } from "./use-consent-page.hooks.js";
+import { useConsentLeaveGuard } from "./use-consent-page.hooks.js";
+import type { ConsentLeaveSaveFailed, useConsentPage, useConsentPreview, useConsentPreviewScale, useConsentReadiness, ConsentPageController, ConsentPreviewScale } from "./use-consent-page.hooks.js";
 import { type Translate } from '@jini-ai/core/text';
 
 /**
@@ -64,6 +65,8 @@ export interface CookieConsentProps {
   /** How the host's request layer reads a failure. */
   errors: ConsentErrors;
   ui: ConsentScreenUi;
+  /** Shows a failed save made while leaving this page; the browser's own notice when omitted. */
+  onLeaveSaveFailed?: ConsentLeaveSaveFailed;
   /** Test-only debounce overrides. */
   delays?: { autosaveMs?: number; previewMs?: number };
 }
@@ -195,10 +198,11 @@ function isConsentLoading({ page }: { page: ConsentPageController }, _optional =
   return !page.value && !page.loadError;
 }
 
-export function CookieConsent({ tabId, port, useTranslate, errors, ui, delays, hooks, agentHandle: handleAttrs }: CookieConsentProps) {
+export function CookieConsent({ tabId, port, useTranslate, errors, ui, onLeaveSaveFailed, delays, hooks, agentHandle: handleAttrs }: CookieConsentProps) {
   const translation = useTranslate();
   const { t } = translation;
-  const page = hooks.useConsentPage({ port, t, errors }, withoutUndefined({ source: { delayMs: delays?.autosaveMs } }));
+  const page = hooks.useConsentPage({ port, t, errors }, withoutUndefined({ source: { delayMs: delays?.autosaveMs, onLeaveSaveFailed } }));
+  useConsentLeaveGuard({ page, t, useDirtyGuard: hooks.useAdminKit().hooks.useDirtyGuard });
   const activeTab = resolveConsentTabId({ tabId });
   // Overview re-checks after each publication and whenever it is reopened on a newer draft.
   const readiness = hooks.useConsentReadiness({ port, refresh: `${page.publishedCount}:${activeTab === "overview" ? page.draftId : ""}`, t, errors });

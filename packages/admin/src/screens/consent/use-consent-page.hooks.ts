@@ -1,9 +1,11 @@
 import { withoutUndefined } from '@jini-ai/core/records';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { BEFORE_LINK_NAVIGATION_EVENT } from '../../browser/navigation.js';
+import type { AdminKitHooks } from '../../react/kit.js';
 import type { ConsentFieldProblem, ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
 
 import { createConsentAutosave, type ConsentAutosave, type ConsentTimers } from './consent-autosave.js';
-import { canPublishConsent, type ConsentErrors, type ConsentSaveState } from './rules.js';
+import { canPublishConsent, consentStatusKey, type ConsentErrors, type ConsentSaveState } from './rules.js';
 import type { ConsentEditorLimits, ConsentReadiness, ConsentRevisionsPort, ConsentSettingsSnapshot } from './settings.hooks.js';
 
 import { type Translate } from '@jini-ai/core/text';
@@ -24,6 +26,8 @@ export interface ConsentPageController {
   problems: ConsentFieldProblem[];
   saveState: ConsentSaveState;
   saveError: string | null;
+  /** Edits the server does not hold yet: waiting, on their way, or refused. */
+  unsaved?: boolean | undefined;
   /** The newest saved draft revision, or null before the first save. */
   draftId: string | null;
   hasUnpublished: boolean;
@@ -39,16 +43,24 @@ export interface ConsentPageController {
   reload(): void;
 }
 
+/** Tells the operator that the save made while leaving the screen failed; the page itself is gone by then. */
+export type ConsentLeaveSaveFailed = (required: { message: string }) => void;
+
+/** The browser's own notice, like the native prompt of the unsaved-changes guard: it needs no mounted page. */
+function alertLeaveSaveFailed({ message }: { message: string }): void {
+  globalThis.alert(message);
+}
+
 interface Heads { draftId: string | null; publishedId: string | null }
 
 /** Loads the revisions, autosaves edits as a draft and publishes it on request.
  * @complexity O(1) per edit; one request in flight at a time. */
-export function useConsentPage({ port, t, errors }: { port: ConsentRevisionsPort; t: Translate; errors: ConsentErrors }, { delayMs, timers }: { delayMs?: number | undefined; timers?: ConsentTimers | undefined } = {}): ConsentPageController {
+export function useConsentPage({ port, t, errors }: { port: ConsentRevisionsPort; t: Translate; errors: ConsentErrors }, { delayMs, timers, onLeaveSaveFailed = alertLeaveSaveFailed }: { delayMs?: number | undefined; timers?: ConsentTimers | undefined; onLeaveSaveFailed?: ConsentLeaveSaveFailed | undefined } = {}): ConsentPageController {
   const {
     loadNonce, setLoadNonce, snapshot, setSnapshot, loadError, setLoadError, value, setValue, heads, setHeads, problems, setProblems, saveState, setSaveState,
     settled, setSettled, saveError, setSaveError, publishing, setPublishing, publishError, setPublishError, liveEnabled, setLiveEnabled, publishedCount,
     setPublishedCount, valueRef, autosave, currentLoadNonce, loadInputs,
-  } = useConsentEditorState({ t, errors, delayMs, timers });
+  } = useConsentEditorState({ t, errors, delayMs, timers, onLeaveSaveFailed });
   useConsentDraftLoad({ loadInputs, setLoadError, port, currentLoadNonce, loadNonce, valueRef, setSnapshot, setValue, setHeads, setLiveEnabled, setProblems, setSaveState, setSettled, setSaveError, setPublishError, autosave });
 
   const hasUnpublished = heads.draftId !== null && heads.draftId !== heads.publishedId;
@@ -69,7 +81,7 @@ export function useConsentPage({ port, t, errors }: { port: ConsentRevisionsPort
   });
 
   return {
-    loadError, editor: snapshot?.editor ?? null, value, onChange, problems, saveState, saveError,
+    loadError, editor: snapshot?.editor ?? null, value, onChange, problems, saveState, saveError, unsaved: !settled,
     draftId: heads.draftId, hasUnpublished, everPublished: heads.publishedId !== null, liveEnabled, canPublish, publishing, publishError, publishedCount,
     publish, reload: () => setLoadNonce(nonce => nonce + 1),
   };
@@ -101,7 +113,8 @@ function createConsentPublisher(
     setPublishError(null);
     try {
       await port.publish({ draftId, expectedPublishedId: heads.publishedId });
-      setHeads({ draftId, publishedId: draftId });
+      // An autosave may have stored a newer draft while this ran; its id must survive.
+      setHeads(current => ({ ...current, publishedId: draftId }));
       setLiveEnabled(publishedValue.enabled);
       setPublishedCount(count => count + 1);
     } catch (error) {
@@ -132,25 +145,34 @@ function useConsentDraftLoad(
       setLiveEnabled(loaded.effective.enabled);
       setProblems([]); setSaveState('idle'); setSettled(true); setSaveError(null); setPublishError(null);
       autosave.current = createConsentAutosave({ port, draftId, isConflict: errors.isConflict, events: {
-        onSaving: () => setSaveState('saving'),
+        onSaving: () => { if (alive) setSaveState('saving'); },
         onSaved: ({ result, settled: done }) => {
+          if (!alive) return;
           const savedDraftId = result.revision.id;
           setHeads(current => ({ ...current, draftId: savedDraftId }));
           setProblems(result.blockingProblems);
           if (done) { setSaveState('saved'); setSettled(true); }
         },
-        onConflict: () => setSaveState('conflict'),
-        onError: ({ error }) => { setSaveState('error'); setSaveError(errors.describe({ error, fallback: t("Couldn't save.") })); },
+        onConflict: () => {
+          if (alive) setSaveState('conflict');
+          else loadInputs.current.onLeaveSaveFailed({ message: t(consentStatusKey({ saveState: 'conflict', hasUnpublished: true, everPublished: false })) });
+        },
+        onError: ({ error }) => {
+          const message = errors.describe({ error, fallback: t("Couldn't save.") });
+          if (alive) { setSaveState('error'); setSaveError(message); }
+          else loadInputs.current.onLeaveSaveFailed({ message });
+        },
       } }, withoutUndefined({ source: { delayMs, ...(timers ? { timers } : {}) } }));
     }, error => { if (alive && currentLoadNonce.current === loadNonce) setLoadError(errors.describe({ error, fallback: t("Couldn't load cookie consent.") })); });
-    return () => { alive = false; autosave.current?.stop(); };
+    // Leaving (or loading another port) saves what is still waiting; a conflict has already stopped it.
+    return () => { alive = false; void autosave.current?.close(); };
   }, [port, loadNonce]); // Reload restarts the load; t/errors/delay/timers must not reset a draft.
 }
 
 function useConsentEditorState(
-  { t, errors, delayMs, timers }:
+  { t, errors, delayMs, timers, onLeaveSaveFailed }:
     Pick<Parameters<typeof useConsentPage>[0], "t" | "errors"> &
-    Pick<NonNullable<Parameters<typeof useConsentPage>[1]>, "delayMs" | "timers">
+    Pick<NonNullable<Parameters<typeof useConsentPage>[1]>, "delayMs" | "timers"> & { onLeaveSaveFailed: ConsentLeaveSaveFailed }
 ) {
   const [loadNonce, setLoadNonce] = useState(0);
   const [snapshot, setSnapshot] = useState<ConsentSettingsSnapshot | null>(null);
@@ -169,13 +191,30 @@ function useConsentEditorState(
   const autosave = useRef<ConsentAutosave | null>(null);
   const currentLoadNonce = useRef(loadNonce);
   currentLoadNonce.current = loadNonce;
-  const loadInputs = useRef({ t, errors, delayMs, timers });
-  loadInputs.current = { t, errors, delayMs, timers };
+  const loadInputs = useRef({ t, errors, delayMs, timers, onLeaveSaveFailed });
+  loadInputs.current = { t, errors, delayMs, timers, onLeaveSaveFailed };
   return {
     loadNonce, setLoadNonce, snapshot, setSnapshot, loadError, setLoadError, value, setValue, heads, setHeads, problems, setProblems, saveState, setSaveState,
     settled, setSettled, saveError, setSaveError, publishing, setPublishing, publishError, setPublishError, liveEnabled, setLiveEnabled, publishedCount,
     setPublishedCount, valueRef, autosave, currentLoadNonce, loadInputs,
   };
+}
+
+/** The admin's unsaved-changes guard on this autosaving page. Closing or reloading the tab asks while
+ * anything is unsaved. A link inside the admin asks only when the last save was refused: otherwise
+ * leaving finishes the save by itself. */
+export function useConsentLeaveGuard(
+  { page, t, useDirtyGuard }: { page: Pick<ConsentPageController, 'unsaved' | 'saveState'>; t: Translate; useDirtyGuard: AdminKitHooks['useDirtyGuard'] },
+  { host = window }: { host?: Window } = {},
+): void {
+  const { confirmLeave } = useDirtyGuard({ current: page.unsaved === true, original: false }, { translate: t, host });
+  const refused = page.saveState === 'error' || page.saveState === 'conflict';
+  useLayoutEffect(() => {
+    if (!refused) return undefined;
+    const onBefore = (event: Event) => { if (!confirmLeave()) event.preventDefault(); };
+    host.addEventListener(BEFORE_LINK_NAVIGATION_EVENT, onBefore);
+    return () => host.removeEventListener(BEFORE_LINK_NAVIGATION_EVENT, onBefore);
+  }, [confirmLeave, host, refused]);
 }
 
 /** The consent engine's scale that fits a desktop-width page into a pane `paneWidth` wide. */
