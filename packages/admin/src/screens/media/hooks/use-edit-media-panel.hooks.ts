@@ -1,4 +1,5 @@
 import { isEditConflict } from "../../../core/edit-conflict.js";
+import { rebaseDraft } from "../../../core/rebase-draft.js";
 import { VERSION_CONFLICT_MESSAGE } from "../../../shell/lib/version-conflict.js";
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type RefObject } from "react";
 import type { FetchQueryAdapter, MutationResult } from "@jini-ai/core/fetch";
@@ -204,12 +205,6 @@ async function copyText({ text, setCopied, deps }: {
   }
 }
 
-/** The draft after a save: a field takes the stored value unless it was typed into while the save ran. @complexity O(1). */
-function rebaseDraft({ draft, sent, saved }: { draft: MediaDraft; sent: MediaDraft; saved: AdminMedia }, _optional: Record<string, never> = {}): MediaDraft {
-  const typed = Object.entries(draft).filter(([field, value]) => value !== sent[field as keyof MediaDraft]);
-  return { ...initialMediaDraft({ item: saved }), ...Object.fromEntries(typed) };
-}
-
 /** Forgets an edit the save has stored, so the field reads the new baseline; a newer edit stays. */
 function settle<T>(sent: T) {
   return (current: T) => (current === sent ? undefined : current);
@@ -315,7 +310,7 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
   const createdByLabel = mediaCreatedByLabel({ item, unknownLabel: deps.translate({ locale: locale, key: "Unknown" }) }, { userNames });
   const onStored = (saved: AdminMedia) => {
     baselineRef.current = saved;
-    setDraft((current) => rebaseDraft({ draft: current, sent: draft, saved }));
+    setDraft((current) => rebaseDraft({ current, sent: draft, saved: initialMediaDraft({ item: saved }) }));
     setEditedDescription(settle(editedDescription));
     settleCaptions(editedCaptions);
   };
