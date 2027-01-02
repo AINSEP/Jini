@@ -107,7 +107,10 @@ describe("mailTestSendRoute", () => {
     const deps = makeDeps();
     await call(deps, { requestId: "a_b-1234" });
     await call(deps, { requestId: "z".repeat(64) });
-    expect(deps.sent).toHaveLength(2);
+    expect(deps.sent).toEqual([
+      { principalId: "principal-1", ref: "admin:principal-1:a_b-1234" },
+      { principalId: "principal-1", ref: "admin:principal-1:" + "z".repeat(64) },
+    ]);
   });
 
   it("refuses a bad recipient with a 400 before authorizing, and reads it before the requestId", async () => {
