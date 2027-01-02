@@ -47,7 +47,8 @@ export function createFormEditorController({ catalog }: { catalog: FormsCatalogP
       created = null;
       const saved: FormDraft = { provider: form.provider ?? { id: "builtin", config: {} }, ...formEditorFields({ form }), notify: form.notify };
       const draft = sent ? rebaseDraft({ current: formDraftOf(store.getSnapshot()), sent: formDraftOf(sent), saved }) : saved;
-      store.patch({ patch: { form, ...draft } });
+      // The slug can be changed only while a form is new, so one typed during the create could never be saved.
+      store.patch({ patch: { form, ...draft, slug: saved.slug } });
     },
     /** A create succeeded: its editor opens by route, so text typed meanwhile waits for that form's first `seed`. */
     created({ id, sent }: { id: string; sent: FormDraft }, _options = {}) {

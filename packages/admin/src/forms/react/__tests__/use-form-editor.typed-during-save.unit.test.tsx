@@ -59,3 +59,24 @@ it("carries edits made during a create into the new form's editor", async () => 
   expect(result.current.form?.name).toBe("Newsletter");
   expect(result.current.name).toBe("Newsletter signup");
 });
+
+it("takes the saved slug after a create, because the field can no longer be changed", async () => {
+  const port = createFakeFormsPort();
+  const { release } = hold(port, "createForm");
+  const navigate = vi.fn();
+  const { result } = renderHook(() => {
+    const [formId, setFormId] = useState("new");
+    return useFormEditor({ formId, tab: "fields" }, { port, navigate: (path: string) => { navigate(path); setFormId(path.split("/").pop()!); }, t });
+  }, { wrapper });
+  act(() => { result.current.setName("Newsletter"); result.current.setSlug("newsletter"); });
+  let saving!: void | Promise<void>;
+  act(() => { saving = result.current.handleSave(); });
+  act(() => result.current.setSlug("newsletter-2"));
+  await act(async () => { release(); await saving; });
+  await waitFor(() => expect(result.current.form).not.toBeNull());
+  expect(result.current.form?.slug).toBe("newsletter");
+  expect(result.current.slug).toBe("newsletter");
+  act(() => result.current.leave.onBack({ preventDefault: () => {} }));
+  expect(result.current.leave.confirmOpen).toBe(false);
+  expect(navigate).toHaveBeenLastCalledWith("/forms");
+});
