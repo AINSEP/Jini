@@ -5,6 +5,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../core/index.js';
+import { SURFACE_QUESTION_META_KEY } from '../../../core/question-answer.js';
+import type { ApprovalCardProps } from '../ApprovalCard.js';
 import { assistantContentFromEvents } from '../../../core/index.js';
 import { translateRunAgentPayload } from '../../../core/run-events/entry.js';
 import { clearExtEventRenderers, createExtEventRendererRegistry, registerExtEventRenderer } from '../../ext-event-renderer-registry.js';
@@ -521,14 +523,40 @@ describe('MessageRow', () => {
       expect(footer.textContent).toBe('Reply length limit reached');
     });
 
-    it('labels a reply ending on an unanswered surface as waiting', () => {
-      render(<MessageRow message={reply('waiting', [
-        { kind: 'text', text: 'Choose a theme.' }, { kind: 'usage', costUsd: 0.1 },
-        { kind: 'tool_use', id: 'q', name: 'assistant_ask_choice', input: { question: 'Which theme?' } },
-        { kind: 'ext', name: 'mcp-ui', data: {} },
-      ], 'succeeded')} />);
-      expect(document.querySelector('.jini-message-usage')).toHaveTextContent('Waiting for your answer · $0.10');
+    const unanswered = (usage: object = {}): AgentEvent[] => [
+      { kind: 'text', text: 'Choose a theme.' }, { kind: 'usage', costUsd: 0.1, ...usage },
+      { kind: 'tool_use', id: 'q', name: 'assistant_ask_choice', input: { question: 'Which theme?' } },
+      { kind: 'ext', name: 'mcp-ui', data: {} },
+    ];
+    const footer = () => document.querySelector('.jini-message-usage');
+
+    it('never says a finished reply waits: its unanswered card closed with the run', () => {
+      const view = render(<MessageRow message={reply('ended', unanswered(), 'succeeded')} />);
+      expect(footer()).toHaveTextContent('Done · $0.10');
+      view.rerender(<MessageRow message={reply('ended', unanswered({ stopReason: 'tool_use' }), 'succeeded')} />);
+      expect(footer()).toHaveTextContent('Interrupted · $0.10');
+    });
+
+    it('says a finished reply is done when it went on past a question nobody answered', () => {
+      const question: AgentEvent = { kind: 'ext', name: 'mcp-ui', data: { type: 'resource', resource: {
+        uri: 'ui://question/one', mimeType: 'text/html', text: '<form></form>',
+        _meta: { [SURFACE_QUESTION_META_KEY]: { title: 'Plugins', options: [] } },
+      } } };
+      render(<MessageRow message={reply('moved-on', [question, { kind: 'text', text: 'Went on without it.' }, { kind: 'usage', costUsd: 0.1 }], 'succeeded')} />);
+      expect(footer()).toHaveTextContent('Done · $0.10');
+    });
+
+    it('keeps waiting after the run only while an approval card can still continue the chat', () => {
+      const card = { id: 'approval-1', kind: 'batch', items: [{ id: 'one', title: 'Publish', target: 'site' }] } as unknown as ApprovalCardProps['card'];
+      const show = (approval: Partial<ApprovalCardProps>) => <MessageRow message={reply('parked', unanswered(), 'succeeded')} approvalCards={[{ card, ...approval }]} />;
+      const onAnswer = async () => true;
+      const view = render(show({ onAnswer }));
+      expect(footer()).toHaveTextContent('Waiting for your answer · $0.10');
       expect(document.querySelector('.jini-message-usage-dot')).toBeNull();
+      view.rerender(show({ onAnswer, expired: true }));
+      expect(footer()).toHaveTextContent('Done · $0.10');
+      view.rerender(show({}));
+      expect(footer()).toHaveTextContent('Done · $0.10');
     });
 
     it('gives each finished mid-run reply its own Done line where that reply ends, with the running total as of that reply', () => {

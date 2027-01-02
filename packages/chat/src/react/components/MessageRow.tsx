@@ -77,7 +77,7 @@ import { CopyMessageButton } from './CopyMessageButton.js';
 import { ForkMessageButton, type ForkMessageHandler } from './ForkMessageButton.js';
 import { applyToolCallDisplay, toolRowsForDisplay, type ToolCallDisplay } from '../tool-call-display.js';
 import { useAssistantMessageRenderers } from './MessageRow.hooks.js';
-import { ApprovalCard, type ApprovalCardProps } from './ApprovalCard.js';
+import { ApprovalCard, canAnswerCard, type ApprovalCardProps } from './ApprovalCard.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 export interface MessageRowProps {
@@ -266,17 +266,20 @@ export function ThinkingBlock({ text, useTHook = useT }: { text: string } & { us
   );
 }
 
+/** A card a run drew ends with that run, whatever its events still show. After the run, only an approval
+ * card the host still takes an answer for continues the chat. */
 function messageAwaitingAnswer(
-  { runStreaming, runInProgress, events }: { runStreaming?: boolean; runInProgress: boolean; events: AgentEvent[] | undefined },
+  { runStreaming, runInProgress, events, approvalCards }: { runStreaming?: boolean; runInProgress: boolean; events: AgentEvent[] | undefined; approvalCards: MessageRowProps['approvalCards'] },
   { isAnsweredCard }: { isAnsweredCard?: IsAnsweredCard } = {},
 ): boolean {
-  return runStreaming === true && runInProgress && isAwaitingAnswer({ events }, { isAnsweredCard });
+  const answerable = runInProgress ? runStreaming === true : approvalCards?.some(canAnswerCard) === true;
+  return answerable && isAwaitingAnswer({ events }, { isAnsweredCard });
 }
 
 export function AssistantMessageFooter(
-  { message, usageEvent, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard, renderMessageActions, onFork, useTHook = useT }: {
+  { message, usageEvent, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard, awaitingAnswer, renderMessageActions, onFork, useTHook = useT }: {
     message: ChatMessage; usageEvent: ChatUsageSummary | undefined; showUsageTotal: boolean; terminalNotice: string | null;
-    pending: boolean; runInProgress: boolean; runStreaming?: boolean; runSending: boolean; visibleContent: string; isAnsweredCard: IsAnsweredCard;
+    pending: boolean; runInProgress: boolean; runStreaming?: boolean; runSending: boolean; visibleContent: string; isAnsweredCard: IsAnsweredCard; awaitingAnswer: boolean;
     sendingLabel: string | undefined; renderMessageActions?: MessageRowProps['renderMessageActions']; onFork?: MessageRowProps['onFork'];
   } & { useTHook?: typeof useT },
 ) {
@@ -284,7 +287,7 @@ export function AssistantMessageFooter(
   return <>
       {pending || runInProgress ? null : <FinishedMessageDetails {...{ message, visibleContent, renderMessageActions, onFork, t }} />}
       {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
-        awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
+        awaitingAnswer={awaitingAnswer} /> : null}
       {terminalNotice ? <TerminalNotice message={message} notice={terminalNotice} /> : null}
       <RunTimingDetails events={message.events} inProgress={runInProgress} />
       {runInProgress ? <RunActivityLine runKey={message.runId} startedAt={message.startedAt} events={message.events} active={pending || (runStreaming === true && runInProgress)} isAnsweredCard={isAnsweredCard}
@@ -456,6 +459,7 @@ function AssistantMessageRow({
   questionFormSubmittedAnswers,
   onQuestionFormSubmit,
   projectFileNames,
+  approvalCards,
   onRequestOpenFile, onRetryToolCall, renderMessageActions, onFork, hooks = defaultAssistantMessageRowHooks, report,
 }: ResolvedMessageRowProps & { hooks?: AssistantMessageRowHooks | undefined }) {
   const registry = hooks.useExtEventRendererRegistry();
@@ -471,7 +475,7 @@ function AssistantMessageRow({
   const blocks = visibleContent === message.content ? displayBlocks : stripOrderedArtifacts(displayBlocks, visibleContent);
   const pending = isPendingWithNoContent(message, visibleContent, timeline.rows.length);
   const runInProgress = isRunInProgress(message.runStatus);
-  const awaitingAnswer = messageAwaitingAnswer({ runStreaming, runInProgress, events: message.events }, { isAnsweredCard: answeredCards.isAnsweredCard });
+  const awaitingAnswer = messageAwaitingAnswer({ runStreaming, runInProgress, events: message.events, approvalCards }, { isAnsweredCard: answeredCards.isAnsweredCard });
   const usage = usageLayout({ usage: messageUsage, interleaved: blocks !== null, runInProgress }, {
     runStreaming: runStreaming && !isTerminalRunStatus({ status: message.runStatus }),
   });

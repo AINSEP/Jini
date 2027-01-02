@@ -192,10 +192,10 @@ function createTextRenderer({
 }
 
 function createSectionRenderer({
-  input: { message, notice, footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, answeredCards, fallback, AssistantMessageFooter, renderMessageActions, onFork },
+  input: { message, notice, footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, answeredCards, awaitingAnswer, fallback, AssistantMessageFooter, renderMessageActions, onFork },
   renderers: { renderBlock, renderExtGroup, renderTextSegments, renderTools },
 }: {
-  input: Pick<AssistantRendererInputs, 'message' | 'notice' | 'footerUsage' | 'showUsageTotal' | 'terminalNotice' | 'pending' | 'runInProgress' | 'runStreaming' | 'runSending' | 'sendingLabel' | 'visibleContent' | 'answeredCards' | 'fallback' | 'AssistantMessageFooter' | 'renderMessageActions' | 'onFork'>;
+  input: Pick<AssistantRendererInputs, 'message' | 'notice' | 'footerUsage' | 'showUsageTotal' | 'terminalNotice' | 'pending' | 'runInProgress' | 'runStreaming' | 'runSending' | 'sendingLabel' | 'visibleContent' | 'answeredCards' | 'awaitingAnswer' | 'fallback' | 'AssistantMessageFooter' | 'renderMessageActions' | 'onFork'>;
   renderers: Pick<AssistantMessageRenderers, 'renderBlock' | 'renderExtGroup'> & { renderTextSegments: RenderTextSegments; renderTools: RenderTools };
 }): AssistantMessageRenderers['renderAssistantSection'] {
   const finished = !pending && !runInProgress;
@@ -224,7 +224,7 @@ function createSectionRenderer({
         )}
       {footer && <>
         {noticeElement}
-        <AssistantMessageFooter {...{ message, usageEvent: footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, renderMessageActions, onFork, isAnsweredCard: answeredCards.isAnsweredCard }} />
+        <AssistantMessageFooter {...{ message, usageEvent: footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, renderMessageActions, onFork, awaitingAnswer, isAnsweredCard: answeredCards.isAnsweredCard }} />
       </>}
     </div>
   );
