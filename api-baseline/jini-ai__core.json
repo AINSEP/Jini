@@ -604,7 +604,7 @@
    "AgentHarnessFactory": "type:06e7390493",
    "AgentHarnessModelCost": "interface:e541be9b86",
    "AgentHarnessProvider": "type:a8724d1ba4",
-   "AgentHarnessResult": "interface:8514013f11",
+   "AgentHarnessResult": "interface:a7d6fc46f6",
    "AgentHarnessTurn": "interface:df34513bf7",
    "AgentLaunchKind": "type:4c5dcb0871",
    "AgentLaunchResolution": "type:90c2fb83c5",

@@ -81,8 +81,11 @@ export interface AgentHarnessTurn {
 
 export interface AgentHarnessResult {
   reason: 'done' | 'error' | 'cancelled';
-  /** Set when the turn stopped at one of its limits. */
-  limit?: 'maxSteps' | 'maxCostUsd';
+  /**
+   * Set when the turn stopped at one of its limits. `maxOutputTokens` comes with `done`: the model reached
+   * its own output limit, so the last reply is cut off.
+   */
+  limit?: 'maxSteps' | 'maxCostUsd' | 'maxOutputTokens';
 }
 
 export interface AgentHarness {

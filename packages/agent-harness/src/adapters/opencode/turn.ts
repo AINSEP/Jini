@@ -14,7 +14,7 @@ import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
 import { opencodeProviderId } from './config.js';
 import { openCodeEvents } from './events.js';
-import { turnBudget, type TurnBudget } from '../../limits.js';
+import { endedTurn, turnBudget, type TurnBudget } from '../../limits.js';
 import { sessionReplies } from './usage.js';
 import type { TurnSlot } from './relay.js';
 import type { ChatSession } from '../../sessions.js';
@@ -140,7 +140,12 @@ async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSign
     for await (const event of received(stream, error => { readFailure = error; })) {
       rememberWorkdir(event, workdirs);
       if (event.type === 'session.idle' && event.properties.sessionID === sessionID) {
-        return { reason: events.failed() ? 'error' as const : 'done' as const };
+        return endedTurn(events);
+      }
+      const finalError = pointlessRetry(event, input.slot);
+      if (finalError !== undefined) {
+        events.send({ type: 'error', sessionId: sessionID, message: finalError });
+        return { reason: 'error' as const };
       }
       await handle(event);
       if (await stopped(client, event, sessionID, signal)) return { reason: 'error' as const };
