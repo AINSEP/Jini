@@ -1,3 +1,7 @@
+## 0.7.71
+
+- Remove an unused second parameter from the widget picker, media and MCP server list components.
+
 ## 0.7.70
 
 - Share control action classification while preserving browser and desktop approval decisions.

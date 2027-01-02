@@ -1,3 +1,28 @@
+## 0.7.71
+
+- `AgentHarnessResult.limit` can be `maxOutputTokens`, set with `reason: 'done'` when the model's last reply was cut off by its own output limit.
+
+- Resume a session when the CLI lists no models, without switching its model.
+
+  - Pass the `model` a session's launch returned as `resumedModelId`. `default` resumes on the CLI default, and any other id is kept.
+  - With nothing saved, the model is read from the CLI's own record: Codex's thread index, or the `requestedModel` of a Claude Code transcript.
+  - If neither names a model, the launch is refused with `ResumedModelUnknownError` and the code `AGENT_RESUMED_MODEL_UNKNOWN`. Before, the daemon reported `AGENT_MODEL_UNRESOLVED` for this. A host can start a new session with the chat history.
+
+- Settings routes: HTTP Kit and CMS now share one resume rule, error table, stream header set and protected-namespace check from `@jini-ai/core/settings`. HTTP Kit's live stream accepts `afterRevision`, sends `settings-resume`, treats an empty `Last-Event-ID` as no position, survives a brief poll failure, and takes an optional `writeFence`. CMS settings routes answer 503 while settings cannot start, and fixed sentences instead of an error's own text. Chat stores: every chat store now prepares messages the same way, through `@jini-ai/core/chat-storage`. The legacy SQLite store gains `createMessageEventAppender` for streamed replies, and the daemon's JSON and SQL conversation stores take the same preparation options as the chat stores. Stored schemas are unchanged and old rows still read. Markdown: chat and UI share one link rule from `@jini-ai/core/text` (UI still accepts `./` and `../`), and saved-memory previews open links in a new tab and keep table cells with backticked pipes whole. PDF and Word text: CMS and the file processor use the same PDF.js options and missing-package check. CMS reads Word files in the same worker, with the same size, time and memory limits, as the file processor. An app that bundles CMS must ship the `mammoth-text-worker.js` file beside the adapter. Spreadsheets: saving and exporting an XLSX file run the same checks as opening it. Validation rules over very large ranges are kept as ranges instead of being expanded cell by cell. Images: slide pictures, generated images and theme pictures take their type from the shared signature check, so GIF, WebP and AVIF are no longer labelled JPEG or PNG. Widgets: admin and CMS share the media editor rules from `@jini-ai/core/media-content-rules`. Agent harness: effort checks, model details and OpenCode setup share one cached model catalog. A run still continues when the catalog cannot be loaded.
+
+- Record failures as they happened.
+
+  - A request can say that it failed after a good status, or that an error status was expected, and can give its own outcome label.
+  - A provider attempt that the run got past is saved as recovered.
+  - A reported program failure keeps its exit code, signal and redacted stderr, and the SQLite trace saves them.
+  - Cancelled work is no longer also reported as an error.
+  - A resumed run records its new attempt as a trace linked to the first, and run events name the request that started the run.
+  - The browser port announces lost events again when the batch that announced them was not accepted.
+  - The SQLite log store counts and reports a record it cannot store instead of throwing, and keeps the first error when a rollback also fails.
+
+- Moved from 0.7.70 to 0.7.71 because they share the release version: @jini-ai/admin, @jini-ai/agent-door, @jini-ai/agent-harness, @jini-ai/agent-plugins, @jini-ai/agent-runtime, @jini-ai/agentic, @jini-ai/analytics, @jini-ai/artifacts, @jini-ai/canvas, @jini-ai/capability-providers, @jini-ai/chat, @jini-ai/cli, @jini-ai/cms, @jini-ai/commerce, @jini-ai/computer-use, @jini-ai/connectors, @jini-ai/cookie-consent, @jini-ai/core, @jini-ai/daemon, @jini-ai/db, @jini-ai/desktop-host, @jini-ai/devops, @jini-ai/diagnostics, @jini-ai/file-processor, @jini-ai/http-kit, @jini-ai/infra, @jini-ai/integrations, @jini-ai/mcp, @jini-ai/memory, @jini-ai/node-adapters, @jini-ai/oauth, @jini-ai/observability, @jini-ai/office, @jini-ai/platform, @jini-ai/plugin-catalog, @jini-ai/plugins, @jini-ai/protocol, @jini-ai/provider-plugins, @jini-ai/registry, @jini-ai/sandbox, @jini-ai/search, @jini-ai/server, @jini-ai/sidecar, @jini-ai/theming, @jini-ai/ui, @jini-ai/ui-kit, @jini-ai/user-management, @jini-ai/vibecoding, @jini-ai/voice.
+  Stayed on an independent version because they were outside the 0.7.70 release group: @jini-ai/cms-forms@0.7.12, @jini-ai/rn-app-modules@0.1.1.
+
 ## 0.7.70
 
 - Continue and Retry keep working after a rerender of the same conversation. A failed Connect clears once a key is saved another way, and a key the provider refuses with 401 is said in plain words: the probe routes now answer `providerStatus`. A host with no API chat mode can set `byokRuntime.keySaved` so the API row reads "Key saved". The gap trailer may carry a note: `JINI GAP: <text>`.

@@ -1,3 +1,15 @@
+## 0.7.71
+
+- Skip a damaged line in a Claude Code transcript when looking up the model of a saved session.
+
+- Keep the saved model of a resumed session when `resumedModelWasDefault` is set and the only model list is the packaged one. That list does not show that the model is gone.
+
+- Resume a session when the CLI lists no models, without switching its model.
+
+  - Pass the `model` a session's launch returned as `resumedModelId`. `default` resumes on the CLI default, and any other id is kept.
+  - With nothing saved, the model is read from the CLI's own record: Codex's thread index, or the `requestedModel` of a Claude Code transcript.
+  - If neither names a model, the launch is refused with `ResumedModelUnknownError` and the code `AGENT_RESUMED_MODEL_UNKNOWN`. Before, the daemon reported `AGENT_MODEL_UNRESOLVED` for this. A host can start a new session with the chat history.
+
 ## 0.7.70
 
 - Deliver the final stream result when a child exits without a trailing newline.

@@ -94,7 +94,14 @@ function npmState({ name, pkg, dir, changesets }: { name: string; changesets: re
   const published = npmView<PublishedPackage>({ specifier: `${name}@latest`, fields: ['version', 'versions', 'exports'] });
   const versions = published?.versions ?? npmView<string | string[]>({ specifier: `${name}@next`, fields: ['versions'] });
   if (!versions) return 'never-published';
-  if (published) assertDocumentedExportRemovals({ name, published: published.exports, candidate: pkg.exports, expanded: expandManifest(pkg, dir).exports, changesets });
+  if (published) {
+    const changelog = join(dir, 'CHANGELOG.md');
+    assertDocumentedExportRemovals({
+      name, published: published.exports, candidate: pkg.exports, expanded: expandManifest(pkg, dir).exports, changesets,
+      release: pkg.version !== undefined && existsSync(changelog)
+        ? { changelog: readFileSync(changelog, 'utf8'), version: pkg.version } : undefined,
+    });
+  }
   return pkg.version !== undefined && [versions].flat().includes(pkg.version) ? 'on-npm' : 'pending';
 }
 
