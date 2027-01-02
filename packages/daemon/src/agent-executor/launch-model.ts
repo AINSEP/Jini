@@ -21,7 +21,7 @@ function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorR
 
 function resumedModelContext({ agentId, resumeSessionId, resumedModelId, resumedModelWasDefault }: AgentExecutorRunInput): Pick<ModelDiscoveryContext, 'resumedModelId' | 'resumedModelWasDefault'> {
   if (!resumeSessionId) return {};
-  // OpenCode picks its own default, so only the id it once chose means anything to it.
+  // A verified-offer agent chooses its own default, so only an id it once chose is passed on.
   if (verifiedOfferPolicy(agentId) && !(resumedModelId && resumedModelWasDefault)) return {};
   return { ...(resumedModelId ? { resumedModelId } : {}), ...(resumedModelWasDefault ? { resumedModelWasDefault } : {}) };
 }
