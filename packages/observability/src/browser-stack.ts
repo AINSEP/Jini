@@ -20,7 +20,7 @@ const WASM_POSITION = /^(?:(.*):)?(wasm-function\[\d+\]:0x[\da-f]+)$/;
 /** What an engine writes where a built-in function has no file. */
 const NO_FILE = /^(?:<anonymous>|native|index \d+)$/;
 const URL_START = /^(?:data:|(?:blob:)?[a-z][a-z0-9+.-]*:\/\/)/i;
-const GECKO_NAME = /^(?:[^\s@]*|(?:global|module|eval) code|async \S+|[\w .-]+\*\S*)$/;
+const GECKO_NAME = /^(?:(?:[\w .-]+\*|async )?(?:[gs]et )?[^\s@]*|(?:global|module|eval) code)$/;
 
 /** `at name (where)` or `at where`. */
 function chromiumFrame(line: string): Frame | undefined {
@@ -95,7 +95,10 @@ function frameLines(error: unknown): { lines: string[]; read: (line: string) => 
   const text = typeof stack === 'string' ? stack : '';
   const said = typeof message === 'string' ? message : '';
   const first = text.split('\n', 1)[0] ?? '';
-  if (geckoFrame(first) && !(said && text.startsWith(said))) return { lines: text.split('\n', MAX_LINES), read: geckoFrame };
+  // Chromium can open with the message alone, which then ends its line. In a Firefox or Safari stack the first
+  // frame can start with the same letters.
+  const opensWithMessage = said !== '' && `${text}\n`.startsWith(`${said}\n`);
+  if (geckoFrame(first) && !opensWithMessage) return { lines: text.split('\n', MAX_LINES), read: geckoFrame };
   const at = said ? text.indexOf(said) : -1;
   return { lines: text.slice(at === -1 ? 0 : at + said.length).split('\n', MAX_LINES + 1).slice(1), read: chromiumFrame };
 }
