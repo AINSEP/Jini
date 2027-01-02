@@ -100,9 +100,10 @@ export async function writePage<Row extends { slug: string; status: "draft" | "p
 async function publishPage<Row extends { slug: string; status: "draft" | "published"; version: number }>({ port, pageId, plan, html }: Parameters<typeof writePage<Row>>[0]): Promise<Row> {
   const { post: withBody } = await port.updatePageHtml({ id: pageId, html, expectedVersion: plan.updatePostPayload.expectedVersion });
   // The HTML write converted a document page, so the document body it replaced must not be sent again.
-  const { bodyJson: _replaced, ...metadata } = plan.updatePostPayload;
+  const patch = { ...plan.updatePostPayload, expectedVersion: withBody.version };
+  delete patch.bodyJson;
   try {
-    return (await port.updatePost({ target: { id: pageId }, patch: { ...metadata, expectedVersion: withBody.version } })).post;
+    return (await port.updatePost({ target: { id: pageId }, patch })).post;
   } catch (e) {
     throw new PageBodyWriteError({ savedRow: withBody, reason: e }, { savedPart: "html", cause: e });
   }
