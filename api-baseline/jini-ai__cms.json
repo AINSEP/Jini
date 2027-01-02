@@ -4226,7 +4226,7 @@
    "DEFAULT_GC_GRACE_MS": "variable:299934e46d",
    "DEFAULT_MAX_UPLOAD_BYTES": "variable:c084ead420",
    "DISALLOWED_INLINE_CONTENT_TYPES": "variable:64b6f1f1cb",
-   "DOCUMENT_CONTENT_TYPES": "variable:ec92d33f31",
+   "DOCUMENT_CONTENT_TYPES": "variable:82afa07310",
    "DOCUMENT_EXTRACTION_LIMITS": "variable:004c1299ff",
    "DOCUMENT_TEXT_PAGE_BYTES": "variable:df646e7541",
    "DerivedMediaLinkPort": "type:ed1a852fd8",

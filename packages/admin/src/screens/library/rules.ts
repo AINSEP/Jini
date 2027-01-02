@@ -17,7 +17,7 @@ export const LIBRARY_KEYS = {
 };
 
 /** Mirrors `@jini-ai/cms/media`'s `DOCUMENT_CONTENT_TYPES` keys; the server stays the authority. */
-const LIBRARY_EXTENSIONS = ["md", "txt", "pdf", "docx", "csv", "json", "doc", "xls", "rtf", "xlsx", "pptx", "pages", "key"] as const;
+const LIBRARY_EXTENSIONS = ["md", "txt", "pdf", "docx", "csv", "json", "doc", "xls", "rtf", "xlsx", "pptx", "pages", "key", "html"] as const;
 
 /**
  * Mirrors `@jini-ai/cms/media`'s `MAX_DOCUMENT_BYTES` (100 MiB). Only the default: a host that sets its

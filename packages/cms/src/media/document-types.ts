@@ -13,6 +13,9 @@ export const DOCUMENT_CONTENT_TYPES = {
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   pages: 'application/vnd.apple.pages', key: 'application/vnd.apple.keynote',
   pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  // A download only. A browser renders `text/html` as a page of the site it came from, so no route
+  // may ever be handed that type for a stored file.
+  html: 'application/octet-stream',
 } as const;
 
 function invalid(message: string): never { throw new MediaValidationError({ message }); }
