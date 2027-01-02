@@ -392,12 +392,19 @@ async function requireExcludedVersions(requirements: readonly Requirement[]): Pr
   throw new Error(`${specifiers.join(', ')}: required publication is not visible in the registry; nothing was uploaded`);
 }
 
+// How npm words each refusal that means it already has this version. An error without a code is read as an E403.
+// After accepting an upload npm processes it for some time, and refuses a second one as "staged" until then.
+const duplicateRefusals: ReadonlyMap<string, RegExp> = new Map([
+  ['E403', /\b(?:cannot publish over the previously published versions:|cannot publish over existing version\b)/i],
+  ['E409', /\bcannot publish over previously staged version\b/i],
+]);
+
 function isDuplicatePublish(output: string): boolean {
   try {
     const error = (JSON.parse(output) as { error?: { code?: string; summary?: string } } | null)?.error;
     if (error?.code === 'EPUBLISHCONFLICT') return true;
-    if (!error?.summary || (error.code !== undefined && error.code !== 'E403')) return false;
-    return /\b(?:cannot publish over the previously published versions:|cannot publish over existing version\b)/i.test(error.summary);
+    if (!error?.summary) return false;
+    return duplicateRefusals.get(error.code ?? 'E403')?.test(error.summary) ?? false;
   } catch { return false; }
 }
 

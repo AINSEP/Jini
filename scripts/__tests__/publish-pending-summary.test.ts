@@ -476,6 +476,44 @@ it.each(['match', 'visible after failure', 'different integrity', 'different ver
   },
 );
 
+const stagedRefusal = { code: 'E409', summary: '409 Conflict - PUT https://registry.npmjs.org/@jini-ai%2fbase - Cannot publish over previously staged version "1.0.1".' };
+
+/** A rerun while npm still hides `base`: it refuses the upload, then shows the version after three minutes. */
+function hiddenThenShown(refusal: { code: string; summary: string }, shown: (base: string) => string) {
+  const { base } = fixtureRelease();
+  process.argv.push('--only', base);
+  const start = Date.now();
+  release.upload.mockImplementation(() => fakeUpload(refusal));
+  release.registryView.mockImplementation((_cmd, [, spec]) => {
+    if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
+    if (Date.now() - start < 3 * 60_000) return registryVersion(undefined);
+    return registryVersion({ version: '1.0.1', 'dist.integrity': `sha512-${createHash('sha512').update(shown(base)).digest('base64')}` });
+  });
+  return base;
+}
+
+it('waits for a version npm refused as already staged, then accepts the same archive', async () => {
+  const base = hiddenThenShown(stagedRefusal, name => name);
+  await main();
+  expect(release.upload).toHaveBeenCalledTimes(1);
+  expect(readFileSync(summary, 'utf8')).toContain(`${base}@1.0.1\` | skipped: matching version already on npm`);
+});
+
+it('fails when the version npm refused as already staged turns out to be a different archive', async () => {
+  const base = hiddenThenShown(stagedRefusal, () => 'another archive');
+  await expect(main()).rejects.toThrow(`${base}@1.0.1: duplicate publication does not match the release archive`);
+});
+
+it.each([
+  ['another conflict', { code: 'E409', summary: '409 Conflict - Failed to save packument. The previous version has not been fully processed.' }],
+  ['the staged wording under another code', { ...stagedRefusal, code: 'E400' }],
+])('still fails for %s', async (_name, refusal) => {
+  hiddenThenShown(refusal, name => name);
+  await expect(main()).rejects.toThrow('npm publish failed (1)');
+  expect(release.upload).toHaveBeenCalledTimes(2);
+  expect(slept()).toEqual([]);
+});
+
 /** A chain `base` -> `middle` -> `top`, with `free` and `onFree` beside it. */
 function chainRelease() {
   const names = ['base', 'middle', 'top', 'free', 'on-free'].map(short => `@jini-ai/${short}`) as [string, string, string, string, string];
