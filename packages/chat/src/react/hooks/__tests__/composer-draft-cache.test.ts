@@ -118,9 +118,17 @@ describe('composer-draft-cache durability across a reload', () => {
 
   it('does not resurrect an explicitly cleared draft after a reload', () => {
     writeCachedDraft({ conversationId: 'convo-a', draft: 'cleared by the host' });
-    clearCachedDraft({ conversationId: 'convo-a' });
+    const key = { conversationId: 'convo-a' };
+    writeCachedAttachmentBatchId({ ...key, batchId: 'batch-1' });
+    writeCachedAttachments({ ...key, attachments: [{ path: 'a.png', name: 'a.png', kind: 'image' }] });
     __resetComposerDraftCacheForTests({ keepStorage: true });
-    expect(readCachedDraft({ conversationId: 'convo-a' })).toBeNull();
+    expect(readCachedDraft(key)).toBe('cleared by the host');
+    expect(readCachedAttachmentBatchId(key)).toBe('batch-1');
+    clearCachedDraft(key);
+    __resetComposerDraftCacheForTests({ keepStorage: true });
+    expect(readCachedDraft(key)).toBeNull();
+    expect(readCachedAttachmentBatchId(key)).toBeNull();
+    expect(localStorage.getItem(COMPOSER_ATTACHMENTS_STORAGE_PREFIX + key.conversationId)).toBeNull();
   });
 
   it('bounds how many conversations it keeps in storage, oldest first', () => {
