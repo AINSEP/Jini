@@ -155,7 +155,7 @@ test('Word text has the file processor input limit and parses in a worker that c
   const running = mammothText({ bytes: tinyDocx, maximum: 1000 }, controller.signal);
   controller.abort(reason);
   await assert.rejects(running, error => error === reason);
-  await assert.rejects(mammothText({ bytes: tinyDocx, maximum: 3 }), (error: unknown) => error instanceof WordWorkerRefusal && error.limit);
+  await assert.rejects(mammothText({ bytes: tinyDocx, maximum: 3 }), (error: unknown) => error instanceof WordWorkerRefusal && error.reason === 'size');
   assert.equal(await mammothText({ bytes: tinyDocx, maximum: 1000 }), 'Hello Library\n\n');
 });
 

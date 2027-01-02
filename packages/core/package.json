@@ -646,6 +646,11 @@
       "import": "./dist/list-page.js",
       "default": "./dist/list-page.js"
     },
+    "./media-content-rules": {
+      "types": "./dist/media-content-rules.d.ts",
+      "import": "./dist/media-content-rules.js",
+      "default": "./dist/media-content-rules.js"
+    },
     "./model-facing-tool-errors": {
       "types": "./dist/model-facing-tool-errors.d.ts",
       "import": "./dist/model-facing-tool-errors.js",
@@ -692,6 +697,11 @@
       "default": "./dist/origin-validation.js"
     },
     "./package.json": "./package.json",
+    "./pdf-text-options": {
+      "types": "./dist/pdf-text-options.d.ts",
+      "import": "./dist/pdf-text-options.js",
+      "default": "./dist/pdf-text-options.js"
+    },
     "./plugin-directory": {
       "types": "./plugin-directory.d.ts",
       "import": "./plugin-directory.js",
@@ -862,16 +872,6 @@
       "types": "./dist/tool-search-ranker.d.ts",
       "import": "./dist/tool-search-ranker.js",
       "default": "./dist/tool-search-ranker.js"
-    },
-    "./pdf-text-options": {
-      "types": "./dist/pdf-text-options.d.ts",
-      "import": "./dist/pdf-text-options.js",
-      "default": "./dist/pdf-text-options.js"
-    },
-    "./media-content-rules": {
-      "types": "./dist/media-content-rules.d.ts",
-      "import": "./dist/media-content-rules.js",
-      "default": "./dist/media-content-rules.js"
     }
   },
   "files": [

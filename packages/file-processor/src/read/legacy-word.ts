@@ -40,9 +40,19 @@ export async function isolatedWordText(
   try {
     if (parser === 'mammoth') return await mammothText({ bytes, maximum, maxCharacters }, signal);
     const worker = new URL(import.meta.url.endsWith('.ts') ? './legacy-word-worker.ts' : './legacy-word-worker.js', import.meta.url);
-    return await runWordWorker({ worker, workerData: { bytes, maximum, parser, maxCharacters }, label }, signal);
+    return await runWordWorker({ worker, workerData: { bytes, maximum, parser, maxCharacters } }, signal);
   } catch (cause) {
     if (!(cause instanceof WordWorkerRefusal)) throw cause;
-    throw new FileProcessingError({ code: cause.limit ? 'too_large' : 'denied', message: cause.message, ...(cause.cause === undefined ? {} : { cause: cause.cause }) });
+    throw stoppedError(cause, label);
+  }
+}
+
+function stoppedError(stopped: WordWorkerRefusal, label: string): FileProcessingError {
+  const cause = stopped.cause === undefined ? {} : { cause: stopped.cause };
+  switch (stopped.reason) {
+    case 'time': return new FileProcessingError({ code: 'too_large', message: `${label} extraction exceeded its time limit.` });
+    case 'memory': return new FileProcessingError({ code: 'too_large', message: `${label} extraction exceeded its memory limit.`, ...cause });
+    case 'size': return new FileProcessingError({ code: 'too_large', message: `${label} text exceeds the output byte limit.` });
+    case 'ended': return new FileProcessingError({ code: 'denied', message: `${label} extraction stopped before returning text.` });
   }
 }

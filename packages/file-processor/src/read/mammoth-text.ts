@@ -5,20 +5,20 @@ export const WORD_TEXT_LIMITS = { maxInputBytes: 64 * 1024 * 1024, maxTextBytes:
 const TIME_LIMIT_MS = 12_000;
 const HEAP_LIMIT_MB = 96;
 
-/** A Word parse that was stopped rather than failed. `limit` is false when the parser ended without an answer. */
+/** Why a Word parse was stopped: a limit was reached, or the parser ended without an answer. */
+export type WordStopReason = 'time' | 'memory' | 'size' | 'ended';
 export class WordWorkerRefusal extends Error {
-  readonly limit: boolean;
-  constructor({ message, limit }: { message: string; limit: boolean }, options?: ErrorOptions) {
-    super(message, options);
+  readonly reason: WordStopReason;
+  constructor({ reason }: { reason: WordStopReason }, options?: ErrorOptions) {
+    super(`Word worker stopped: ${reason}`, options);
     this.name = 'WordWorkerRefusal';
-    this.limit = limit;
+    this.reason = reason;
   }
 }
 
-function workerFailure(cause: Error & { code?: string }, label: string): Error {
+function workerFailure(cause: Error & { code?: string }): Error {
   // An exhausted V8 heap is a resource refusal, even when the OLE byte count is small.
-  return cause.code === 'ERR_WORKER_OUT_OF_MEMORY'
-    ? new WordWorkerRefusal({ message: `${label} extraction exceeded its memory limit.`, limit: true }, { cause }) : cause;
+  return cause.code === 'ERR_WORKER_OUT_OF_MEMORY' ? new WordWorkerRefusal({ reason: 'memory' }, { cause }) : cause;
 }
 
 /**
@@ -26,7 +26,7 @@ function workerFailure(cause: Error & { code?: string }, label: string): Error {
  * A null reply means the worker avoided sending an oversized string.
  */
 export async function runWordWorker(
-  { worker: path, workerData, label }: { worker: URL; workerData: Record<string, unknown>; label: string },
+  { worker: path, workerData }: { worker: URL; workerData: Record<string, unknown> },
   signal?: AbortSignal,
 ): Promise<string> {
   // Cyclic allocation chains can stall synchronous OLE parsers. Bound their lifetime and heap.
@@ -37,15 +37,15 @@ export async function runWordWorker(
   try {
     const text = await new Promise<string | null>((resolve, reject) => {
       timer = setTimeout(() => {
-        reject(new WordWorkerRefusal({ message: `${label} extraction exceeded its time limit.`, limit: true }));
+        reject(new WordWorkerRefusal({ reason: 'time' }));
         stop();
       }, TIME_LIMIT_MS);
       worker.once('message', resolve);
-      worker.once('error', (cause: Error) => reject(workerFailure(cause, label)));
-      worker.once('exit', () => reject(new WordWorkerRefusal({ message: `${label} extraction stopped before returning text.`, limit: false })));
+      worker.once('error', (cause: Error) => reject(workerFailure(cause)));
+      worker.once('exit', () => reject(new WordWorkerRefusal({ reason: 'ended' })));
     });
     signal?.throwIfAborted();
-    if (text === null) throw new WordWorkerRefusal({ message: `${label} text exceeds the output byte limit.`, limit: true });
+    if (text === null) throw new WordWorkerRefusal({ reason: 'size' });
     return text;
   } catch (cause) {
     // Stopping the worker on cancellation ends it early; report the caller's reason, not that.
@@ -59,9 +59,10 @@ export async function runWordWorker(
 }
 
 /** Mammoth's raw text of a verified DOCX, read in {@link runWordWorker}. */
+// Preserve the original DOCX whitespace for callers that select the default.
 export function mammothText(
   { bytes, maximum, maxCharacters }: { bytes: Buffer; maximum: number; maxCharacters?: number | undefined }, signal?: AbortSignal,
 ): Promise<string> {
   const worker = new URL(import.meta.url.endsWith('.ts') ? './mammoth-text-worker.ts' : './mammoth-text-worker.js', import.meta.url);
-  return runWordWorker({ worker, workerData: { bytes, maximum, maxCharacters }, label: 'Word' }, signal);
+  return runWordWorker({ worker, workerData: { bytes, maximum, maxCharacters } }, signal);
 }

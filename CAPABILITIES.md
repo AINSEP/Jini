@@ -392,6 +392,11 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/chat-storage` | Prepare a complete chat message before any store writes it: the user and reply text policies, then the persisted event form. Search for save chat message or message store. | `prepareMessageForStorage`, `prepareMessageText`, `reportPreparedMessage` |
 | `@jini-ai/core/chat-storage/persisted-events` | The stored form of a message's events, with size caps and its truncation markers. | `persistedEvents`, `persistedToolInput` |
 | `@jini-ai/core/secret-text` | Mask only credential values in text and keep paths, addresses and prose. `@jini-ai/observability/redaction/secrets-only` adds the code-aware scan. | `redactSecretText`, `shannonEntropy` |
+| `@jini-ai/core/media-content-rules` | Rules of the media and gallery widget editor: layouts, item and slug checks, switching between the media and HTML tabs. | `readMediaContent`, `toMediaConfig`, `mediaSlugProblem` |
+| `@jini-ai/core/pdf-text-options` | PDF.js options for reading text from an untrusted PDF. | `PDF_TEXT_OPTIONS` |
+| `@jini-ai/core/optional-peer` | Tell a missing optional package from a broken one, by package name or imported subpath. | `missingPackage` |
+| `@jini-ai/core/text` | Decide whether untrusted Markdown may link to an address. | `isSafeLinkHref`, `SAFE_LINK_HREF` |
+| `@jini-ai/core/settings` | Serve the settings change stream: resume point, cursor and `settings-resume` frame; plus the fixed settings error answers and the protected-namespace check. | `resolveSettingsResumePoint`, `SETTINGS_HTTP_ERRORS`, `settingsWriteFenceRefusal` |
 | `@jini-ai/core/stale-chunk` | Classify dynamic import failures and guard browser reloads per URL. | `isStaleChunkError`, `tryReloadStaleChunk`, `loadBrowserChunk` |
 | `@jini-ai/core/tool-permissions` | Classify tool permission refusals and carry the required permission independently of diagnostic text. | `TOOL_PERMISSION_REFUSAL` |
 | `@jini-ai/core/recoverable-lazy` | Offer retry or reload when a lazy view fails to import, with React and the browser injected. | `createRecoverableLazy` |

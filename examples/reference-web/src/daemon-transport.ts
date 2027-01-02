@@ -104,6 +104,12 @@ export function toAgentEvent(event: RunEventEnvelope, handlers: RunHandlers): Ag
   if (typeof payload.type !== 'string') return { kind: 'ext', name: 'agent', data: payload };
   // The shared translation drops streamed tool input; this surface shows it while the call is prepared.
   if (isToolInputDelta(payload)) handlers.onToolInputDelta?.(payload.id, payload.name, payload.delta);
+  // What the shared translation does for the two card events, and why a card needs it:
+  // The card reads the bare resource block, not the `{type, resource}` wire envelope.
+  //
+    // Unwrap `.message` here rather than letting the generic `ext` fallback below carry the whole
+    // `{type, message}` envelope — `A2uiSurfaceCard` (registered against `ext-event-renderer-registry.ts`'s
+    // 'a2ui' name) expects each event's `data` to already be one real `AgentToRendererMessage`.
   return translateRunAgentPayload({ payload: payload as RunAgentPayload });
 }
 

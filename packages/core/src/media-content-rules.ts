@@ -25,6 +25,8 @@ import type { AdminMedia } from "./contracts/site/cms-admin-media.js";
  * @complexity O(n) in the reference length, with a 200-character bound; no I/O.
  */
 export function isPlausibleMediaRefId({ value }: { value: unknown }, _optional: Record<string, never> = {}): boolean {
+  // The 200-character cap is also the editors' rule for a slug:
+  /** Contract bound on a library slug used as a lookup key. */
   return typeof value === 'string' && value.length > 0 && value.length <= 200 && /^[^\s/]+$/.test(value);
 }
 

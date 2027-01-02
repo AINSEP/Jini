@@ -184,10 +184,12 @@ export async function openSettingsChangeStream(required: StreamRequired, optiona
   try {
     const head = await changeFeed.head({});
     if (lifetime.isClosed() || required.isDisposed() || !lifetime.writable()) { lifetime.close(); return lifetime.close; }
+    /** A client's Last-Event-ID resumes at or before the ledger head; a missing or unusable id starts at head. Pure. */
     const resume = resolveSettingsResumePoint({
       lastEventId: request.headers["last-event-id"], afterRevision: request.query?.afterRevision, head,
     });
     const position: FeedPosition = { cursor: resume.cursor, lastEmittedId: resume.cursor };
+    /** HTTP/2 forbids the Connection header; HTTP/1 needs it to keep the stream open. Pure. */
     response.writeHead(200, settingsStreamHeaders({ httpVersionMajor: request.httpVersionMajor }));
     scheduleStream({ required, lifetime, position, timings });
     if (lifetime.isClosed()) return lifetime.close;

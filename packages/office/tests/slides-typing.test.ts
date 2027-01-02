@@ -266,7 +266,7 @@ describe('typing on a slide', () => {
     const images: string[] = [];
     const render = createSlideDocuments({ compileCss: async () => '', assets: {
       chart: async () => ({ series: 'Value', points: [] }),
-      image: async (reference) => { images.push(reference); return new Uint8Array([0x89, 0x50]); },
+      image: async (reference) => { images.push(reference); return new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); },
     } });
     const chrome = { ...defaultDeckStyle, footer: '<p>{{title}}</p>' };
     const content = { ...slide.commits.at(-1)!, chrome: true, title: library } as SlideContent;

@@ -1,3 +1,4 @@
+import { withPrivateCause } from '../redaction-error-chain.js';
 import type { AgentEvent } from '../contracts/site/chat-core.js';
 
 export interface AssistantReplyRedactionOptions {
@@ -10,13 +11,14 @@ type ReplyEventKind = 'text' | 'thinking';
 
 function redactText(text: string, redact: ReplyRedactor): string {
   if (text === '') return text;
-  try {
-    const result = redact({ text });
-    if (typeof result === 'string') return result;
-  } catch {
+  const failed = () => new Error('The assistant reply redactor failed.');
+  let result: unknown;
+  try { result = redact({ text }); } catch (cause) {
     // The original error can contain the text the host tried to redact.
+    throw withPrivateCause({ error: failed(), cause });
   }
-  throw new Error('The assistant reply redactor failed.');
+  if (typeof result !== 'string') throw failed();
+  return result;
 }
 
 function redactEventText(events: readonly AgentEvent[], kind: ReplyEventKind, redact: ReplyRedactor): readonly AgentEvent[] {

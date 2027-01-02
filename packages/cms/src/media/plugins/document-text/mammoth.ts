@@ -26,8 +26,13 @@ async function wordTextReader(loadModule: (() => Promise<MammothImport>) | undef
 }
 
 function wordFailureMessage(cause: unknown): string {
-  return cause instanceof WordWorkerRefusal && cause.limit ? cause.message
-    : 'Word text extraction failed; the file may be invalid or password-protected.';
+  const reason = cause instanceof WordWorkerRefusal ? cause.reason : 'ended';
+  switch (reason) {
+    case 'time': return 'Word text extraction took too long and was stopped.';
+    case 'memory': return 'Word text extraction needed too much memory and was stopped.';
+    case 'size': return 'The Word document has more text than can be read.';
+    case 'ended': return 'Word text extraction failed; the file may be invalid or password-protected.';
+  }
 }
 
 /** Optional DOCX adapter. Reuses ingress's 40 MiB expansion/entry/ratio/XML guards before parsing.

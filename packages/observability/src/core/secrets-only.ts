@@ -222,6 +222,7 @@ function redactCode({ source, policy }: { source: string; policy: RedactionPolic
  * redactSecretShapes({ text: "password=hunter2hunter2", policy: {} }); // { text: "password=[REDACTED:labeled_secret]", redactions: 1 }
  * @overallScore 100
  */
+/** Redacts credential values with a required policy; returns text and replacement count. */
 export function redactSecretShapes({ text, policy }: { text: string; policy: RedactionPolicy }): SecretRedaction {
   if (text.length > 0 && policy.codeAware && !policy.vendorOnly) return redactCode({ source: text, policy });
   return redactSecretText({ text, policy });

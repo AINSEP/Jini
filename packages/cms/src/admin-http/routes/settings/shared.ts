@@ -4,7 +4,7 @@ export type { SettingsErrorRung };
 import { ClientFacingError, ok, type JsonRouteAuthorize, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import type { SettingsErrorMapping } from "@jini-ai/core/contracts/site/http-kit-settings";
-import { describeErrorForLog } from "@jini-ai/core";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { rejectRoute, RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import {
   SETTINGS_HTTP_ERRORS, SETTINGS_UNAVAILABLE_MESSAGE, resolveTargetWorkspaceId, settingsWriteFenceRefusal,
@@ -91,6 +91,13 @@ export interface SettingsWriteRouteBaseDeps extends SettingsRouteBaseDeps {
 /** Reads another principal's user layer only after a second, non-throwing grant check (host-bound). */
 export type SettingsReadTargetFn = (required: { requestedPrincipalId: string | undefined; callerPrincipalId: string }) => Promise<UserLayerReadTarget>;
 
+// Until the sentences were fixed in core, this answered with the error's own text:
+/**
+ * Refuses with the first matching rung's status/code and the error's own message (the body the
+ * hand-written ladder wrote); anything unmapped is rethrown so the host answers its redacted 500.
+ * @complexity O(n) in the mapping table length, a small fixed list per route.
+ */
+
 /**
  * Refuses with the first matching rung's status, code and fixed sentence; anything unmapped is
  * rethrown so the host answers its redacted 500. Every settings route's rung has a sentence, so an
@@ -113,8 +120,8 @@ async function fenceProtectedWrite({ deps, body }: { deps: SettingsWriteRouteBas
 async function awaitSettingsReady({ settingsReady }: Pick<SettingsRouteBaseDeps, "settingsReady">, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Promise<void> {
   try { await settingsReady; }
   catch (error) {
-    // eslint-disable-next-line no-console -- without a reporter this line is the only record of the cause.
-    if (!reporter) console.error("[@jini-ai/cms] settings are not ready", describeErrorForLog({ err: error }));
+    // Without a reporter this line is the only record of the cause.
+    if (!reporter) createConsoleLogger({ prefix: "[@jini-ai/cms]" }).error({ message: "settings are not ready" }, { error });
     const requestId = tryRecordFailureReference({ error, step: "Prepare settings", operation: "settings-request" }, { reporter });
     throw new RouteRefusalError({ status: 503, body: {
       error: SETTINGS_UNAVAILABLE_MESSAGE, code: "UNAVAILABLE", ...(requestId === undefined ? {} : { requestId }),

@@ -79,6 +79,15 @@ export function sniffImageExt(
   return knownImageExt(bytes) ?? '.png';
 }
 
+// Core's signature check replaced the table this file kept, whose notes were:
+/**
+ * A magic-byte signature: every `[offset, bytes]` run must match. No separate
+ * minimum-length check is needed: a read past the end of the buffer is
+ * `undefined`, which never equals a magic byte, so a too-short buffer fails.
+ */
+// PNG (`89 50 4E 47`, min 8 bytes) has no entry: it is also the default, so
+// matching it explicitly could never change the result of the fallback sniffer.
+
 const GENERATED_IMAGE_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']);
 
 /** Identify a known image signature for providers that require verified asset formats. */
