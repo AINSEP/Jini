@@ -346,7 +346,8 @@
       "./errors/approved-cause": "universal",
       "./secret-text": "universal",
       "./chat-storage": "universal",
-      "./chat-storage/persisted-events": "universal"
+      "./chat-storage/persisted-events": "universal",
+      "./pdf-text-options": "universal"
     },
     "isolation": {
       "entries": {
@@ -860,6 +861,11 @@
       "types": "./dist/tool-search-ranker.d.ts",
       "import": "./dist/tool-search-ranker.js",
       "default": "./dist/tool-search-ranker.js"
+    },
+    "./pdf-text-options": {
+      "types": "./dist/pdf-text-options.d.ts",
+      "import": "./dist/pdf-text-options.js",
+      "default": "./dist/pdf-text-options.js"
     }
   },
   "files": [
