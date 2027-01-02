@@ -1,5 +1,5 @@
 // The label and header names of the secret-only policy, and where their quoted values start.
-import { VALUE_OPENERS } from "@jini-ai/core/redaction";
+import { VALUE_OPENERS } from "../redaction.js";
 
 /** Labels a bare `label=value`, `"label":"value"`, or `?label=value` assignment may carry — see
  *  this file's header's Must NOT change list for why a bare prose colon (`password: must be...`)

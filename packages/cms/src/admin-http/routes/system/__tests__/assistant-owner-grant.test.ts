@@ -93,7 +93,7 @@ describe("owner-grant route factory", () => {
     // `invoke` defaults a missing context, so the no-session cases call `handle` directly.
     const noSession = (route: typeof down.routes.put, deps: typeof down.deps, body: unknown) =>
       route.handle({ input: { query: {}, body }, deps, context: undefined as never, authorize: recordingAuthorize().authorize }, { signal });
-    await expect(noSession(down.routes.get, { ...down.deps, settingsReady: Promise.reject(new Error("ledger down")) }, {})).rejects.toThrow("ledger down");
+    await expect(noSession(down.routes.get, { ...down.deps, settingsReady: Promise.reject(new Error("ledger down")) }, {})).rejects.toMatchObject({ response: { status: 503, body: { code: "UNAVAILABLE" } } });
     const f = fixture({ owner: "someone-else" });
     await expect(noSession(f.routes.put, f.deps, { namespace: "test.owner-only", key: "k" })).rejects.toThrow(/no authenticated principal/);
     expect(await refusalOf(() => invoke(f.routes.put, { deps: f.deps, body: { namespace: "test.owner-only", key: "k" } }))).toEqual({ status: 403, body: { error: FENCE.protected.error, code: "FORBIDDEN" } });

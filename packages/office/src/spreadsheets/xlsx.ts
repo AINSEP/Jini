@@ -8,9 +8,9 @@ import { fitTabName, idFor, initialWorkbook, type NumberFormat } from './workboo
 import { checkWorksheets, limitsWorksheets, sheetLimits, type SheetLimits } from './limits.js';
 import { checkXlsxBudget } from './xlsx-budget.js';
 import { applySheetFeatures, importFeatures } from './xlsx-features.js';
-import { parsePoint } from './references.js';
 import { applyNamedRangeDeletions } from './xlsx-names.js';
 import { importSizes, importStyles, prepareLayout } from './xlsx-layout.js';
+import { hasLargeValidations, loadWholeWorkbook } from './xlsx-validations.js';
 import type { SheetCell, SheetDocument, SheetEdit, SheetValue } from './ports.js';
 
 async function validateEntrySize(zip: ZipFile, entry: Entry) {
@@ -63,8 +63,7 @@ function readSheet({ sheet }: { sheet: ExcelSheet }) {
 
 async function workbookFrom({ bytes }: { bytes: Uint8Array }) {
   await checkArchive({ bytes });
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(new Uint8Array(bytes).buffer);
+  const workbook = await loadWholeWorkbook({ bytes });
   if (!workbook.worksheets.length) {
     throw new OfficeError('bad-format', 'The workbook has no worksheets.');
   }
@@ -98,44 +97,9 @@ export async function readXlsx({ limits = {}, ...input }: XlsxOpen, readTypedXls
   return worksheets;
 }
 
-/** ExcelJS builds one object per cell a validation rule covers, so a rule over whole columns is not expanded. */
-const validationCellLimit = 100_000;
-
-function rangeCellCount(range: string) {
-  const [first = '', last = first] = range.split(':');
-  const start = parsePoint(first);
-  const end = parsePoint(last);
-  return (Math.abs((end.row ?? 1_048_575) - (start.row ?? 0)) + 1) * (Math.abs((end.column ?? 16_383) - (start.column ?? 0)) + 1);
-}
-
-/** The cells covered by every validation rule in one worksheet's XML. */
-function listedCells(xml: string) {
-  let total = 0;
-  for (const [, list] of xml.matchAll(/<(?:\w+:)?dataValidation\b[^>]*?\bsqref="([^"]*)"/gu)) {
-    for (const range of list!.split(/\s+/u)) total += rangeCellCount(range);
-  }
-  return total;
-}
-
-async function validationCells({ bytes }: { bytes: Uint8Array }) {
-  const zip = await fromBufferPromise(Buffer.from(bytes), { lazyEntries: true, autoClose: false });
-  let total = 0;
-  try {
-    for await (const entry of zip.eachEntry()) {
-      if (!/^xl\/worksheets\/[^/]+\.xml$/u.test(entry.fileName)) continue;
-      const chunks: Buffer[] = [];
-      for await (const chunk of await zip.openReadStreamPromise(entry)) chunks.push(chunk as Buffer);
-      total += listedCells(Buffer.concat(chunks).toString('utf8'));
-    }
-  } finally {
-    zip.close();
-  }
-  return total;
-}
-
 /** The typed reader skips links, rules, tables and pictures, so they are read in a second pass over the checked file. */
 async function featureWorkbook({ bytes }: { bytes: Uint8Array }) {
-  const skipValidation = await validationCells({ bytes }) > validationCellLimit;
+  const skipValidation = await hasLargeValidations({ bytes });
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(new Uint8Array(bytes).buffer, { ignoreNodes: ['extLst', ...(skipValidation ? ['dataValidations'] : [])] });
   return { workbook, skipValidation };
@@ -216,10 +180,13 @@ function applyEdits({ workbook, edits }: { workbook: ExcelJS.Workbook; edits: Sh
 
 export async function saveXlsx({ bytes, edits, limits = {} }: {
   bytes: Uint8Array; edits: SheetEdit[]; limits?: SheetLimits | undefined;
-}) {
+}, readTypedXlsx: WorkbookFileProcessor['readXlsx']) {
   await checkXlsxBudget(bytes, limits);
   // A no-op copy needs to decode the workbook only when it must check the worksheets.
   if (!edits.length && !limitsWorksheets(limits)) return bytes;
+  // The workbook is loaded whole below, so the file first passes the typed reader's checks, as on opening.
+  // The worksheet limits are not checked yet: the edits may bring the copy back under them.
+  await readTypedXlsx({ bytes });
   const workbook = await workbookFrom({ bytes });
   if (edits.length) {
     clearFormulaCaches({ workbook });

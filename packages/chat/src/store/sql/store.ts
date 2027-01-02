@@ -13,8 +13,7 @@ import type { Kysely } from 'kysely';
 import type { Clock } from '@jini-ai/core/primitives';
 import { parseJsonOrUndef, type StorageKernel } from '@jini-ai/core/contracts/storage';
 import { foldersFromReceipts } from '../../core/accepted-input.js';
-import { redactUserMessage, type UserTextRedactionOptions } from '../../core/user-text-redaction.js';
-import { redactReplyForStorage, type AssistantReplyRedactionOptions } from '../assistant-reply-redaction.js';
+import { prepareMessageText, reportPreparedMessage, type MessagePreparationOptions } from '@jini-ai/core/chat-storage';
 import type { ChatMessage } from '../../core/messages.js';
 import { MID_RUN_USER_MESSAGE_EVENT_NAME } from '../../core/turn-usage.js';
 import type { ChatStore, ChatOwnerScope } from '../ports.js';
@@ -152,7 +151,7 @@ async function* messageJsonChunks(
  */
 export function createSqlChatStore<DB extends ChatDatabase>(
   { kernel, scope: inputScope, clock }: { kernel: StorageKernel<Kysely<DB>, DB>; scope: ChatOwnerScope; clock: Clock },
-  redactionOptions: UserTextRedactionOptions & AssistantReplyRedactionOptions = {},
+  redactionOptions: MessagePreparationOptions = {},
 ): Required<Omit<ChatStore, 'search'>> {
   // The single subset boundary: DB must contain both required table definitions. Extra host tables
   // stay on the exact borrowed kernel; its transaction context is never projected or recreated.
@@ -201,18 +200,11 @@ export function createSqlChatStore<DB extends ChatDatabase>(
 
 /** Redact the user text first, write once, then report (never log) that a secret was removed. */
 async function appendRedacted(
-  { ctx, redactionOptions, conversationId, message }: { ctx: SqlStoreContext; redactionOptions: UserTextRedactionOptions & AssistantReplyRedactionOptions; conversationId: string; message: ChatMessage },
+  { ctx, redactionOptions, conversationId, message }: { ctx: SqlStoreContext; redactionOptions: MessagePreparationOptions; conversationId: string; message: ChatMessage },
 ): Promise<ChatMessage | null> {
-  const prepared = redactUserMessage({ message }, { ...(redactionOptions.redactUserText ? { redactUserText: redactionOptions.redactUserText } : {}) });
-  const saved = await writeMessage({ ctx, conversationId, message: assistantMessageForWrite(prepared.message, redactionOptions) });
-  if (!saved || !prepared.secretRedacted) return saved;
-  const signal = { secretRedacted: true as const, count: prepared.count };
-  redactionOptions.onSecretRedacted?.(signal);
+  const { message: prepared, signal } = prepareMessageText({ message }, redactionOptions);
+  const saved = await writeMessage({ ctx, conversationId, message: prepared });
+  if (!saved || !signal) return saved;
+  reportPreparedMessage({ signal }, redactionOptions);
   return { ...saved, secretRedaction: signal };
-}
-
-function assistantMessageForWrite(message: ChatMessage, options: AssistantReplyRedactionOptions): ChatMessage {
-  if (message.role !== 'assistant' || !options.redactAssistantReply) return message;
-  const { content, events } = redactReplyForStorage({ content: message.content, events: message.events ?? [] }, options);
-  return { ...message, content, ...(message.events === undefined ? {} : { events: [...events] }) };
 }

@@ -26,7 +26,7 @@ const { Dom, window } = await vi.hoisted(async () => {
 
 const documents = createSlideDocuments({
   compileCss: async () => '',
-  assets: { chart: async () => ({ series: 'Value', points: [] }), image: async () => new Uint8Array([0x89, 0x50]) },
+  assets: { chart: async () => ({ series: 'Value', points: [] }), image: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) },
 });
 
 const htmlContent = (html: string) => slideContent.parse({ layout: 'html', title: 'Designed', notes: '', html, chrome: false });

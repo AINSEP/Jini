@@ -12,6 +12,9 @@ import { fakeOpenAI } from './fake-openai.js';
 const apiKey = 'fake-key-for-agent-harness-ending-tests';
 const engines = [['pi', createPi], ['opencode', createOpenCode]] as const;
 
+/** The engines spell this label differently. */
+const isRetry = (event: AgentHarnessEvent['payload']) => 'label' in event && String(event.label).toLowerCase() === 'retrying';
+
 async function runTurn(t: TestContext, create: typeof createPi, answer: Parameters<typeof fakeOpenAI>[0]) {
   const cwd = await mkdtemp(join(tmpdir(), 'agent-harness-ending-test-'));
   let replies = 0;
@@ -32,7 +35,7 @@ for (const [engine, create] of engines) {
     test(`${engine} ends the turn at the first error for: ${name}`, { timeout: 30_000 }, async t => {
       const { result, replies, events } = await runTurn(t, create, () => ({ error: `Refused ${apiKey}: ${name}`, status, code }));
       assert.deepEqual({ result, replies }, { result: { reason: 'error' }, replies: 1 });
-      assert.equal(events.some(event => event.label === 'Retrying'), false);
+      assert.equal(events.some(event => isRetry(event)), false);
       const errors = events.filter(event => event.type === 'error');
       assert.equal(errors.length, 1);
       assert.match(String(errors[0]!.message), new RegExp(`Refused .+: ${name}`, 'u'));
@@ -73,5 +76,5 @@ test('only an error that a retry cannot fix is final, with the provider message'
 test('opencode still retries a rate limit', { timeout: 30_000 }, async t => {
   const { result, replies, events } = await runTurn(t, createOpenCode, step => step ? { text: 'done' } : { error: 'Slow down', status: 429 });
   assert.deepEqual({ result, replies }, { result: { reason: 'done' }, replies: 2 });
-  assert.equal(events.filter(event => event.label === 'Retrying').length, 1);
+  assert.equal(events.filter(event => isRetry(event)).length, 1);
 });

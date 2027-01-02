@@ -1,3 +1,4 @@
+import { openExternalUrl } from '@jini-ai/ui';
 import { createScreenRegistry, screenRunInstructions, type ReplyScreens } from '@jini-ai/chat/react';
 import { openUI } from '@jini-ai/chat/react/openui';
 import { fetchWithTimeout } from '@jini-ai/platform/fetch-with-timeout';
@@ -28,6 +29,6 @@ export function replyScreens(): ReplyScreens {
       colorScheme: style.colorScheme === 'dark' ? 'dark' : 'light',
       theme: { background: style.backgroundColor, foreground: style.color },
     },
-    openLink: url => { window.open(url, '_blank', 'noopener,noreferrer'); },
+    openLink: url => openExternalUrl({ url }),
   };
 }

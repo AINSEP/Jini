@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'jsonc-parser';
 import type { AgentHarnessOptions, AgentHarnessMcpServer } from '../../contracts.js';
-import { fetchModelCatalog } from '../../catalog.js';
+import { sharedCatalog } from '../../catalog.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { approvalRulesSource } from './approval-rules.js';
 
@@ -130,7 +130,7 @@ const effortOptions = {
 
 async function supportsAdaptiveThinking(model: string): Promise<boolean> {
   // The picker also offers synthetic levels for budgets. Only native effort enables adaptive thinking.
-  const catalog = await fetchModelCatalog().catch(error => {
+  const catalog = await sharedCatalog().catch(error => {
     reportCatalogFailure('effort', error);
     return undefined;
   });

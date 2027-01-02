@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import type { SettingScope } from "@jini-ai/core/settings";
+import { SETTINGS_UNAVAILABLE_MESSAGE, type SettingScope } from "@jini-ai/core/settings";
 import type { SettingsHttpOptions, SettingsHttpRequired } from "./contracts.js";
 import { recordSettingsFailure, respondToMappedSettingsError, SETTINGS_REQUEST_FAILED, type SettingsErrorMapping } from "./shared.js";
 
@@ -34,7 +34,7 @@ export function failRequest(
   if (response.destroyed || response.writableEnded) return;
   if (response.headersSent) { response.end(); return; }
   const { status, message, code } = unavailable
-    ? { status: 503, message: "Settings sign-in is temporarily unavailable. Try again.", code: "UNAVAILABLE" }
+    ? { status: 503, message: SETTINGS_UNAVAILABLE_MESSAGE, code: "UNAVAILABLE" }
     : { status: 500, message: SETTINGS_REQUEST_FAILED, code: "INTERNAL_ERROR" };
   response.status(status).json({
     error: message, code,

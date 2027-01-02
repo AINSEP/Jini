@@ -31,7 +31,7 @@ import { useCopyToClipboard } from '../hooks/useCopyToClipboard.js';
 import { isDeclinedResultContent } from './declined-result.js';
 import type { ToolRendererRegistry } from '../tool-renderer-registry.js';
 import { Icon } from './Icon.js';
-import { SAFE_LINK_HREF } from './Markdown.js';
+import { isSafeLinkHref } from '@jini-ai/core/text';
 import { ToolResultFiles } from './ToolResultFiles.js';
 import { ToolResultTable } from './ToolResultTable.js';
 import { TodoCard } from './TodoCard.js';
@@ -630,7 +630,7 @@ function ToolResultImageFigure({ block }: { block: ToolResultImage }) {
       style={{ maxWidth: '100%', height: 'auto', display: 'block' }}
     />
   );
-  const linked = block.href !== undefined && SAFE_LINK_HREF.test(block.href) && !block.href.startsWith('#')
+  const linked = block.href !== undefined && isSafeLinkHref({ href: block.href }) && !block.href.startsWith('#')
     ? <a className="jini-op-media-link" href={block.href} target="_blank" rel="noopener noreferrer">{img}</a>
     : img;
   if (block.title === undefined) return linked;

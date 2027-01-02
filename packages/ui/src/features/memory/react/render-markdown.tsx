@@ -9,14 +9,13 @@
 // `src/utils/markdown-scroll-sync.ts`). `micromark` escapes raw HTML in the
 // input by default (no `allowDangerousHtml`), so this is XSS-safe without
 // an extra sanitizer pass.
-import { micromark } from 'micromark';
-import { gfm, gfmHtml } from 'micromark-extension-gfm';
+//
+// Now it calls `renderMarkdownToSafeHtml` in its plain layout, so link safety and the table pipe fix
+// are shared with the document renderer while this preview keeps its own look.
+import { renderMarkdownToSafeHtml } from '../../../renderers/renderers/markdown.js';
 
 export function renderMarkdown(body: string) {
-  const html = micromark(body, {
-    extensions: [gfm()],
-    htmlExtensions: [gfmHtml()],
-  });
+  const html = renderMarkdownToSafeHtml({ markdown: body }, { layout: 'plain' });
   // eslint-disable-next-line react/no-danger -- `html` is micromark's own
   // escaped output (raw HTML in the source is neutralized, not passed
   // through), so this is not an unsanitized-input XSS risk.

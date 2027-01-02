@@ -43,3 +43,13 @@ function optionalPeerLoadMessage(
   }
   return `${prefix} Check its installed dependencies and native binaries.`;
 }
+
+/** The one of `packages` whose absence caused `cause`, or undefined. The loader may name the package or the
+ * subpath that was imported (`pkg` or `pkg/build/file.mjs`). A package that is installed but fails inside,
+ * or lacks one of its own dependencies, is broken rather than missing.
+ * @complexity O(packages). */
+export function missingPackage({ cause, packages }: { cause: unknown; packages: readonly string[] }): string | undefined {
+  if (!(cause instanceof Error) || !['ERR_MODULE_NOT_FOUND', 'MODULE_NOT_FOUND'].includes(String((cause as { code?: unknown }).code))) return undefined;
+  const specifier = /^Cannot find (?:package|module) '([^']+)'/u.exec(cause.message)?.[1];
+  return packages.find(name => specifier === name || specifier?.startsWith(`${name}/`));
+}

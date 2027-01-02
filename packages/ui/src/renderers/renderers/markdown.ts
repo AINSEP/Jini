@@ -8,16 +8,17 @@ import { resolveArtifactManifest, type ArtifactRenderer } from '../registry.js';
  */
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
+import { escapeHtmlAttribute } from '../html-utils.js';
 import { trimTrailingWhere } from '../../utils/trim-chars.js';
-import { numericTextColumns, tableCellTitle } from '@jini-ai/core/text';
+import { isSafeLinkHref, numericTextColumns, tableCellTitle } from '@jini-ai/core/text';
 
-export function renderMarkdownToSafeHtml({ markdown }: { markdown: string }, _optional: Record<string, never> = {}): string {
-  return postProcessMarkdownHtml(
-    micromark(escapeTableCodePipes({ markdown }), {
-      extensions: [gfm()],
-      htmlExtensions: [gfmHtml()],
-    }),
-  );
+/** `layout: 'plain'` keeps the parser's own table, quote and code markup, for a surface with its own look. */
+export function renderMarkdownToSafeHtml({ markdown }: { markdown: string }, { layout = 'document' }: { layout?: 'document' | 'plain' } = {}): string {
+  const html = micromark(escapeTableCodePipes({ markdown }), {
+    extensions: [gfm()],
+    htmlExtensions: [gfmHtml()],
+  });
+  return finishLinks(layout === 'plain' ? html : postProcessMarkdownHtml(html));
 }
 
 function escapeTableCodePipes({ markdown }: { markdown: string }): string {
@@ -76,14 +77,18 @@ function postProcessMarkdownHtml(html: string): string {
     '<div class="md-table-wrap jini-ui-data-table-frame"><div class="jini-ui-data-table-scroll">'
     + `<table class="md-table jini-ui-data-table">${decorateTableCells(inner)}</table></div></div>`
   ));
-  out = out.replace(/<a href="([^"]*)">([\s\S]*?)<\/a>/g, (_match, rawHref: string, body: string) => {
+  return out;
+}
+
+/** Drop links the shared rule refuses, and open the others, except in-page ones, in a new tab. */
+function finishLinks(html: string): string {
+  return html.replace(/<a href="([^"]*)"( title="[^"]*")?>([\s\S]*?)<\/a>/g, (_match, rawHref: string, title: string | undefined, body: string) => {
     const href = normalizeSafeHref(rawHref);
     if (!href) return body;
-    const safeHref = escapeHtmlAttribute(href);
+    const safeHref = escapeHtmlAttribute({ value: href });
     const rel = safeHref.startsWith('#') ? '' : ' rel="noreferrer noopener" target="_blank"';
-    return `<a href="${safeHref}"${rel}>${body}</a>`;
+    return `<a href="${safeHref}"${title ?? ''}${rel}>${body}</a>`;
   });
-  return out;
 }
 
 const TABLE_ROW = /<tr>([\s\S]*?)<\/tr>/g;
@@ -112,7 +117,7 @@ function decorateTableCells(inner: string): string {
       if (isNumeric) return `<${tag}${attrs} data-numeric="true">${body}</${tag}>`;
       if (tag === 'th') return `<${tag}${attrs}>${body}</${tag}>`;
       const title = tableCellTitle(cellText(body));
-      const titleAttr = title === undefined ? '' : ` title="${escapeHtmlAttribute(title)}"`;
+      const titleAttr = title === undefined ? '' : ` title="${escapeHtmlAttribute({ value: title })}"`;
       return `<${tag}${attrs}${titleAttr}><span class="jini-ui-data-table-cell-text">${body}</span></${tag}>`;
     });
     return `<tr>${cells}</tr>`;
@@ -131,14 +136,7 @@ function decodeEntities(value: string): string {
 function normalizeSafeHref(href: string): string | null {
   const decoded = decodeHref(href);
   const stripped = trimTrailingWhere({ value: decoded, isTrimmed: (char) => /[!"')}\],.;:\s]/.test(char) });
-  if (
-    ['#', '/', './', '../'].some(prefix => stripped.startsWith(prefix)) ||
-    /^https?:\/\//i.test(stripped) ||
-    /^mailto:/i.test(stripped)
-  ) {
-    return stripped;
-  }
-  return null;
+  return isSafeLinkHref({ href: stripped }, { relative: true }) ? stripped : null;
 }
 
 function decodeHref(href: string): string {
@@ -153,14 +151,6 @@ function decodeHref(href: string): string {
   } catch {
     return htmlDecoded;
   }
-}
-
-function escapeHtmlAttribute(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
 }
 
 export const MarkdownRenderer: ArtifactRenderer = {

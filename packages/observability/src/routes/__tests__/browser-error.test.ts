@@ -207,6 +207,26 @@ it('sends no frames that a message only looks like', async () => {
   expect(chromium.stack.slice(`Error: ${chromium.message}`.length)).toBe('\n    at real (/a.js:3:4)');
 });
 
+it('keeps the getters and setters of a Firefox or Safari stack', async () => {
+  const { stack } = await wireError(withStack('boom', [
+    'get value@https://app.invalid/a.js:1:2', 'set value@https://app.invalid/a.js:2:2', 'async*get value/<@https://app.invalid/a.js:3:2',
+    'get private words@https://app.invalid/a.js:4:2', 'get size@[native code]', 'run@https://app.invalid/a.js:5:2',
+  ].join('\n')));
+  expect(stack).toBe([TITLE, '    at get value (/a.js:1:2)', '    at set value (/a.js:2:2)', '    at async get value (/a.js:3:2)',
+    '    at get size (native)', '    at run (/a.js:5:2)'].join('\n'));
+});
+
+it.each(['render', 'r', 'render@https://app.invalid/a.js:1'])('keeps a Firefox or Safari stack whose first frame starts with the message %s', async message => {
+  const { stack } = await wireError(withStack(message, 'render@https://app.invalid/a.js:1:2\nrun@https://app.invalid/a.js:2:2'));
+  expect(stack.split('\n').slice(1)).toEqual(['    at render (/a.js:1:2)', '    at run (/a.js:2:2)']);
+});
+
+it.each(['', '\n    at real (https://app.invalid/a.js:3:4)'])('sends no frame for a message that is a whole line shaped like one, before %j', async rest => {
+  const shaped = 'private@https://app.invalid/private.js:1:2';
+  const { stack } = await wireError(withStack(shaped, `${shaped}${rest}`));
+  expect(stack.split('\n').slice(1)).toEqual(rest ? ['    at real (/a.js:3:4)'] : []);
+});
+
 it.each([
   ['a name', '    at new topsecretvalue (https://app.invalid/a.js:1:2)', '    at /a.js:1:2'],
   ['an alias', '    at Proxy.run [as topsecretvalue] (https://app.invalid/a.js:1:2)', '    at /a.js:1:2'],

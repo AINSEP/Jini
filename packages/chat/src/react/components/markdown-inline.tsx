@@ -1,3 +1,4 @@
+import { isSafeLinkHref, SAFE_LINK_HREF } from '@jini-ai/core/text';
 import type { ReactNode } from 'react';
 import { MarkdownLink } from './MarkdownLink.js';
 
@@ -18,9 +19,7 @@ const MD_LINK = String.raw`\[[^\]\n]+\]\((?:[^()\s]|\([^()\s]*\))+\)`;
 const MD_LINK_PARTS = /^\[([^\]\n]+)\]\((.+)\)$/u;
 const INLINE_RE = new RegExp(String.raw`(\x60[^\x60]+\x60)|(${MD_LINK})|(\*\*[^*]+\*\*)|(\*[^*]+\*|${UNDERSCORE_EM})|(https?:\/\/)`, 'gu');
 
-// Only these targets become anchors; anything else (`javascript:`, `data:`, protocol-relative
-// `//host`) stays literal text, since the text is untrusted model output.
-export const SAFE_LINK_HREF = /^(?:https?:\/\/|mailto:|\/(?![/\\])|#)/iu;
+export { SAFE_LINK_HREF };
 // Own-or-other link handling (and the new-tab icon after an own link) lives in `MarkdownLink`: owner
 // decision 2026-11-21, reversing 2026-10-08's "every link opens a new tab". ChatPane's click guard
 // (`useChatPaneNewTabLinks`) applies the same split to links this renderer does not draw.
@@ -30,7 +29,7 @@ function renderMarkdownLink(source: string, key: number): ReactNode {
   const [, label, destination] = MD_LINK_PARTS.exec(source)!;
   // CommonMark escapes ASCII punctuation in destinations. Validate what the browser will receive.
   const href = destination!.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/gu, '$1');
-  if (!SAFE_LINK_HREF.test(href)) return source;
+  if (!isSafeLinkHref({ href })) return source;
   return <MarkdownLink key={key} href={href}>{renderInline(label!)}</MarkdownLink>;
 }
 

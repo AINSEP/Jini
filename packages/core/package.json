@@ -343,7 +343,12 @@
       "./env/describe-env-for-diagnostics": "universal",
       "./contracts/server/conformance": "universal",
       "./testing/command-journal": "universal",
-      "./errors/approved-cause": "universal"
+      "./errors/approved-cause": "universal",
+      "./secret-text": "universal",
+      "./chat-storage": "universal",
+      "./chat-storage/persisted-events": "universal",
+      "./pdf-text-options": "universal",
+      "./media-content-rules": "universal"
     },
     "isolation": {
       "entries": {
@@ -408,7 +413,8 @@
         "src/errors/approved-cause.ts",
         "src/provider-entry.ts",
         "src/provider-entry",
-        "src/provider-registry.ts"
+        "src/provider-registry.ts",
+        "src/secret-text"
       ],
       "forbidden": {
         "universal": [
@@ -448,6 +454,11 @@
       "types": "./dist/approval-batch-chain.d.ts",
       "import": "./dist/approval-batch-chain.js",
       "default": "./dist/approval-batch-chain.js"
+    },
+    "./chat-storage/persisted-events": {
+      "types": "./dist/chat-storage/persisted-events.d.ts",
+      "import": "./dist/chat-storage/persisted-events.js",
+      "default": "./dist/chat-storage/persisted-events.js"
     },
     "./composition": {
       "types": "./dist/composition.d.ts",
@@ -635,6 +646,11 @@
       "import": "./dist/list-page.js",
       "default": "./dist/list-page.js"
     },
+    "./media-content-rules": {
+      "types": "./dist/media-content-rules.d.ts",
+      "import": "./dist/media-content-rules.js",
+      "default": "./dist/media-content-rules.js"
+    },
     "./model-facing-tool-errors": {
       "types": "./dist/model-facing-tool-errors.d.ts",
       "import": "./dist/model-facing-tool-errors.js",
@@ -681,6 +697,11 @@
       "default": "./dist/origin-validation.js"
     },
     "./package.json": "./package.json",
+    "./pdf-text-options": {
+      "types": "./dist/pdf-text-options.d.ts",
+      "import": "./dist/pdf-text-options.js",
+      "default": "./dist/pdf-text-options.js"
+    },
     "./plugin-directory": {
       "types": "./plugin-directory.d.ts",
       "import": "./plugin-directory.js",

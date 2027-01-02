@@ -1,4 +1,5 @@
 import { conversationRemovalEvents } from '../removal.js';
+import type { MessagePreparationOptions } from '@jini-ai/core/chat-storage';
 import type { Kysely } from 'kysely';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { Clock } from '@jini-ai/core/primitives';
@@ -35,7 +36,7 @@ export async function createSqliteConversationStore<
   Message extends TranscriptMessage, DB extends SqliteConversationDatabase = SqliteConversationDatabase,
 >(
   { kernel, now, newId }: { kernel: StorageKernel<Kysely<DB>, DB>; now: Clock['nowMs']; newId: ConversationIdPort },
-  _optional: Pad = {},
+  preparation: MessagePreparationOptions = {},
 ): Promise<SqliteConversationStore<Message>> {
   if (kernel.dialect !== 'sqlite' || kernel.transport !== 'better-sqlite3') {
     throw new Error('Conversation storage requires a SQLite better-sqlite3 kernel.');
@@ -44,7 +45,7 @@ export async function createSqliteConversationStore<
   const context: SqliteConversationContext = {
     // Narrow only the table view; every query keeps the injected kernel's transaction executor.
     run: body => kernel.run(db => body(db as unknown as ConversationDatabase)),
-    transaction: body => kernel.transaction(body), inTransaction: () => kernel.inTransaction(), now, newId,
+    transaction: body => kernel.transaction(body), inTransaction: () => kernel.inTransaction(), now, newId, preparation,
   };
   await context.run(db => assertConversationSchema({ db }));
   return bindStore<Message>({ context });

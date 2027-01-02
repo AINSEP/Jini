@@ -431,7 +431,6 @@
     "@ag-ui/core": "1.0.4",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/db": "workspace:^",
-    "@jini-ai/observability": "workspace:^",
     "@jini-ai/protocol": "workspace:^",
     "papaparse": "5.7.1",
     "zod": "^4.6.6",

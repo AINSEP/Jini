@@ -1,6 +1,6 @@
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { Request, Response, Express } from "express";
-import type { Authorize, SettingsPermissions, SettingsService, SettingsChangeFeed, createCmsSettingsService } from "@jini-ai/core/settings";
+import type { Authorize, SettingsPermissions, SettingsService, SettingsChangeFeed, SettingsRepoPort, SettingsWriteFence, createCmsSettingsService } from "@jini-ai/core/settings";
 
 export type PrincipalResolver = (required: { request: Request; response: Response }) =>
   Promise<{ id: string } | null> | { id: string } | null;
@@ -32,4 +32,6 @@ export interface SettingsHttpOptions {
   /** Owns incidents when supplied. The legacy diagnostic hook remains available to older bindings. */
   reporter?: Pick<ErrorReporter, "record">;
   onError?: (required: { operation: string; error: unknown; requestId?: string }) => void;
+  /** Namespaces generic writes may not reach, checked through aliases in `repo`. Omitted, nothing is fenced. */
+  writeFence?: SettingsWriteFence & { repo: SettingsRepoPort };
 }

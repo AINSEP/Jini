@@ -1,7 +1,7 @@
-import type { SettingsPermissions } from "@jini-ai/core/settings";
+import type { SettingsChangeFeed, SettingsPermissions } from "@jini-ai/core/settings";
 import { EventEmitter } from "node:events";
 import type { Request, Response } from "express";
-import { vi } from "vitest";
+import { vi, type Mock } from "vitest";
 import type { SettingsHttpRequired } from "../index.js";
 export const permissions: SettingsPermissions = {
   read: "prefs.read", readRaw: "prefs.raw", readDefinitions: "prefs.list", readOtherUser: "prefs.other.read",
@@ -70,3 +70,13 @@ export function fixture(): SettingsFixture {
 
 /** Drain asynchronous fake scheduler callbacks without running real timers or binding ports. */
 export async function settle() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
+
+/** What a fresh subscriber to an empty ledger receives before any change. */
+export const OPENED = ': connected\n\nid: 0\nevent: settings-resume\ndata: {"replayed":false}\n\n';
+
+/** Fail the next polls in a row; five end the stream, fewer do not. */
+export async function failPolls({ collect, error, poll, times = 5 }: {
+  collect: Mock<SettingsChangeFeed["collect"]>; error: unknown; poll: () => void; times?: number;
+}): Promise<void> {
+  for (let i = 0; i < times; i++) { collect.mockRejectedValueOnce(error); poll(); await settle(); }
+}

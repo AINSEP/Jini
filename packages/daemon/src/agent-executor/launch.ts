@@ -23,7 +23,7 @@ import { overlayWithRuntimeGuidance } from './run-guidance.js';
 import { traceAgentLaunch } from './startup-timing.js';
 import { assertMcpServerName, requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
 import { modelRecovery, type ModelRecovery } from './model-recovery.js';
-import { prepareLaunchModel, selectRunModel } from './launch-model.js';
+import { expectedModel, prepareLaunchModel, selectRunModel } from './launch-model.js';
 import { applyImagePromptDelivery, type ImagePromptDelivery } from '../image-prompt-delivery.js';
 import {
   type SupportedStreamFormat,
@@ -348,7 +348,7 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
   const configHome = isolatedConfigHome ? await stageRunConfigHome({ scope, input, def }) : undefined;
   try {
     const spawnEnv = scope.agentRuntime.launch.applyEnv({
-      env: { ...resolvedEnv }, launch, agentId: def.id, model: input.model, ...(configHome ? { configHome } : {}),
+      env: { ...resolvedEnv }, launch, agentId: def.id, model: expectedModel(input), ...(configHome ? { configHome } : {}),
     });
     // A stricter host-managed configuration already provides the private launch environment.
     return { launch, spawnEnv: configHome ? spawnEnv : await applyCliIsolationEnv(scope, input, def, spawnEnv) };
@@ -359,7 +359,7 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
 }
 
 async function resolveLaunchEnvironment(scope: ExecutorScope, input: MutableRunInput) {
-  const { agentId, model } = input;
+  const [agentId, model] = [input.agentId, expectedModel(input)];
   const credentials = !input.env && !input.credentialEnv && model
     ? await scope.agentRuntime.launch.modelCredentials?.({ agentId, model }) : undefined;
   return resolveRunEnv({ input: credentials ? { credentialEnv: credentials } : input, hostEnv: scope.hostEnv });

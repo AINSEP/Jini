@@ -13,10 +13,10 @@ import {
   allowsMissingPackedPeer, blockedPackedPeers, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedNativeAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
 } from './lib/packed-install-policy.js';
 import {
-  assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, rewritePackedDependencies, type WorkspaceManifest,
+  assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, pnpmInstalledPackages, rewritePackedDependencies, type WorkspaceManifest,
 } from './lib/packed-install-dependencies.js';
 import {
-  isolatedNpmArgs, npmFailure, PackedInstallFailure, probeFailureDescription, safeExport, type ProbeFailure,
+  isolatedNpmArgs, npmFailure, PackedInstallFailure, pnpmEnv, pnpmFailure, probeFailureDescription, safeExport, type ProbeFailure,
 } from './lib/packed-install-diagnostics.js';
 
 import { packedUses, pnpmInstallArgs } from './lib/packed-use.js';
@@ -26,7 +26,7 @@ import { describeErrorForLog } from '../packages/core/src/model-facing-tool-erro
 type Published = { entry: JiniPackageEntry; name: string; version: string; archive: string };
 type Packed = Published & { manifest: PackedInstallManifest; paths: string[] };
 type Phase = 'pack' | 'install' | 'probe' | 'use';
-type Npm = { args: string[]; scratch: string };
+type Npm = { args: string[]; scratch: string; config: { user: string; global: string } };
 type AuditCandidate = { packed: Packed; npm: Npm; packages: ReadonlyMap<string, Published> };
 const probe = fileURLToPath(new URL('./lib/packed-install-probe.mjs', import.meta.url));
 
@@ -35,25 +35,32 @@ function commandAction({ executable, args }: { executable: string; args: string[
   return executable === 'tar' ? 'tar archive operation' : 'node probe';
 }
 
+function managerFailure({ executable, stdout, stderr }: { executable: string; stdout: string; stderr: string }) {
+  if (executable === 'pnpm') return pnpmFailure({ output: `${stderr}\n${stdout}` });
+  return npmFailure({ output: executable === 'npm' ? stderr : '' });
+}
+
 function commandFailure(
-  { executable, args, error, stderr }: { executable: string; args: string[]; error: ExecFileException; stderr: string },
+  { executable, args, error, stdout, stderr }: { executable: string; args: string[]; error: ExecFileException; stdout: string; stderr: string },
 ): PackedInstallFailure {
   const spawnCode = typeof error.code === 'string' ? error.code : undefined;
   // Lifecycle and dependency output can contain environment details. Print only the phase and exit status.
   // This is the fallback when no structured npm code or public package specifier can be extracted.
-  const npm = npmFailure({ output: executable === 'npm' ? stderr : '' });
+  const npm = managerFailure({ executable, stdout, stderr });
   const code = npm.code ?? spawnCode ?? error.signal ?? `EXIT_${error.code ?? 'UNKNOWN'}`;
   const detail = [commandAction({ executable, args }), npm.conflict ?? npm.specifier].filter(Boolean).join(' ');
   return new PackedInstallFailure({ code, detail });
 }
 
-function command({ executable, args, cwd }: { executable: string; args: string[]; cwd: string }): Promise<string> {
-  const env = { ...process.env };
+function command(
+  { executable, args, cwd }: { executable: string; args: string[]; cwd: string }, { extraEnv = {} }: { extraEnv?: Record<string, string> } = {},
+): Promise<string> {
+  const env = { ...process.env, ...extraEnv };
   for (const key of ['NODE_PATH', 'NODE_OPTIONS', 'NPM_CONFIG_PREFIX', 'npm_config_prefix']) delete env[key];
   return new Promise((resolve, reject) => {
     execFile(executable, args, { cwd, env, encoding: 'utf8', timeout: 180_000, maxBuffer: 16 * 1024 * 1024 },
       (error, stdout, stderr) => {
-        if (error) reject(commandFailure({ executable, args, error, stderr }));
+        if (error) reject(commandFailure({ executable, args, error, stdout, stderr }));
         else resolve(stdout);
       });
   });
@@ -304,10 +311,13 @@ async function audit(candidate: AuditCandidate): Promise<boolean> {
   return retryCompleted && failures.length === 0;
 }
 
-async function installWithPnpm({ packed, npm }: AuditCandidate, consumer: string): Promise<void> {
+async function installWithPnpm({ packed, packages, npm }: AuditCandidate, consumer: string): Promise<void> {
   assertNoAncestorModules({ consumer });
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
-  await command({ executable: 'pnpm', args: pnpmInstallArgs({ archive: packed.archive, scratch: npm.scratch }), cwd: consumer });
+  const args = pnpmInstallArgs({ archive: packed.archive, scratch: npm.scratch, ...npm.config });
+  await command({ executable: 'pnpm', args, cwd: consumer }, { extraEnv: pnpmEnv({ scratch: npm.scratch }) });
+  const installed = pnpmInstalledPackages({ lock: readFileSync(join(consumer, 'pnpm-lock.yaml'), 'utf8') });
+  assertLocalPackedSiblings({ consumer, installed, archives: packages });
 }
 
 /** Use the archive as an app would, from a fresh folder for each package manager. */
@@ -338,7 +348,7 @@ function npmConfig({ scratch }: { scratch: string }): Npm {
   const global = join(scratch, 'global.npmrc');
   for (const path of [user, global]) writeFileSync(path, '');
   // A fresh tree and lock can still resolve missing registry content from a shared npm cache.
-  return { scratch, args: [...isolatedNpmArgs({ user, global }), '--cache', join(scratch, 'npm-cache')] };
+  return { scratch, config: { user, global }, args: [...isolatedNpmArgs({ user, global }), '--cache', join(scratch, 'npm-cache')] };
 }
 
 async function packCandidates(

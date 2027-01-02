@@ -23,10 +23,29 @@ function readManifest(path: string): Manifest {
   return JSON.parse(readFileSync(path, 'utf8')) as Manifest;
 }
 
+function isMetaResolve(node: ts.Node): node is ts.CallExpression {
+  return ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+    && ts.isMetaProperty(node.expression.expression) && node.expression.name.text === 'resolve';
+}
+
+/** A package located with `import.meta.resolve('…')` is used without being imported, such as a program to run. */
+function resolvedNames(file: string, source: string): string[] {
+  if (!source.includes('import.meta.resolve')) return [];
+  const names: string[] = [];
+  function visit(node: ts.Node): void {
+    const [target] = isMetaResolve(node) ? node.arguments : [];
+    if (target && ts.isStringLiteralLike(target)) names.push(target.text);
+    ts.forEachChild(node, visit);
+  }
+  visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest));
+  return names;
+}
+
 function imports(file: string, cache: Map<string, string[]>): string[] {
   const previous = cache.get(file);
   if (previous) return previous;
-  const names = ts.preProcessFile(readFileSync(file, 'utf8'), true, true).importedFiles.map(item => item.fileName);
+  const source = readFileSync(file, 'utf8');
+  const names = [...ts.preProcessFile(source, true, true).importedFiles.map(item => item.fileName), ...resolvedNames(file, source)];
   cache.set(file, names);
   return names;
 }

@@ -1,3 +1,5 @@
+import { missingPackage } from '@jini-ai/core/optional-peer';
+import { PDF_TEXT_OPTIONS } from '@jini-ai/core/pdf-text-options';
 import { MediaValidationError } from '../../types.js';
 import { MAX_DOCUMENT_BYTES } from '../../document-ingress.js';
 import { DOCUMENT_CONTENT_TYPES } from '../../document-types.js';
@@ -37,16 +39,11 @@ async function loadUnpdfOnHostPdfJs(): Promise<UnpdfModule> {
     await import(PDFJS_WORKER);
   } catch (cause) {
     // Without `pdfjs-dist` the bundled copy is the only one. Any other failure is a broken install.
-    if (isMissingPdfJs(cause)) return unpdf;
+    if (missingPackage({ cause, packages: ['pdfjs-dist'] })) return unpdf;
     throw cause;
   }
   await unpdf.definePDFJSModule(() => import(PDFJS));
   return unpdf;
-}
-
-function isMissingPdfJs(cause: unknown): boolean {
-  const code = (cause as { code?: unknown } | null)?.code;
-  return (code === 'ERR_MODULE_NOT_FOUND' || code === 'MODULE_NOT_FOUND') && String((cause as Error).message).includes("'pdfjs-dist'");
 }
 
 function spaceBefore(text: string, separator: string): string {
@@ -123,8 +120,7 @@ export function createUnpdfDocumentTextExtractor(_required: Record<string, never
     const sdk = await loadDocumentTextModule<UnpdfModule>({ name: 'unpdf', load: loadModule ?? loadUnpdfOnHostPdfJs });
     try {
       // Copy: PDF.js can transfer/detach its input. Disable eval and external font/wasm fetches.
-      const pdf = await sdk.getDocumentProxy(Uint8Array.from(bytes), { isEvalSupported: false,
-        useSystemFonts: false, disableFontFace: true, useWorkerFetch: false, useWasm: false, maxImageSize: 0 });
+      const pdf = await sdk.getDocumentProxy(Uint8Array.from(bytes), { ...PDF_TEXT_OPTIONS, maxImageSize: 0 });
       return await readCancelablePdf({ pdf, limits, ...(signal ? { signal } : {}) });
     } catch (cause) {
       if (cause instanceof DocumentTextExtractionError) throw cause;

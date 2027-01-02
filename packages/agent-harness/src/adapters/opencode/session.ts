@@ -21,7 +21,8 @@ export interface OpenCodeImport {
 export async function importSession(target: OpenCodeImport, snapshot: OpenCodeSnapshot, signal: AbortSignal) {
   const file = join(target.home, `resume-${snapshot.info.id}.json`);
   // Rules saved with a chat would come after the person's configuration, which may also have changed since.
-  const { permission: _saved, ...info } = snapshot.info;
+  // JSON leaves out an undefined value.
+  const info = { ...snapshot.info, permission: undefined };
   await writeFile(file, JSON.stringify({ ...snapshot, info }), { mode: 0o600 });
   try {
     await promisify(execFile)(target.binary, ['import', file], { cwd: target.cwd, env: target.env, signal });
