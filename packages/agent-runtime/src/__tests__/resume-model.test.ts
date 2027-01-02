@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ResumedModelUnknownError, RuntimeSelectionError, type ModelDiscoveryContext } from '@jini-ai/core/contracts/agents';
-import { afterEach, describe, expect, it } from 'vitest';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { discoveryContext, offlineDiscoveryDeps } from '../defs/__tests__/discovery-fakes.js';
 import { readClaudeSessionModel } from '../defs/claude/session-model.js';
 import { readCodexSessionModel } from '../defs/codex/session-model.js';
@@ -24,9 +25,9 @@ function scratch(): string {
 }
 
 /** `listed` is what the CLI's model command prints; without it the command fails, as for a CLI that lists none. */
-function launcher(agentId: string, { listed, codexSessionStoreDir }: { listed?: string; codexSessionStoreDir?: string } = {}) {
+function launcher(agentId: string, { listed, codexSessionStoreDir, reportError }: { listed?: string; codexSessionStoreDir?: string; reportError?: () => boolean } = {}) {
   const state = createAgentRuntimeState({});
-  const offline = offlineDiscoveryDeps();
+  const offline = { ...offlineDiscoveryDeps(), ...(reportError ? { observability: { ...createNoopObservabilityPort({}), reportError } } : {}) };
   state.discoveryDeps = listed === undefined ? offline
     : { ...offline, process: { run: async () => ({ stdout: listed, stderr: '' }) } };
   const port = createAgentRuntimeBindings({ runtime: createNativeAgentRuntime({ env: {} }, { state }) }, codexSessionStoreDir ? { codexSessionStoreDir } : {});
@@ -135,11 +136,11 @@ describe('sessions the host saved no model for', () => {
     expect(await readCodexSessionModel({ sessionId, env: {} }, { sqliteHome })).toBeUndefined();
   });
 
-  it('reads nothing from an index that is missing, malformed or another shape', async () => {
+  it('reads nothing from a missing index, and rejects for one it cannot read', async () => {
     const sqliteHome = scratch();
     expect(await readCodexSessionModel({ sessionId, env: {} }, { sqliteHome: join(sqliteHome, 'missing') })).toBeUndefined();
     writeFileSync(join(sqliteHome, 'state_5.sqlite'), 'not a database');
-    expect(await readCodexSessionModel({ sessionId, env: {} }, { sqliteHome })).toBeUndefined();
+    await expect(readCodexSessionModel({ sessionId, env: {} }, { sqliteHome })).rejects.toThrow();
     writeIndex(sqliteHome, { version: 6, model: 'gpt-recorded' });
     expect(await readCodexSessionModel({ sessionId: 'not-a-session', env: {} }, { sqliteHome })).toBeUndefined();
     mkdirSync(join(sqliteHome, 'state_7.sqlite'));
@@ -188,6 +189,15 @@ describe('sessions the host saved no model for', () => {
     writeIndex(join(home, '.codex'), { model: 'gpt-recorded' });
     writeFileSync(join(home, 'big.toml'), '#'.repeat(1024 * 1024 + 1));
     symlinkSync(join(home, 'big.toml'), join(home, '.codex', 'config.toml'));
-    expect(await readCodexSessionModel({ sessionId, env: { HOME: home } })).toBeUndefined();
+    await expect(readCodexSessionModel({ sessionId, env: { HOME: home } })).rejects.toThrow('larger than expected');
+  });
+
+  it('reports a record it cannot read, then refuses as if there were none', async () => {
+    const codexSessionStoreDir = scratch();
+    mkdirSync(join(codexSessionStoreDir, 'sqlite'));
+    writeFileSync(join(codexSessionStoreDir, 'sqlite', 'state_5.sqlite'), 'not a database');
+    const reportError = vi.fn(() => true);
+    await expect(launcher('codex', { codexSessionStoreDir, reportError })({ resumeSessionId: sessionId })).rejects.toMatchObject({ code: 'AGENT_RESUMED_MODEL_UNKNOWN' });
+    expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ context: expect.objectContaining({ attributes: expect.objectContaining({ wanted: 'session-model' }) }) }));
   });
 });
