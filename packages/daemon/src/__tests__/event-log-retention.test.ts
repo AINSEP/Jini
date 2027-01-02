@@ -139,8 +139,12 @@ describe('createInMemoryEventLog — run cap', () => {
 
   it('maxRuns: null disables the cap', async () => {
     const log = createInMemoryEventLog({}, { scheduler: createFakeScheduler(), maxRuns: null });
-    for (let i = 0; i < 5; i += 1) await runToEnd(log, `r${i}`);
-    expect(await log.listRunIds({})).toHaveLength(5);
+    const ids = Array.from({ length: DEFAULT_MAX_EVENT_LOG_RUNS + 1 }, (_, i) => `r${i}`);
+    for (const runId of ids) await runToEnd(log, runId);
+    expect(await log.listRunIds({})).toEqual([...ids].sort());
+    expect(await log.replay({ runId: 'r0', afterCursor: '2' })).toMatchObject({
+      kind: 'ok', entries: [{ event: 'end', data: { status: 'succeeded' } }],
+    });
   });
 
   it('drop() cancels a pending compaction, and dropping an unknown run is a no-op', async () => {
