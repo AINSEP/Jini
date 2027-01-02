@@ -30,3 +30,13 @@ it('allows root export syntax changes and new subpaths without a changeset', () 
     name, published: { import: './index.js' }, candidate: { '.': './next.js', './new': './new.js' }, changesets: [],
   })).not.toThrow();
 });
+
+it('accepts a removal noted in the changelog section of the release, and no other section', () => {
+  const body = '- Moved `@jini-ai/ui/sketch-editor` and `./html-editor`.';
+  const check = (changelog: string) => assertDocumentedExportRemovals({
+    name, published, candidate, changesets: [], release: { changelog, version: '0.2.0' },
+  });
+  expect(() => check(`## 0.2.0\n\n${body}\n\n## 0.1.0\n\n- Older.\n`)).not.toThrow();
+  expect(() => check(`## 0.2.0\n\n- Newer.\n\n## 0.1.0\n\n${body}\n`)).toThrow('@jini-ai/ui/sketch-editor');
+  expect(() => check(`## 0.1.0\n\n${body}\n`)).toThrow('@jini-ai/ui/sketch-editor');
+});

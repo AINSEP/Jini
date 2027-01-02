@@ -10,8 +10,20 @@ function publicSubpaths(exports: unknown): string[] {
   return subpaths.filter(([, target]) => target !== null).map(([key]) => key);
 }
 
-function documentedPaths({ name, changesets }: { name: string; changesets: readonly string[] }): Set<string> {
+/** The body under `## <version>`, up to the next version heading. */
+function changelogSection({ changelog, version }: { changelog: string; version: string }): string {
+  const rows = changelog.split(/\r?\n/);
+  const start = rows.indexOf(`## ${version}`);
+  if (start === -1) return '';
+  const end = rows.findIndex((row, index) => index > start && row.startsWith('## '));
+  return rows.slice(start + 1, end === -1 ? undefined : end).join('\n');
+}
+
+function documentedPaths({ name, changesets, releaseNotes }: {
+  name: string; changesets: readonly string[]; releaseNotes: string;
+}): Set<string> {
   const paths = new Set<string>();
+  for (const reference of releaseNotes.matchAll(/`([^`\r\n]+)`/g)) paths.add(reference[1]!);
   for (const md of changesets) {
     if (!Object.hasOwn(parseChangesetBumps({ md }), name)) continue;
     const body = md.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
@@ -31,16 +43,18 @@ export class ReleaseExportRemovalError extends Error {
 }
 
 /** Compare npm's public entry names, not implementation paths or export conditions. */
-export function assertDocumentedExportRemovals({ name, published, candidate, expanded, changesets }: {
+export function assertDocumentedExportRemovals({ name, published, candidate, expanded, changesets, release }: {
   name: string; published: unknown; candidate: unknown; changesets: readonly string[];
   /** The candidate with its patterns written out, when `candidate` is a compact map. */
   expanded?: unknown;
+  /** Release prep folds changesets into the package changelog and deletes them, so its section for the version counts too. */
+  release?: { readonly changelog: string; readonly version: string } | undefined;
 }): void {
   // A published compact map names patterns; a published explicit map names subpaths. Keep both.
   const retained = new Set([...publicSubpaths(candidate), ...publicSubpaths(expanded)]);
   const removed = publicSubpaths(published).filter(path => !retained.has(path));
   if (removed.length === 0) return;
-  const documented = documentedPaths({ name, changesets });
+  const documented = documentedPaths({ name, changesets, releaseNotes: release ? changelogSection(release) : '' });
   const undocumented = removed.flatMap(path => {
     const specifier = path === '.' ? name : name + path.slice(1);
     return documented.has(path) || documented.has(specifier) ? [] : [specifier];
