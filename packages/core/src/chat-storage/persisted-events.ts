@@ -104,7 +104,8 @@ export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   if (value !== null && typeof value === 'object') {
     const object = value as Record<string, unknown>;
-    return `{${Object.keys(object).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(object[key])}`).join(',')}}`;
+    const fields = Object.keys(object).sort().map(key => JSON.stringify(key) + ':' + canonicalJson(object[key]));
+    return `{${fields.join(',')}}`;
   }
   return JSON.stringify(value) ?? 'null';
 }
@@ -366,7 +367,7 @@ function structuredCopies(events: readonly AgentEvent[]): StructuredCopies[] {
     if (isAttemptStart(event)) segments.push({ uses: new Map(), results: new Set() });
     const segment = segments.at(-1)!;
     if (event.kind === 'tool_use') segment.uses.set(event.id, event.name);
-    else if (event.kind === 'tool_result') segment.results.add(event.toolUseId);
+    if (event.kind === 'tool_result') segment.results.add(event.toolUseId);
   }
   return segments;
 }
@@ -472,7 +473,8 @@ function rebuiltEvents(line: string, copies: StructuredCopies): AgentEvent[] {
 function rebuiltResult(item: JsonRecord, id: string): AgentEvent {
   const isError = item.status !== 'completed';
   const { text, media } = mcpResultParts(item.result);
-  const content = isError ? mcpFailureText(item, text) : text || (media.length > 0 ? '' : JSON.stringify(item.result ?? ''));
+  const noText = media.length > 0 ? '' : JSON.stringify(item.result ?? '');
+  const content = isError ? mcpFailureText(item, text) : text || noText;
   return persistedEvent({ kind: 'tool_result', toolUseId: id, content, isError, ...(media.length > 0 ? { media } : {}) });
 }
 
@@ -572,9 +574,11 @@ function projectEvent(state: Projection, events: readonly AgentEvent[], index: n
  */
 export function persistedEvents(events: readonly AgentEvent[]): readonly AgentEvent[] {
   const state: Projection = { out: null, segment: 0 };
-  for (let index = 0; index < events.length; index++) {
+  let index = 0;
+  while (index < events.length) {
     if (isChunk(events[index])) index = projectRun(state, events, index);
     else projectEvent(state, events, index);
+    index++;
   }
   return state.out ?? events;
 }

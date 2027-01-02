@@ -3,7 +3,7 @@ import { validateDocumentIngress, type DocumentArchiveReaderPort } from '../../d
 import { DOCUMENT_CONTENT_TYPES } from '../../document-types.js';
 import { boundDocumentText, DocumentTextExtractionError, type DocumentTextExtractorPort } from '../../document-text.js';
 import { MediaValidationError } from '../../types.js';
-import { mammothText, WORD_TEXT_LIMITS, WordWorkerRefusal } from './mammoth-text.js';
+import { mammothText, WORD_TEXT_LIMITS, WordWorkerRefusal, type WordStopReason } from './mammoth-text.js';
 import { loadDocumentTextModule } from './optional-module.js';
 
 interface MammothModule {
@@ -25,15 +25,12 @@ async function wordTextReader(loadModule: (() => Promise<MammothImport>) | undef
   return async ({ buffer }) => (await sdk.extractRawText({ buffer })).value;
 }
 
-function wordFailureMessage(cause: unknown): string {
-  const reason = cause instanceof WordWorkerRefusal ? cause.reason : 'ended';
-  switch (reason) {
-    case 'time': return 'Word text extraction took too long and was stopped.';
-    case 'memory': return 'Word text extraction needed too much memory and was stopped.';
-    case 'size': return 'The Word document has more text than can be read.';
-    case 'ended': return 'Word text extraction failed; the file may be invalid or password-protected.';
-  }
-}
+const WORD_FAILURES: Readonly<Record<WordStopReason, string>> = {
+  time: 'Word text extraction took too long and was stopped.',
+  memory: 'Word text extraction needed too much memory and was stopped.',
+  size: 'The Word document has more text than can be read.',
+  ended: 'Word text extraction failed; the file may be invalid or password-protected.',
+};
 
 /** Optional DOCX adapter. Reuses ingress's 40 MiB expansion/entry/ratio/XML guards before parsing.
  * Mammoth parses the validated archive in a worker with a deadline and its own heap, as
@@ -64,7 +61,7 @@ export function createMammothDocumentTextExtractor({ archiveReader }: { archiveR
       signal?.throwIfAborted();
       return boundDocumentText({ text: value, maxCharacters: limits.maxCharacters });
     } catch (cause) {
-      throw new DocumentTextExtractionError({ code: 'DOCUMENT_TEXT_FAILED', message: wordFailureMessage(cause), cause });
+      throw new DocumentTextExtractionError({ code: 'DOCUMENT_TEXT_FAILED', message: WORD_FAILURES[cause instanceof WordWorkerRefusal ? cause.reason : 'ended'], cause });
     }
   } };
 }

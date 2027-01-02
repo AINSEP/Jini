@@ -101,7 +101,10 @@ export const REDACTION_RULES: readonly BuiltInRule[] = [
   },
   {
     kind: "auth_header",
-    pattern: /(\\?["'](?:set-)?cookie\\?["']\s{0,64},\s{0,64}(\\?["']))(?=[^\s=;,"'\\]{1,128}=(?![=>]))(?:[^\\"'\r\n]+|\\(?!["'])|(?!\2)["'])+/gi,
+    pattern: new RegExp(
+      String.raw`(\\?["'](?:set-)?cookie\\?["']\s{0,64},\s{0,64}(\\?["']))(?=[^\s=;,"'\\]{1,128}=(?![=>]))` +
+        String.raw`(?:[^\\"'\r\n]+|\\(?!["'])|(?!\2)["'])+`, "gi",
+    ),
     replacement: `$1[REDACTED:auth_header]`,
   },
   {
@@ -116,7 +119,11 @@ export const REDACTION_RULES: readonly BuiltInRule[] = [
     // The scheme stays outside the replacement, including suffixes after malformed prefixes.
     // The user may be empty (`redis://:pw@host`). The last form is a password holding a raw `/`, `?`
     // or `#`: a port is only digits, and the bounded length keeps each start cheap.
-    pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)(?:[^\s/@:#"'<>\x60,;]+(?::[^\s/?#"'<>\x60]*)?@|:[^\s/?#"'<>\x60]+@|[^\s/?@:#"'<>\x60,;]*:(?!\d{1,5}(?![^\s/?#"'<>]))[^\s@"'<>\x60]{1,256}@)/gi,
+    pattern: new RegExp(
+      String.raw`://(?<=\b[a-z][a-z0-9+.-]*://)(?!\[REDACTED)(?:[^\s/@:#"'<>\x60,;]+(?::[^\s/?#"'<>\x60]*)?@` +
+        String.raw`|:[^\s/?#"'<>\x60]+@` +
+        String.raw`|[^\s/?@:#"'<>\x60,;]*:(?!\d{1,5}(?![^\s/?#"'<>]))[^\s@"'<>\x60]{1,256}@)`, "gi",
+    ),
     replacement: "://[REDACTED:url_credentials]@",
   },
   // Scheme-relative and JSON-escaped addresses. A password is required, so a `//` comment that only
@@ -189,8 +196,32 @@ const globalPatterns = new WeakMap<RegExp, RegExp>();
 
 function globalPattern(pattern: RegExp): RegExp {
   let copy = globalPatterns.get(pattern);
-  if (!copy) globalPatterns.set(pattern, copy = new RegExp(pattern.source, withGlobalFlag(pattern.flags)));
+  if (!copy) {
+    copy = new RegExp(pattern.source, withGlobalFlag(pattern.flags));
+    globalPatterns.set(pattern, copy);
+  }
   return copy;
+}
+
+function applyRule({ text, rule }: { text: string; rule: RedactionRule | BuiltInRule }): SecretRedaction {
+  let redactions = 0;
+  const pattern = globalPattern(rule.pattern);
+  // Most rules find nothing in most strings, and a search costs far less than a replace that changes nothing.
+  pattern.lastIndex = 0;
+  if (!pattern.test(text)) return { text, redactions: 0 };
+  pattern.lastIndex = 0;
+  const mask = (...args: unknown[]): string => {
+    redactions += 1;
+    const match = args as readonly (string | undefined)[];
+    const { replacement } = rule;
+    // Built-ins only use numbered captures. An unmatched optional capture becomes empty.
+    return typeof replacement === "string"
+      ? replacement.replace(/\$(\d)/g, (_token, index: string) => match[Number(index)] ?? "")
+      : replacement({ match });
+  };
+  const within = "within" in rule ? rule.within : undefined;
+  const result = within ? text.replace(within, part => part.replace(pattern, mask)) : text.replace(pattern, mask);
+  return { text: result, redactions };
 }
 
 export function applyRedactionRules(
@@ -208,22 +239,9 @@ export function applyRedactionRules(
   };
   for (const rule of rules) {
     if ("needs" in rule && rule.needs && lacks(rule.needs)) continue;
-    const pattern = globalPattern(rule.pattern);
-    // Most rules find nothing in most strings, and a search costs far less than a replace that changes nothing.
-    pattern.lastIndex = 0;
-    if (!pattern.test(result)) continue;
-    pattern.lastIndex = 0;
-    const mask = (...args: unknown[]): string => {
-      redactions += 1;
-      const match = args as readonly (string | undefined)[];
-      const { replacement } = rule;
-      // Built-ins only use numbered captures. An unmatched optional capture becomes empty.
-      return typeof replacement === "string"
-        ? replacement.replace(/\$(\d)/g, (_token, index: string) => match[Number(index)] ?? "")
-        : replacement({ match });
-    };
-    const within = "within" in rule ? rule.within : undefined;
-    result = within ? result.replace(within, part => part.replace(pattern, mask)) : result.replace(pattern, mask);
+    const masked = applyRule({ text: result, rule });
+    result = masked.text;
+    redactions += masked.redactions;
   }
   return { text: result, redactions };
 }

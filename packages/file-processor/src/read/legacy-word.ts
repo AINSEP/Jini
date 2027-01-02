@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { reportMissingEngine } from '../base/optional-engine.js';
 import { FileProcessingError } from '../base/contracts.js';
-import { mammothText, runWordWorker, WordWorkerRefusal } from './mammoth-text.js';
+import { mammothText, runWordWorker, WordWorkerRefusal, type WordStopReason } from './mammoth-text.js';
 
 function invalid(): never {
   throw new FileProcessingError({ code: 'denied', message: 'The legacy Word file has an invalid OLE header or sector count.' });
@@ -47,12 +47,11 @@ export async function isolatedWordText(
   }
 }
 
-function stoppedError(stopped: WordWorkerRefusal, label: string): FileProcessingError {
-  const cause = stopped.cause === undefined ? {} : { cause: stopped.cause };
-  switch (stopped.reason) {
-    case 'time': return new FileProcessingError({ code: 'too_large', message: `${label} extraction exceeded its time limit.` });
-    case 'memory': return new FileProcessingError({ code: 'too_large', message: `${label} extraction exceeded its memory limit.`, ...cause });
-    case 'size': return new FileProcessingError({ code: 'too_large', message: `${label} text exceeds the output byte limit.` });
-    case 'ended': return new FileProcessingError({ code: 'denied', message: `${label} extraction stopped before returning text.` });
-  }
+const STOPPED: Readonly<Record<WordStopReason, string>> = {
+  time: 'extraction exceeded its time limit.', memory: 'extraction exceeded its memory limit.',
+  size: 'text exceeds the output byte limit.', ended: 'extraction stopped before returning text.',
+};
+
+function stoppedError({ reason, cause }: WordWorkerRefusal, label: string): FileProcessingError {
+  return new FileProcessingError({ code: reason === 'ended' ? 'denied' : 'too_large', message: `${label} ${STOPPED[reason]}`, ...(cause === undefined ? {} : { cause }) });
 }

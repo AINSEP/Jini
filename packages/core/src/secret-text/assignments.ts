@@ -58,7 +58,7 @@ function quotedAssignmentRules(keep: string, { start, flags, wrapped, within, ne
         (wrapped ? String.raw`(?!${keyBody}\3\s{0,8}:)` : "") + `${keep}(?:${character})+` +
         (within ? String.raw`(\3)?` : ""), flags,
     ),
-    replacement: `$1$2$3[REDACTED:labeled_secret]${within ? `$${closing}` : ""}`,
+    replacement: "$1$2$3[REDACTED:labeled_secret]" + (within ? `$${closing}` : ""),
     ...(within && { within }),
     ...(needs && { needs }),
   });
