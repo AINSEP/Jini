@@ -1,3 +1,4 @@
+import { exportWarnings } from '../ui/export-warnings.mjs';
 import { mountFileList } from '../ui/file-list.mjs';
 
 export default Object.freeze({
@@ -140,7 +141,7 @@ function refreshControls(controls, state, status, t) {
   for (const download of controls.downloads) download.disabled = fileActionsBlocked;
   controls.print.disabled = fileActionsBlocked;
   controls.importWord.disabled = fileActionsBlocked || pending;
-  status.textContent = editorStatus(state, t);
+  status.textContent = [editorStatus(state, t), ...state.exportWarnings.map(warning => t(warning))].filter(Boolean).join(' ');
 }
 
 function editorStatus({ incoming, snapshot, dirty }, t) {
@@ -151,7 +152,7 @@ function editorStatus({ incoming, snapshot, dirty }, t) {
 
 function mountDocument(context, hooks, target, snapshot, adapter) {
   const { root, signal, t, onLeaveSave, guardClose } = context;
-  const state = { snapshot, busy: false, writing: undefined, dirty: false, edits: 0, incoming: undefined };
+  const state = { snapshot, busy: false, writing: undefined, dirty: false, edits: 0, incoming: undefined, exportWarnings: [] };
   const frame = node(root, 'section', 'jini-office-docs jini-office-docs-embedded-document');
   const title = node(root, 'h2', 'jini-office-docs-title', snapshot.title);
   const status = node(root, 'p', 'jini-office-docs-status');
@@ -256,6 +257,7 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
 
   async function write(action) {
     state.busy = true;
+    state.exportWarnings = [];
     editor.setReadOnly?.(true);
     update();
     try {
@@ -282,9 +284,10 @@ function mountDocument(context, hooks, target, snapshot, adapter) {
     }
   }
 
-  function download(format) {
+  async function download(format) {
     if (!hooks.delivery) throw coded('missing-capability', 'The host has not connected file delivery.');
-    return hooks.docs.export({ ...revision(), format }).then(file => hooks.delivery.download(file, signal));
+    const file = await hooks.docs.export({ ...revision(), format });
+    state.exportWarnings = exportWarnings(file, await hooks.delivery.download(file, signal));
   }
 
   async function importWord(file) {

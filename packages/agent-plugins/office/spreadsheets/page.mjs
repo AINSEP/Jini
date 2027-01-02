@@ -3,6 +3,7 @@ import { mountSpreadsheetList } from './list.mjs';
 import { spreadsheetCopy } from "./copy.mjs";
 import { attachGrid } from './grid.mjs';
 import { renderPreview } from './preview.mjs';
+import { exportWarnings } from '../ui/export-warnings.mjs';
 
 function systemAppearance(root) {
   const document = root.ownerDocument;
@@ -20,10 +21,16 @@ function localeOverride(locale) {
 
 function actions({ root, state, bindings, target, change, save, loadLatest, report, signal, t }) {
   const update = patch => change(() => bindings.patch({ ...target, revision: state.snapshot.revision, patch }, signal));
-  const format = type => {
-    if (type === 'xlsx') showExportNotice(root, state.grid?.exportWarnings?.(), t);
-    return bindings.download({ ...target, revision: state.snapshot.revision, format: type,
+  let latest;
+  const format = async type => {
+    const own = type === 'xlsx' ? state.grid?.exportWarnings?.() : undefined;
+    const current = latest = {};
+    showExportNotice(root, exportWarnings(own), t);
+    const file = await bindings.download({ ...target, revision: state.snapshot.revision, format: type,
       ...(type === 'csv' && { sheet: state.grid?.activeSheet() ?? state.selection.current?.sheet }) }, signal);
+    // The notice speaks of the last export asked for, so a slower earlier one does not replace it.
+    if (current === latest && !signal.aborted) showExportNotice(root, exportWarnings(own, file), t);
+    return file;
   };
   const handlers = {
     accept: () => update({ op: 'accept' }),
@@ -44,12 +51,12 @@ function actions({ root, state, bindings, target, change, save, loadLatest, repo
   return { handlers, update };
 }
 
-/** Says, at the moment of export, what the XLSX file cannot keep. */
+/** Says, at the moment of export, what the file cannot keep. */
 function showExportNotice(root, warnings, t) {
   const notice = root.querySelector('[data-export-notice]');
   if (!notice) return;
-  notice.hidden = !warnings?.length;
-  notice.textContent = (warnings ?? []).map(t).join(' ');
+  notice.hidden = !warnings.length;
+  notice.textContent = warnings.map(warning => t(warning)).join(' ');
 }
 
 /** The menu row's actions: only what can run now, and host actions only when the host supplies them. */
