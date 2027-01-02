@@ -56,3 +56,17 @@ it('still refuses what OpenCode can not promise without a private folder', () =>
   expect(planRun({ def, policy: { nativeCapabilities: { userMcp: false } }, host: { isolationBlocked: true } })).toMatchObject({ verdict: 'ASK', keys: ['userMcp'] });
   expect(checkReadOnlyLaunch({ def })).toMatchObject({ supported: false });
 });
+
+it('keeps the other refusals of OpenCode when a switch it can limit is off', () => {
+  for (const def of [opencodeAgentDef, opencodeAcpAgentDef]) {
+    for (const rest of [{ cliParity: false, permissionMode: 'bypass' as const }, { cliParity: true, permissionMode: 'restricted' as const }]) {
+      expect(assessNativeToolPolicy({ def, policy: { nativeToolAccess: true, ...rest, nativeCapabilities: { ...allOn, shell: false } } }))
+        .toBe(`${def.name} can't run with this chat's CLI tool limits. Turn on 'Full CLI access' in gear → More settings → Agent permissions, or choose an available agent that supports these limits.`);
+    }
+  }
+});
+
+it('names only the switch OpenCode does not know when a known one is off too', () => {
+  const policy = { nativeCapabilities: JSON.parse('{"shell":false,"futureSwitch":false}') };
+  expect(assessNativeToolPolicy({ def: opencodeAgentDef, policy })).toMatch(/can't run with 'futureSwitch' off\. Turn it on/);
+});

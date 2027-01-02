@@ -61,11 +61,6 @@ function limitsSwitch(def: { limitsNativeCapabilities?: boolean }, policy: Nativ
   return def.limitsNativeCapabilities === true && policy.nativeToolAccess !== false && Object.hasOwn(NATIVE_CAPABILITY_LABELS, key);
 }
 
-function limitsEverySwitch(def: { limitsNativeCapabilities?: boolean }, policy: NativeToolPolicyInput): boolean {
-  const off = Object.entries(policy.nativeCapabilities ?? {}).filter(([, value]) => value === false);
-  return off.length > 0 && off.every(([key]) => limitsSwitch(def, policy, key));
-}
-
 /** The same fail-closed assessment at selection and spawn; no CLI-name allowlist.
  * Unknown explicit OFF switches stay blocked. O(c) over declared limits, without effects.
  */
@@ -73,9 +68,9 @@ export function assessNativeToolPolicy({ def, policy }: {
   def: { name: string; supportsNativeToolAccess?: boolean; limitsNativeCapabilities?: boolean; fullCliAccessOnly?: boolean };
   policy: NativeToolPolicyInput;
 }, _options: Record<string, never> = {}): string | null {
-  if (def.supportsNativeToolAccess === true || limitsEverySwitch(def, policy)) return null;
+  if (def.supportsNativeToolAccess === true) return null;
   const parity = policy.cliParity === true && policy.permissionMode === 'bypass' && policy.nativeToolAccess !== false;
-  const offSwitches = Object.entries(policy.nativeCapabilities ?? {}).filter(([, value]) => value === false).map(([key]) => key);
+  const offSwitches = Object.entries(policy.nativeCapabilities ?? {}).filter(([key, value]) => value === false && !limitsSwitch(def, policy, key)).map(([key]) => key);
   if ((policy.nativeToolAccess !== undefined && !parity) || offSwitches.length > 0) {
     return nativeToolPolicyRefusal({ cliName: def.name, offSwitches });
   }
