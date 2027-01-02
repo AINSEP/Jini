@@ -20,7 +20,8 @@ export function lineage(cwd: string): string[] {
   return parent === cwd ? [cwd] : [...lineage(parent), cwd];
 }
 
-function configDirectories(env: NodeJS.ProcessEnv, cwd: string | undefined): string[] {
+/** The folders OpenCode reads settings files from, lowest precedence first. Without `cwd`, none of a project's. */
+export function configDirectories(env: NodeJS.ProcessEnv, cwd: string | undefined): string[] {
   const home = env.HOME || env.USERPROFILE || homedir();
   const project = !cwd || ['true', '1'].includes(env.OPENCODE_DISABLE_PROJECT_CONFIG?.toLowerCase() ?? '')
     ? [] : lineage(cwd).map(directory => join(directory, '.opencode'));

@@ -9,13 +9,13 @@
  * keys the host did not pass on. Sign-ins stay out too: a copied refresh token would end the original.
  */
 import { channel } from 'node:diagnostics_channel';
-import { copyFile, lstat, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parse as parseYaml, stringify as stringifyYaml, YAMLParseError } from 'yaml';
 import { errorCodeOf } from '@jini-ai/core/primitives';
 import type { AgentConfigHomePolicy, NativeToolPolicyInput, RuntimeEnv } from '@jini-ai/core/contracts/agents';
-import { agentFiles, type OpenCodeAgentFile } from './config-directories.js';
+import { agentFiles, configDirectories, type OpenCodeAgentFile } from './config-directories.js';
 import { configPaths, readDocument } from './config-documents.js';
 
 type Document = Record<string, unknown>;
@@ -150,16 +150,53 @@ async function stageAgent({ name, path }: OpenCodeAgentFile, folder: string, pro
 }
 
 const exists = (path: string) => lstat(path).then(() => true, () => false);
+const isFolder = (path: string) => stat(path).then(entry => entry.isDirectory(), () => false);
+
+async function present(paths: readonly string[]): Promise<string[]> {
+  const found = await Promise.all(paths.map(exists));
+  return paths.filter((_path, index) => found[index]);
+}
+
+/** Whether these are folders to bring together. A skill is one folder, so the last one of a name stands. */
+async function combines(paths: readonly string[]): Promise<boolean> {
+  return paths.length > 1 && (await Promise.all(paths.map(isFolder))).every(Boolean)
+    && (await present(paths.map(path => join(path, 'SKILL.md')))).length === 0;
+}
+
+/** What each name in these folders stands for, in the folders' own order. */
+async function entriesByName(folders: readonly string[]): Promise<Map<string, string[]>> {
+  const entries = new Map<string, string[]>();
+  for (const folder of folders) {
+    const names = await readdir(folder).catch((error: unknown) => { passedOver(folder, error); return []; });
+    for (const name of names) entries.set(name, [...entries.get(name) ?? [], join(folder, name)]);
+  }
+  return entries;
+}
+
+/** Brings `paths`, lowest precedence first, to one place. Only folders that share a name are put together;
+ * what can not be brought is passed over, and the run goes on. */
+async function stageTogether(paths: readonly string[], target: string): Promise<void> {
+  if (await combines(paths)) {
+    await mkdir(target, { recursive: true, mode: 0o700 });
+    for (const [name, sources] of await entriesByName(paths)) await stageTogether(sources, join(target, name));
+    return;
+  }
+  const path = paths.at(-1)!;
+  await (await isFolder(path) ? symlink(path, target, 'junction') : copyFile(path, target)).catch((error: unknown) => passedOver(path, error));
+}
 
 /** Folders are linked, not copied: cleaning the private home removes the link and leaves them whole. */
-async function stageSettingsFiles({ env, home, folder, providers }: {
-  env: RuntimeEnv; home: string; folder: string; providers: Readonly<Record<string, unknown>>;
+async function stageSettingsFiles({ env, folder, providers }: {
+  env: RuntimeEnv; folder: string; providers: Readonly<Record<string, unknown>>;
 }): Promise<void> {
-  const own = join(env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode');
+  const directories = configDirectories(env, undefined);
   for (const name of SETTINGS_FOLDERS) {
-    if (await exists(join(own, name))) await symlink(join(own, name), join(folder, name), 'junction');
+    const own = await present(directories.map(directory => join(directory, name)));
+    if (own.length) await stageTogether(own, join(folder, name));
   }
-  if (await exists(join(own, RULES_FILE))) await copyFile(join(own, RULES_FILE), join(folder, RULES_FILE));
+  // OpenCode reads this file in one folder only: the one the environment names, where it names one.
+  const rules = await present([join(env.OPENCODE_CONFIG_DIR || directories[0]!, RULES_FILE)]);
+  if (rules.length) await stageTogether(rules, join(folder, RULES_FILE));
   const agents = await agentFiles(env, undefined).catch((error: unknown) => { passedOver('agent', error); return []; });
   for (const agent of agents) await stageAgent(agent, folder, providers).catch((error: unknown) => passedOver(agent.path, error));
 }
@@ -179,5 +216,5 @@ export async function stagePersonalConfig({ home: privateHome, hostEnv, policy, 
   const folder = join(privateHome, 'config', 'opencode');
   await mkdir(folder, { recursive: true, mode: 0o700 });
   await writeFile(join(folder, 'opencode.json'), JSON.stringify(brought), { mode: 0o600 });
-  if (settings) await stageSettingsFiles({ env: hostEnv, home, folder, providers });
+  if (settings) await stageSettingsFiles({ env: hostEnv, folder, providers });
 }

@@ -1,5 +1,5 @@
 /** What a private settings folder holds of the person's own OpenCode configuration. */
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { channel } from 'node:diagnostics_channel';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { AgentConfigHomePolicy, NativeCapabilities } from '@jini-ai/core/contracts/agents';
 import { isolatedOpenCodeEnv } from '../../env.js';
 import { stageConfigHome } from '../opencode/config-home.js';
+import { stagePersonalConfig } from '../opencode/personal-config.js';
 
 const TOKEN = 'fixture-token-7f3a';
 let person: string;
@@ -20,8 +21,8 @@ async function write(path: string, content: unknown) {
   await writeFile(settings(path), typeof content === 'string' ? content : JSON.stringify(content));
 }
 
-async function stage(nativeCapabilities: Partial<NativeCapabilities>, policy: Partial<AgentConfigHomePolicy> = {}) {
-  const home = await stageConfigHome({ hostEnv: { HOME: person },
+async function stage(nativeCapabilities: Partial<NativeCapabilities>, policy: Partial<AgentConfigHomePolicy> = {}, env: Record<string, string> = {}) {
+  const home = await stageConfigHome({ hostEnv: { HOME: person, ...env },
     policy: { permissionMode: 'bypass', openCodeIsolatedProviders: { admitted: {} }, nativeCapabilities, ...policy } });
   staged.push(home.home);
   const folder = join(home.home, 'config/opencode');
@@ -96,6 +97,62 @@ it('merges the person\'s files in OpenCode\'s own order', async () => {
   await write('config.json', { theme: 'first', instructions: ['a.md'], keybinds: { leader: 'x' } });
   await write('opencode.jsonc', '{ /* mine */ "theme": "last", "instructions": ["b.md"], "keybinds": { "quit": "q" } }');
   expect((await stage({ userSettings: true })).document).toEqual({ theme: 'last', instructions: ['a.md', 'b.md'], keybinds: { leader: 'x', quit: 'q' } });
+});
+
+/** What was said about parts passed over while `work` ran. */
+async function passedOver(work: () => Promise<unknown>): Promise<unknown[]> {
+  const published: unknown[] = [];
+  const listen = (message: unknown) => { published.push(message); };
+  const diagnostics = channel('jini.opencode.config');
+  diagnostics.subscribe(listen);
+  try { await work(); } finally { diagnostics.unsubscribe(listen); }
+  return published;
+}
+
+it('goes on without a rules file or a folder it can not bring in', async () => {
+  await write('AGENTS.md/not-a-file', '');
+  await symlink(join(person, 'gone'), settings('themes'));
+  await write('command/ship.md', 'Ship it.');
+  await write('skill/plan/SKILL.md', 'Plan');
+  const folder = join(person, 'private/config/opencode');
+  await mkdir(join(folder, 'command'), { recursive: true });
+  await mkdir(join(folder, 'AGENTS.md'), { recursive: true });
+  const published = await passedOver(() => stagePersonalConfig({ home: join(person, 'private'), hostEnv: { HOME: person }, providers: {},
+    policy: { permissionMode: 'bypass', nativeCapabilities: { userSettings: true } } }));
+  expect(await readFile(join(folder, 'skill/plan/SKILL.md'), 'utf8')).toBe('Plan');
+  expect(published).toMatchObject([{ file: 'command', code: 'EEXIST' }, { file: 'themes', code: 'ENOENT' }, { file: 'AGENTS.md', code: 'EEXIST' }]);
+  expect(JSON.stringify(published)).not.toContain(person);
+});
+
+it('brings settings files from every folder of the person, a later one winning', async () => {
+  const beside = (path: string) => `../../.opencode/${path}`;
+  const named = (path: string) => `../../named/${path}`;
+  await write('command/team/first.md', 'config');
+  await write('command/same.md', 'config');
+  await write(beside('command/team/second.md'), 'home');
+  await write(beside('command/same.md'), 'home');
+  await write(beside('commands/only.md'), 'home');
+  await write('skill/plan/SKILL.md', 'config');
+  await write('skill/plan/notes.md', 'config');
+  await write(beside('skill/plan/SKILL.md'), 'home');
+  await write(named('skill/plan/SKILL.md'), 'named');
+  await write(named('agent/helper.md'), 'named');
+  const { folder, home } = await stage({ userSettings: true }, {}, { OPENCODE_CONFIG_DIR: join(person, 'named') });
+  const text = (path: string) => readFile(join(folder, path), 'utf8');
+  expect(await Promise.all(['command/team/first.md', 'command/team/second.md', 'command/same.md', 'commands/only.md', 'skill/plan/SKILL.md', 'agent/helper.md'].map(text)))
+    .toEqual(['config', 'home', 'home', 'home', 'named', 'named']);
+  expect(await readdir(join(folder, 'skill/plan'))).toEqual(['SKILL.md']);
+  await rm(home, { recursive: true, force: true });
+  expect(await readFile(settings('command/team/first.md'), 'utf8')).toBe('config');
+  expect(await readFile(settings('skill/plan/SKILL.md'), 'utf8')).toBe('config');
+});
+
+it('takes the rules file from the folder OpenCode would read it in', async () => {
+  await write('AGENTS.md', 'config');
+  await write('../../named/AGENTS.md', 'named');
+  const rules = async (env: Record<string, string>) => readFile(join((await stage({ userSettings: true }, {}, env)).folder, 'AGENTS.md'), 'utf8');
+  expect(await rules({})).toBe('config');
+  expect(await rules({ OPENCODE_CONFIG_DIR: join(person, 'named') })).toBe('named');
 });
 
 it('goes on without a file it can not understand, and repeats none of its text', async () => {
