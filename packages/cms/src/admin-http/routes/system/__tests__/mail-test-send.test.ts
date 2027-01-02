@@ -87,8 +87,10 @@ describe("mailTestSendRoute", () => {
 
   it("uses the injected id generator when the click sent no requestId", async () => {
     const deps = makeDeps({ newRequestId: () => "from-the-host" });
-    await call(deps);
-    expect(deps.sent[0]?.ref).toBe("admin:principal-1:from-the-host");
+    await call(deps, { to: "ops@example.com" });
+    expect(deps.sent).toEqual([
+      { principalId: "principal-1", to: "ops@example.com", ref: "admin:principal-1:from-the-host" },
+    ]);
   });
 
   it.each(["short", "x".repeat(65), "has space!", 12345, null])("refuses requestId %j with a 400 before authorizing", async (requestId) => {
