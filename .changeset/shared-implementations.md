@@ -11,6 +11,7 @@
 "@jini-ai/integrations": patch
 "@jini-ai/theming": patch
 "@jini-ai/admin": patch
+"@jini-ai/agent-harness": patch
 ---
 
 Settings routes: HTTP Kit and CMS now share one resume rule, error table, stream header set and protected-namespace check from `@jini-ai/core/settings`. HTTP Kit's live stream accepts `afterRevision`, sends `settings-resume`, treats an empty `Last-Event-ID` as no position, survives a brief poll failure, and takes an optional `writeFence`. CMS settings routes answer 503 while settings cannot start, and fixed sentences instead of an error's own text.
@@ -26,3 +27,5 @@ Spreadsheets: saving and exporting an XLSX file run the same checks as opening i
 Images: slide pictures, generated images and theme pictures take their type from the shared signature check, so GIF, WebP and AVIF are no longer labelled JPEG or PNG.
 
 Widgets: admin and CMS share the media editor rules from `@jini-ai/core/media-content-rules`.
+
+Agent harness: effort checks, model details and OpenCode setup share one cached model catalog. A run still continues when the catalog cannot be loaded.

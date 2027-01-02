@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { prepareOpenCodeConfig } from '../../src/adapters/opencode/config.js';
 
-vi.mock('../../src/catalog.js', () => ({ fetchModelCatalog: async () => ({ anthropic: { models: {
+vi.mock('../../src/catalog.js', () => ({ sharedCatalog: async () => ({ anthropic: { models: {
   budget: { reasoning_options: [{ type: 'budget_tokens' }] },
   adaptive: { reasoning_options: [{ type: 'effort', values: ['high'] }] },
   plain: {},

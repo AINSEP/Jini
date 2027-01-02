@@ -1,33 +1,29 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import { abortable } from '@jini-ai/core/provider-entry';
-import { catalogEffortLevels, fetchModelCatalog, type ModelCatalog } from './catalog.js';
+import { cachedCatalog, catalogEffortLevels, sharedCatalog, type ModelCatalog } from './catalog.js';
 import type { AgentHarnessOptions } from './contracts.js';
 
 export type EffortOptions = AgentHarnessOptions & { loadCatalog: () => Promise<ModelCatalog> };
 
-const hour = 60 * 60_000;
 const retryDelay = 30_000;
 
-/** Share the download across turns. Cancelling one turn only stops its own wait. */
+/**
+ * The catalog for effort checks. It shares the one cached download with model details and lists, or caches a
+ * host's own loader the same way. A run continues without the catalog when it cannot be loaded, and for a
+ * moment later turns do not wait for it either.
+ * Share the download across turns. Cancelling one turn only stops its own wait.
+ */
 export function createEffortCatalog(load: (() => Promise<ModelCatalog>) | undefined, provider?: AgentHarnessOptions['provider']) {
   if (!load && provider === 'openai-compatible') return async () => ({});
-  let lastGood: ModelCatalog | undefined;
+  const cached = load ? cachedCatalog({ load, retryMs: retryDelay }) : sharedCatalog;
   let refreshAt = 0;
-  let pending: Promise<ModelCatalog> | undefined;
-
-  async function refresh() {
+  return async (): Promise<ModelCatalog> => {
+    if (Date.now() < refreshAt) return {};
     const catalog = await orFallback({
-      work: load ?? fetchModelCatalog, fallback: undefined, step: 'read model reasoning support',
+      work: cached, fallback: undefined, step: 'read model reasoning support',
     }, { observe: () => {} });
-    if (catalog) lastGood = catalog;
-    refreshAt = Date.now() + (catalog ? hour : retryDelay);
-    return lastGood ?? {};
-  }
-
-  return () => {
-    if (Date.now() < refreshAt) return Promise.resolve(lastGood ?? {});
-    pending ??= refresh().finally(() => { pending = undefined; });
-    return pending;
+    if (!catalog) refreshAt = Date.now() + retryDelay;
+    return catalog ?? {};
   };
 }
 
