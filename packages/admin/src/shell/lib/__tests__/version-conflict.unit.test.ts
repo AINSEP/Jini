@@ -11,6 +11,12 @@ describe("isVersionConflict", () => {
     expect(isVersionConflict({ error: new ApiError({ message: "stale", status: 409 }, { code: VERSION_CONFLICT_CODE }) })).toBe(true);
   });
 
+  it("is also true for the page-HTML route's own code for a stale expectedVersion", () => {
+    const error = new ApiError({ message: "page moved on", status: 409 }, { code: "CONCURRENT_EDIT" });
+    expect(isVersionConflict({ error })).toBe(true);
+    expect(readVersionConflict({ error, attemptedStatus: "published" })).toEqual({ expectedVersion: null, currentVersion: null, attemptedStatus: "published" });
+  });
+
   it.each([
     ["a code-less 409 (slug already taken)", new ApiError({ message: "slug 'x' already exists", status: 409 })],
     ["a 409 with another code", new ApiError({ message: "bound", status: 409 }, { code: "MENU_LOCATION_BOUND" })],

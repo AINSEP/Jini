@@ -80,6 +80,14 @@ describe("pageUpdateHtmlRoute", () => {
     expect(calls[1]).toEqual(["ensureHtmlFormat", { seedHtml: "<p>New</p>", expectedVersion: undefined }]);
   });
 
+  it("answers the version its own write produced, even if another save landed before the re-read", async () => {
+    const { deps } = makeDeps();
+    const build = deps.pagesHtmlStore;
+    deps.pagesHtmlStore = (scope) => ({ ...build(scope), capturedVersion: () => 5 });
+    deps.toAdminPageResponse = () => ({ dto: "p1", version: 6 });
+    expect(await run(deps, { html: "x", expectedVersion: 4 })).toEqual({ ok: true, value: { dto: "p1", version: 5 } });
+  });
+
   it("attaches the store's embed warnings only when there are some", async () => {
     expect(await run(makeDeps({ warnings: [{ code: "W" }] }).deps, { html: "x" })).toEqual({ ok: true, value: { dto: "p1", warnings: [{ code: "W" }] } });
     expect(await run(makeDeps({ warnings: [] }).deps, { html: "x" })).toEqual({ ok: true, value: { dto: "p1" } });

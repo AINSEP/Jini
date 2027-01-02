@@ -105,8 +105,8 @@ export function usePageEditorSave(input: ReturnType<typeof usePageEditorPreviewW
           readVersionConflict, isUnexpectedServerFailure, pagePartialSaveMessage,
           e,
           attemptedStatus: nextStatus,
-          form: { templateChoice },
-          setters: { setPage, setSlug, setStatus, setSavedTemplateChoice, setSaveConflict, setError },
+          form: { templateChoice, html: bodyHtml },
+          setters: { setPage, setSlug, setStatus, setSavedTemplateChoice, setSavedHtml, setSaveConflict, setError },
           t,
           locale,
         });

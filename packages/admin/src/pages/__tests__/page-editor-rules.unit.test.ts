@@ -330,3 +330,15 @@ it("states known versions independently rather than treating a partially populat
   expect(unknownBasis).toContain("the version you loaded");
   expect(unknownBasis).toContain("version 13");
 });
+
+it("pagePartialSaveMessage says the content is the half that was saved when publishing failed after it", () => {
+  expect(pagePartialSaveMessage({ t: ({ key }) => key, locale: "en", reason: new Error("slug taken"), savedPart: "html" }))
+    .toBe("The page content was saved, but the title, slug and status weren't. Your changes are still here — try again. (slug taken)");
+});
+
+it("buildPageSavePlan marks the HTML unchanged only when it is the stored body of an HTML page", () => {
+  const page = { bodyFormat: "html" as const, bodyHtml: "<p>a</p>", bodyJson: {}, version: 2 };
+  const form = { title: "T", slug: "t", status: "draft" as const, templateChoice: null, html: "<p>a</p>" };
+  expect(buildPageSavePlan({ page, form }).htmlUnchanged).toBe(true);
+  expect(buildPageSavePlan({ page, form: { ...form, html: "<p>b</p>" } })).not.toHaveProperty("htmlUnchanged");
+});

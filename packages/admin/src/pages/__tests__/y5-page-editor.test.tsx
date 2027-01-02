@@ -517,29 +517,48 @@ test("preserves the rejected publish intent and local draft when rereading for a
   const conflict = new Error("another operator saved first");
   binding.deps.readVersionConflict = ({ error, attemptedStatus }: Parameters<PageEditorDependencies["readVersionConflict"]>[0]) =>
     error === conflict ? { expectedVersion: 3, currentVersion: 8, attemptedStatus } : null;
-  vi.mocked(binding.port.updatePost).mockRejectedValueOnce(conflict);
+  vi.mocked(binding.port.updatePageHtml).mockRejectedValueOnce(conflict);
   const editor = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
   await waitFor(() => expect(editor.result.current.page).toEqual(editorPage));
   act(() => { editor.result.current.setTitle("Local headline"); editor.result.current.setHtml("<p>local copy</p>"); });
   await act(() => editor.result.current.save("published"));
   expect(editor.result.current.saveConflict).toEqual({ expectedVersion: 3, currentVersion: 8, attemptedStatus: "published" });
-  expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
+  // Publishing sends the HTML first, so the stale version is refused before the page can go live.
+  expect(binding.port.updatePageHtml).toHaveBeenCalledExactlyOnceWith({ id: "page-id", expectedVersion: 3, html: "<p>local copy</p>" });
+  expect(binding.port.updatePost).not.toHaveBeenCalled();
 
   vi.mocked(binding.port.getPage).mockRejectedValueOnce(new Error("read refused"));
   await act(() => editor.result.current.saveOverwritingConflict());
   expect(editor.result.current.error).toBe("could not re-read the current version — your changes are still here, try again");
   expect(editor.result.current.html).toBe("<p>local copy</p>");
-  expect(binding.port.updatePost).toHaveBeenCalledTimes(1);
+  expect(binding.port.updatePageHtml).toHaveBeenCalledTimes(1);
 
   binding.external({ ...editorPage, version: 8, title: "Remote headline", bodyHtml: "<p>remote copy</p>" });
   await act(() => editor.result.current.saveOverwritingConflict());
   expect(vi.mocked(binding.port.getPage).mock.lastCall).toEqual([{ routeSlug: "page-id" }]);
   expect(vi.mocked(binding.port.updatePost).mock.lastCall?.[0]).toMatchObject({
-    target: { id: "page-id" }, patch: { title: "Local headline", expectedVersion: 8, status: "published" },
+    target: { id: "page-id" }, patch: { title: "Local headline", expectedVersion: 9, status: "published" },
   });
-  expect(binding.port.updatePageHtml).toHaveBeenCalledWith({ id: "page-id", expectedVersion: 9, html: "<p>local copy</p>" });
+  expect(binding.port.updatePageHtml).toHaveBeenLastCalledWith({ id: "page-id", expectedVersion: 8, html: "<p>local copy</p>" });
   expect(editor.result.current.status).toBe("published");
   expect(editor.result.current.saveConflict).toBeNull();
+});
+
+test("a publish whose status write fails keeps the stored HTML as saved and the page a draft", async () => {
+  const binding = editorBinding();
+  vi.mocked(binding.port.updatePost).mockRejectedValueOnce(new Error("slug taken"));
+  const editor = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(editor.result.current.page).toEqual(editorPage));
+  act(() => { editor.result.current.setTitle("New headline"); editor.result.current.setHtml("<p>new</p>"); });
+  await act(() => editor.result.current.save("published"));
+  expect(editor.result.current.page).toMatchObject({ status: "draft", version: 4, bodyHtml: "<p>new</p>" });
+  expect(editor.result.current.status).toBe("draft");
+  expect(editor.result.current.title).toBe("New headline");
+  expect(editor.result.current.dirty).toBe(true);
+  expect(editor.result.current.error).toBe("The page content was saved, but the title, slug and status weren't. Your changes are still here — try again. (slug taken)");
+  await act(() => editor.result.current.save("published"));
+  expect(editor.result.current.page).toMatchObject({ status: "published", title: "New headline" });
+  expect(editor.result.current.error).toBeNull();
 });
 
 test("exposes a localized load error through the override binding, without hydrating stale route data", async () => {

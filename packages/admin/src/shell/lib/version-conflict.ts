@@ -14,6 +14,9 @@ import type { CreateAdminHttpPorts } from "./admin-http/request.js";
  * `createAdminHttp` ports already carry, so the classifier never imports a host error class.
  */
 
+/** The page-HTML write route's own code for the same refusal: its `expectedVersion` was stale. */
+const CONCURRENT_EDIT_CODE = "CONCURRENT_EDIT";
+
 /** The host's "is this caught value one of my request errors?" guard (its `createAdminHttp` port). */
 export type RequestErrorGuard<E extends AdminHttpError> = CreateAdminHttpPorts<E, string, string>["isRequestError"];
 
@@ -50,7 +53,8 @@ export function createVersionConflict<E extends AdminHttpError>(
    * @complexity Time/space: O(1).
    */
   function isVersionConflict(required: { error: unknown }, _optional: Record<string, never> = {}): required is { error: E } {
-    return isRequestError(required) && required.error.status === 409 && required.error.code === VERSION_CONFLICT_CODE;
+    return isRequestError(required) && required.error.status === 409
+      && (required.error.code === VERSION_CONFLICT_CODE || required.error.code === CONCURRENT_EDIT_CODE);
   }
 
   /**

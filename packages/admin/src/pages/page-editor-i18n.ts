@@ -68,6 +68,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "Se guardaron el título, el slug y el estado. El contenido de esta página usa el editor de documentos y aún no se puede editar aquí.",
     "failed to save page": "no se pudo guardar la página",
     "failed to delete page": "no se pudo eliminar la página",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "El contenido de la página se guardó, pero el título, el slug y el estado no. Tus cambios siguen aquí — inténtalo de nuevo.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "Se guardaron el título, el slug y el estado, pero no el contenido de la página. Tu contenido sigue aquí — pulsa Guardar para reintentarlo.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "Otra persona guardó esto mientras editabas: trabajabas a partir de la versión {baseVersion}, así que el guardado automático se ha pausado y nada de lo que escribas ahora se está almacenando. Tus cambios NO se guardaron y siguen aquí en el editor. Recarga para obtener su versión y reanudar el guardado automático; antes, copia lo que quieras conservar.",
@@ -84,6 +86,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "Judul, slug, dan status tersimpan. Konten halaman ini menggunakan editor dokumen dan belum bisa diedit di sini.",
     "failed to save page": "gagal menyimpan halaman",
     "failed to delete page": "gagal menghapus halaman",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "Konten halaman tersimpan, tetapi judul, slug, dan status tidak. Perubahan Anda masih ada di sini — coba lagi.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "Judul, slug, dan status tersimpan, tetapi konten halaman tidak. Konten Anda masih ada di sini — tekan Simpan untuk mencoba lagi.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "Orang lain menyimpan ini saat Anda sedang mengedit — Anda bekerja dari versi {baseVersion}, sehingga simpan otomatis dijeda dan apa pun yang Anda ketik sekarang tidak disimpan. Perubahan Anda BELUM disimpan, dan masih ada di editor. Muat ulang untuk mengambil versi mereka dan melanjutkan simpan otomatis; salin dulu apa pun yang ingin Anda simpan.",
@@ -100,6 +104,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "Titel, Slug und Status wurden gespeichert. Der Inhalt dieser Seite verwendet den Dokumenteditor und kann hier noch nicht bearbeitet werden.",
     "failed to save page": "Seite konnte nicht gespeichert werden",
     "failed to delete page": "Seite konnte nicht gelöscht werden",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "Der Seiteninhalt wurde gespeichert, Titel, Slug und Status jedoch nicht. Deine Änderungen sind noch hier — versuche es erneut.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "Titel, Slug und Status wurden gespeichert, der Seiteninhalt jedoch nicht. Dein Inhalt ist noch hier — klicke auf Speichern, um es erneut zu versuchen.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "Jemand anderes hat dies gespeichert, während du bearbeitet hast — deine Grundlage war Version {baseVersion}, daher ist das automatische Speichern pausiert und nichts, was du jetzt tippst, wird gespeichert. Deine Änderungen wurden NICHT gespeichert und sind noch hier im Editor. Lade neu, um deren Version zu übernehmen und das automatische Speichern fortzusetzen; kopiere vorher alles, was du behalten möchtest.",
@@ -116,6 +122,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "标题、slug 和状态已保存。此页面的内容使用文档编辑器，目前还不能在这里编辑。",
     "failed to save page": "页面保存失败",
     "failed to delete page": "页面删除失败",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "页面内容已保存，但标题、slug 和状态未保存。你的更改仍在这里 — 请重试。",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "标题、slug 和状态已保存，但页面内容未保存。你的内容仍在这里 — 请按“保存”重试。",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "在您编辑期间，其他人保存了此内容——您基于版本 {baseVersion} 进行编辑，因此自动保存已暂停，您现在输入的任何内容都不会被保存。您的更改尚未保存，仍保留在编辑器中。重新加载以获取对方的版本并恢复自动保存；请先复制您想保留的内容。",
@@ -132,6 +140,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "標題、slug 和狀態已儲存。此頁面的內容使用文件編輯器，目前還不能在這裡編輯。",
     "failed to save page": "頁面儲存失敗",
     "failed to delete page": "頁面刪除失敗",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "頁面內容已儲存，但標題、slug 和狀態未儲存。你的變更仍在這裡 — 請重試。",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "標題、slug 和狀態已儲存，但頁面內容未儲存。你的內容仍在這裡 — 請按「儲存」重試。",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "在您編輯期間，其他人儲存了此內容——您是以版本 {baseVersion} 為基礎編輯，因此自動儲存已暫停，您現在輸入的任何內容都不會被儲存。您的變更尚未儲存，仍保留在編輯器中。重新載入以取得對方的版本並恢復自動儲存；請先複製您想保留的內容。",
@@ -148,6 +158,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "Título, slug e status foram salvos. O conteúdo desta página usa o editor de documentos e ainda não pode ser editado aqui.",
     "failed to save page": "falha ao salvar a página",
     "failed to delete page": "falha ao excluir a página",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "O conteúdo da página foi salvo, mas o título, o slug e o status não. Suas alterações ainda estão aqui — tente novamente.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "Título, slug e status foram salvos, mas o conteúdo da página não. Seu conteúdo ainda está aqui — pressione Salvar para tentar novamente.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "Outra pessoa salvou isto enquanto você editava — você estava trabalhando com a versão {baseVersion}, então o salvamento automático foi pausado e nada do que você digitar agora está sendo armazenado. Suas alterações NÃO foram salvas e continuam aqui no editor. Recarregue para obter a versão dela e retomar o salvamento automático; antes, copie o que quiser manter.",
@@ -164,6 +176,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "Заголовок, slug и статус сохранены. Содержимое этой страницы использует редактор документов и пока не может редактироваться здесь.",
     "failed to save page": "не удалось сохранить страницу",
     "failed to delete page": "не удалось удалить страницу",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "Содержимое страницы сохранено, но заголовок, slug и статус — нет. Ваши изменения всё ещё здесь — попробуйте ещё раз.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "Заголовок, slug и статус сохранены, но содержимое страницы — нет. Ваш текст всё ещё здесь — нажмите «Сохранить», чтобы повторить попытку.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "Кто-то другой сохранил это, пока вы редактировали — вы работали с версией {baseVersion}, поэтому автосохранение приостановлено и ничего из того, что вы вводите сейчас, не сохраняется. Ваши изменения НЕ сохранены и всё ещё находятся в редакторе. Перезагрузите, чтобы получить их версию и возобновить автосохранение; сначала скопируйте всё, что хотите сохранить.",
@@ -180,6 +194,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "عنوان، slug و وضعیت ذخیره شدند. محتوای این صفحه از ویرایشگر سند استفاده می‌کند و هنوز نمی‌توان آن را اینجا ویرایش کرد.",
     "failed to save page": "ذخیرهٔ صفحه ناموفق بود",
     "failed to delete page": "حذف صفحه ناموفق بود",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "محتوای صفحه ذخیره شد، اما عنوان، slug و وضعیت ذخیره نشدند. تغییرات شما همچنان اینجاست — دوباره تلاش کنید.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "عنوان، slug و وضعیت ذخیره شدند، اما محتوای صفحه ذخیره نشد. محتوای شما همچنان اینجاست — برای تلاش دوباره روی «ذخیره» بزنید.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "شخص دیگری هنگام ویرایش شما این را ذخیره کرد — شما بر اساس نسخهٔ {baseVersion} کار می‌کردید، بنابراین ذخیرهٔ خودکار متوقف شده و هر چه اکنون تایپ کنید ذخیره نمی‌شود. تغییرات شما ذخیره نشده‌اند و هنوز اینجا در ویرایشگر هستند. برای دریافت نسخهٔ آن‌ها و ازسرگیری ذخیرهٔ خودکار، صفحه را دوباره بارگذاری کنید؛ ابتدا هر چه می‌خواهید نگه دارید کپی کنید.",
@@ -196,6 +212,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "تم حفظ العنوان والمعرف (slug) والحالة. يستخدم محتوى هذه الصفحة محرر المستندات ولا يمكن تحريره هنا بعد.",
     "failed to save page": "تعذّر حفظ الصفحة",
     "failed to delete page": "تعذّر حذف الصفحة",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "تم حفظ محتوى الصفحة، لكن لم يتم حفظ العنوان والمعرف (slug) والحالة. لا تزال تغييراتك هنا — حاول مرة أخرى.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "تم حفظ العنوان والمعرف (slug) والحالة، لكن لم يتم حفظ محتوى الصفحة. لا يزال المحتوى الخاص بك هنا — اضغط على حفظ لإعادة المحاولة.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "حفظ شخص آخر هذا أثناء تحريرك — كنت تعمل انطلاقًا من الإصدار {baseVersion}، لذا توقف الحفظ التلقائي ولن يُخزَّن أي شيء تكتبه الآن. لم تُحفَظ تغييراتك، وما زالت هنا في المحرر. أعد التحميل للحصول على إصدارهم واستئناف الحفظ التلقائي؛ وانسخ أولًا أي شيء تريد الاحتفاظ به.",
@@ -210,6 +228,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "This page does not exist.": "このページは存在しません。",
     Saved: "保存しました",
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "タイトル、スラッグ、ステータスを保存しました。このページの内容はドキュメントエディタを使用しており、まだここでは編集できません。",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "ページの内容は保存されましたが、タイトル、スラッグ、ステータスは保存されませんでした。変更内容はまだここにあります — もう一度お試しください。",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "タイトル、スラッグ、ステータスは保存されましたが、ページの内容は保存されませんでした。内容はまだここにあります — 「保存」を押してもう一度お試しください。",
     "failed to save page": "ページを保存できませんでした",
@@ -228,6 +248,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "제목, 슬러그, 상태가 저장되었습니다. 이 페이지의 내용은 문서 편집기를 사용하며 아직 여기서는 편집할 수 없습니다.",
     "failed to save page": "페이지를 저장하지 못했습니다",
     "failed to delete page": "페이지를 삭제하지 못했습니다",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "페이지 내용은 저장되었지만 제목, 슬러그, 상태는 저장되지 않았습니다. 변경 사항은 그대로 남아 있습니다 — 다시 시도하세요.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "제목, 슬러그, 상태는 저장되었지만 페이지 내용은 저장되지 않았습니다. 작성하신 내용은 그대로 남아 있습니다 — 다시 시도하려면 저장을 누르세요.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "편집하는 동안 다른 사람이 이 항목을 저장했습니다. 버전 {baseVersion}을(를) 기준으로 작업 중이었으므로 자동 저장이 일시 중지되었고 지금 입력하는 내용은 저장되지 않습니다. 변경 사항은 저장되지 않았으며 편집기에 그대로 남아 있습니다. 다시 불러와 상대방의 버전을 가져오고 자동 저장을 재개하세요. 유지하려는 내용은 먼저 복사하세요.",
@@ -244,6 +266,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "Tytuł, slug i status zostały zapisane. Treść tej strony korzysta z edytora dokumentów i nie można jej jeszcze edytować tutaj.",
     "failed to save page": "nie udało się zapisać strony",
     "failed to delete page": "nie udało się usunąć strony",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "Treść strony została zapisana, ale tytuł, slug i status nie. Twoje zmiany nadal tu są — spróbuj ponownie.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "Tytuł, slug i status zostały zapisane, ale treść strony nie. Twoja treść nadal tu jest — kliknij Zapisz, aby spróbować ponownie.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "Ktoś inny zapisał to podczas Twojej edycji — Twoja praca opierała się na wersji {baseVersion}, więc autozapis został wstrzymany i nic, co teraz wpiszesz, nie jest zapisywane. Twoje zmiany NIE zostały zapisane i nadal są tutaj w edytorze. Odśwież, aby pobrać ich wersję i wznowić autozapis; najpierw skopiuj wszystko, co chcesz zachować.",
@@ -260,6 +284,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "A cím, a slug és az állapot mentve lett. Ennek az oldalnak a tartalma a dokumentumszerkesztőt használja, és itt még nem szerkeszthető.",
     "failed to save page": "nem sikerült menteni az oldalt",
     "failed to delete page": "nem sikerült törölni az oldalt",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "Az oldal tartalma mentve lett, de a cím, a slug és az állapot nem. A módosításai továbbra is itt vannak — próbálja újra.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "A cím, a slug és az állapot mentve lett, de az oldal tartalma nem. A tartalma továbbra is itt van — az újrapróbálkozáshoz kattintson a Mentésre.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "Valaki más mentette ezt, miközben Ön szerkesztett — Ön a(z) {baseVersion}. verzióból dolgozott, ezért az automatikus mentés szünetel, és semmi, amit most begépel, nem kerül tárolásra. A módosításai NEM lettek mentve, és továbbra is itt vannak a szerkesztőben. Töltse újra az oldalt a másik verzió betöltéséhez és az automatikus mentés folytatásához; előbb másolja ki, amit meg szeretne tartani.",
@@ -276,6 +302,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "Le titre, le slug et le statut ont été enregistrés. Le contenu de cette page utilise l'éditeur de documents et ne peut pas encore être modifié ici.",
     "failed to save page": "échec de l'enregistrement de la page",
     "failed to delete page": "échec de la suppression de la page",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "Le contenu de la page a été enregistré, mais pas le titre, le slug ni le statut. Vos modifications sont toujours là — réessayez.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "Le titre, le slug et le statut ont été enregistrés, mais pas le contenu de la page. Votre contenu est toujours là — cliquez sur Enregistrer pour réessayer.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "Quelqu'un d'autre a enregistré ce contenu pendant que vous le modifiiez — vous travailliez à partir de la version {baseVersion}, donc l'enregistrement automatique est suspendu et rien de ce que vous saisissez maintenant n'est stocké. Vos modifications n'ont PAS été enregistrées et sont toujours ici dans l'éditeur. Rechargez pour récupérer leur version et reprendre l'enregistrement automatique ; copiez d'abord tout ce que vous souhaitez conserver.",
@@ -292,6 +320,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "Заголовок, slug і статус збережено. Вміст цієї сторінки використовує редактор документів і поки що не може редагуватися тут.",
     "failed to save page": "не вдалося зберегти сторінку",
     "failed to delete page": "не вдалося видалити сторінку",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "Вміст сторінки збережено, але заголовок, slug і статус — ні. Ваші зміни досі тут — спробуйте ще раз.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "Заголовок, slug і статус збережено, але вміст сторінки — ні. Ваш вміст досі тут — натисніть «Зберегти», щоб повторити спробу.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "Хтось інший зберіг це, поки ви редагували — ви працювали з версією {baseVersion}, тому автозбереження призупинено, і нічого з того, що ви вводите зараз, не зберігається. Ваші зміни НЕ збережено, і вони досі тут, у редакторі. Перезавантажте, щоб отримати їхню версію та відновити автозбереження; спершу скопіюйте все, що хочете зберегти.",
@@ -308,6 +338,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "Başlık, slug ve durum kaydedildi. Bu sayfanın içeriği belge düzenleyicisini kullanıyor ve henüz burada düzenlenemiyor.",
     "failed to save page": "sayfa kaydedilemedi",
     "failed to delete page": "sayfa silinemedi",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "Sayfa içeriği kaydedildi, ancak başlık, slug ve durum kaydedilmedi. Değişiklikleriniz hâlâ burada — tekrar deneyin.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "Başlık, slug ve durum kaydedildi, ancak sayfa içeriği kaydedilmedi. İçeriğiniz hâlâ burada — tekrar denemek için Kaydet'e basın.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "Siz düzenlerken başka biri bunu kaydetti — {baseVersion} sürümü üzerinden çalışıyordunuz, bu yüzden otomatik kaydetme duraklatıldı ve şimdi yazdığınız hiçbir şey kaydedilmiyor. Değişiklikleriniz KAYDEDİLMEDİ ve hâlâ burada, düzenleyicide. Onların sürümünü almak ve otomatik kaydetmeyi sürdürmek için yeniden yükleyin; önce saklamak istediğiniz her şeyi kopyalayın.",
@@ -324,6 +356,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "บันทึกชื่อเรื่อง สลัก และสถานะแล้ว เนื้อหาของหน้านี้ใช้ตัวแก้ไขเอกสารและยังไม่สามารถแก้ไขได้ที่นี่",
     "failed to save page": "บันทึกหน้าไม่สำเร็จ",
     "failed to delete page": "ลบหน้าไม่สำเร็จ",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "บันทึกเนื้อหาของหน้าแล้ว แต่ชื่อเรื่อง สลัก และสถานะยังไม่ถูกบันทึก การเปลี่ยนแปลงของคุณยังอยู่ที่นี่ — ลองอีกครั้ง",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "บันทึกชื่อเรื่อง สลัก และสถานะแล้ว แต่เนื้อหาของหน้ายังไม่ถูกบันทึก เนื้อหาของคุณยังอยู่ที่นี่ — กด บันทึก เพื่อลองอีกครั้ง",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "มีผู้อื่นบันทึกรายการนี้ขณะที่คุณกำลังแก้ไข — คุณทำงานจากเวอร์ชัน {baseVersion} การบันทึกอัตโนมัติจึงหยุดชั่วคราว และสิ่งที่คุณพิมพ์ตอนนี้จะไม่ถูกจัดเก็บ การเปลี่ยนแปลงของคุณยังไม่ได้บันทึก และยังอยู่ในตัวแก้ไข โหลดใหม่เพื่อรับเวอร์ชันของอีกฝ่ายและกลับมาบันทึกอัตโนมัติ คัดลอกสิ่งที่คุณต้องการเก็บไว้ก่อน",
@@ -340,6 +374,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "Titolo, slug e stato sono stati salvati. Il contenuto di questa pagina utilizza l'editor di documenti e non può ancora essere modificato qui.",
     "failed to save page": "impossibile salvare la pagina",
     "failed to delete page": "impossibile eliminare la pagina",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "Il contenuto della pagina è stato salvato, ma titolo, slug e stato no. Le tue modifiche sono ancora qui — riprova.",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "Titolo, slug e stato sono stati salvati, ma il contenuto della pagina no. Il tuo contenuto è ancora qui — premi Salva per riprovare.",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "Qualcun altro ha salvato questo contenuto mentre lo stavi modificando: stavi lavorando a partire dalla versione {baseVersion}, quindi il salvataggio automatico è in pausa e nulla di ciò che digiti ora viene memorizzato. Le tue modifiche NON sono state salvate e sono ancora qui nell'editor. Ricarica per ottenere la sua versione e riprendere il salvataggio automatico; prima copia tutto ciò che vuoi conservare.",
@@ -356,6 +392,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "शीर्षक, स्लग और स्थिति सहेज ली गई। इस पेज की सामग्री दस्तावेज़ संपादक का उपयोग करती है और अभी यहाँ संपादित नहीं की जा सकती।",
     "failed to save page": "पेज सहेजा नहीं जा सका",
     "failed to delete page": "पेज हटाया नहीं जा सका",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "पेज की सामग्री सहेज ली गई, लेकिन शीर्षक, स्लग और स्थिति नहीं सहेजी गई। आपके बदलाव अभी भी यहीं हैं — फिर से कोशिश करें।",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "शीर्षक, स्लग और स्थिति सहेज ली गई, लेकिन पेज की सामग्री नहीं सहेजी गई। आपकी सामग्री अभी भी यहीं है — फिर से कोशिश करने के लिए सहेजें दबाएँ।",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "आपके संपादन के दौरान किसी और ने इसे सहेज लिया — आप संस्करण {baseVersion} से काम कर रहे थे, इसलिए ऑटोसेव रुक गया है और अब आप जो भी टाइप करेंगे वह संग्रहीत नहीं होगा। आपके बदलाव सहेजे नहीं गए हैं, और वे अभी भी यहीं संपादक में हैं। उनका संस्करण पाने और ऑटोसेव फिर से शुरू करने के लिए रीलोड करें; जो कुछ रखना चाहते हैं उसे पहले कॉपी कर लें।",
@@ -372,6 +410,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "عنوان، سلگ اور اسٹیٹس محفوظ ہو گئے۔ اس صفحے کا مواد دستاویز ایڈیٹر استعمال کرتا ہے اور ابھی یہاں ترمیم نہیں کی جا سکتی۔",
     "failed to save page": "صفحہ محفوظ نہیں ہو سکا",
     "failed to delete page": "صفحہ حذف نہیں ہو سکا",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "صفحے کا مواد محفوظ ہو گیا، لیکن عنوان، سلگ اور اسٹیٹس محفوظ نہیں ہوئے۔ آپ کی تبدیلیاں اب بھی یہیں موجود ہیں — دوبارہ کوشش کریں۔",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "عنوان، سلگ اور اسٹیٹس محفوظ ہو گئے، لیکن صفحے کا مواد محفوظ نہیں ہوا۔ آپ کا مواد اب بھی یہیں موجود ہے — دوبارہ کوشش کرنے کے لیے محفوظ کریں دبائیں۔",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "آپ کی ترمیم کے دوران کسی اور نے اسے محفوظ کر لیا — آپ ورژن {baseVersion} سے کام کر رہے تھے، اس لیے خودکار محفوظ کاری رک گئی ہے اور اب آپ جو کچھ ٹائپ کریں گے وہ محفوظ نہیں ہو گا۔ آپ کی تبدیلیاں محفوظ نہیں ہوئیں، اور ابھی بھی یہیں ایڈیٹر میں ہیں۔ ان کا ورژن حاصل کرنے اور خودکار محفوظ کاری دوبارہ شروع کرنے کے لیے دوبارہ لوڈ کریں؛ جو کچھ رکھنا چاہتے ہیں پہلے اسے کاپی کر لیں۔",
@@ -388,6 +428,8 @@ const PAGE_EDITOR_HOOK_DICT: Record<string, Record<string, string>> = {
     "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.": "শিরোনাম, স্লাগ এবং স্ট্যাটাস সংরক্ষিত হয়েছে। এই পেজের বিষয়বস্তু ডকুমেন্ট এডিটর ব্যবহার করে এবং এখনও এখানে সম্পাদনা করা যায় না।",
     "failed to save page": "পেজ সংরক্ষণ করা যায়নি",
     "failed to delete page": "পেজ মুছে ফেলা যায়নি",
+    "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again.":
+      "পেজের বিষয়বস্তু সংরক্ষিত হয়েছে, কিন্তু শিরোনাম, স্লাগ এবং স্ট্যাটাস সংরক্ষিত হয়নি। আপনার পরিবর্তনগুলি এখনও এখানে আছে — আবার চেষ্টা করুন।",
     "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.":
       "শিরোনাম, স্লাগ এবং স্ট্যাটাস সংরক্ষিত হয়েছে, কিন্তু পেজের বিষয়বস্তু সংরক্ষিত হয়নি। আপনার বিষয়বস্তু এখনও এখানে আছে — আবার চেষ্টা করতে সংরক্ষণ করুন চাপুন।",
     "Someone else saved this while you were editing — you were working from version {baseVersion}, so autosaving has paused and nothing you type now is being stored. Your changes were NOT saved, and are still here in the editor. Reload to pick up their version and resume autosaving; copy anything you want to keep first.": "আপনি সম্পাদনা করার সময় অন্য কেউ এটি সংরক্ষণ করেছেন — আপনি সংস্করণ {baseVersion} থেকে কাজ করছিলেন, তাই স্বয়ংক্রিয় সংরক্ষণ থেমে আছে এবং এখন আপনি যা টাইপ করবেন তা সংরক্ষিত হবে না। আপনার পরিবর্তনগুলো সংরক্ষিত হয়নি, এবং এখনও এখানে সম্পাদকে আছে। তাদের সংস্করণ পেতে এবং স্বয়ংক্রিয় সংরক্ষণ আবার চালু করতে রিলোড করুন; যা রাখতে চান তা আগে কপি করে নিন।",

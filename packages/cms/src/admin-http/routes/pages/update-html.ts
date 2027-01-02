@@ -19,6 +19,8 @@ export interface PageHtmlStore {
   /** Checks a supplied client basis before capturing it or converting a doc Page to HTML. */
   ensureHtmlFormat(required: { seedHtml: string; expectedVersion?: number | undefined }): Promise<void>;
   write(required: { html: string }): Promise<void>;
+  /** The row version this store's last write produced (or last read), `null` before either. */
+  capturedVersion?(): number | null;
 }
 
 /** The host's plugin-export runtime, as far as this route reads it: one HTML validation per save. */
@@ -122,7 +124,10 @@ async function writePageHtml(
     // The row was deleted between the write and this read. Nothing was lost that the caller still
     // owns, but it must not be told the write succeeded against a live page.
     if (!updated) rejectRoute({ status: 404, error: `page '${input.pageId}' was not found`, code: "ENTRY_NOT_FOUND" });
-    const response = deps.toAdminPageResponse({ post: updated });
+    // The editor publishes against the version answered here. Another save can land between this
+    // write and the re-read, so answer the version this write produced: theirs must stay a conflict.
+    const written = store.capturedVersion?.() ?? null;
+    const response = { ...deps.toAdminPageResponse({ post: updated }), ...(written === null ? {} : { version: written }) };
     const warnings = store.embedWarnings?.() ?? [];
     return warnings.length ? { ...response, warnings } : response;
   } catch (err) {
