@@ -591,7 +591,6 @@
  "files packages/platform/src/mail/mail-status.ts": 1,
  "files packages/platform/src/process/supervisor-source.cjs": 1,
  "files packages/platform/src/secrets/__tests__/vault-contracts.typecheck.ts": 1,
- "files packages/plugins/src/host/manifest-types.ts": 1,
  "files packages/provider-plugins/src/__tests__/consent-contract-drift.typecheck.ts": 1,
  "files packages/provider-plugins/src/__tests__/observability-contract-drift.typecheck.ts": 1,
  "files packages/provider-plugins/src/charts-echarts/index.ts": 1,

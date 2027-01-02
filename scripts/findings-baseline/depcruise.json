@@ -826,7 +826,6 @@
  "no-orphans packages/file-processor/src/read/yauzl.d.ts -> packages/file-processor/src/read/yauzl.d.ts": 1,
  "no-orphans packages/integrations/src/media-providers/__tests__/partition-args.ts -> packages/integrations/src/media-providers/__tests__/partition-args.ts": 1,
  "no-orphans packages/platform/src/process/supervisor-source.cjs -> packages/platform/src/process/supervisor-source.cjs": 1,
- "no-orphans packages/plugins/src/host/manifest-types.ts -> packages/plugins/src/host/manifest-types.ts": 1,
  "no-orphans packages/provider-plugins/src/charts-echarts/index.ts -> packages/provider-plugins/src/charts-echarts/index.ts": 1,
  "no-orphans packages/provider-plugins/src/diagram-dagre/index.ts -> packages/provider-plugins/src/diagram-dagre/index.ts": 1,
  "no-orphans packages/rn-app-modules/src/notifications/react-native.host.d.ts -> packages/rn-app-modules/src/notifications/react-native.host.d.ts": 1,

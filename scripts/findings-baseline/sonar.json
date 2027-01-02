@@ -1234,7 +1234,6 @@
  "sonarjs/redundant-type-aliases packages/office/src/docs/types.ts": 1,
  "sonarjs/redundant-type-aliases packages/plugins/src/glue/manifest.ts": 2,
  "sonarjs/redundant-type-aliases packages/plugins/src/glue/ports.ts": 1,
- "sonarjs/redundant-type-aliases packages/plugins/src/host/manifest-types.ts": 1,
  "sonarjs/redundant-type-aliases packages/plugins/src/host/manifest.ts": 1,
  "sonarjs/redundant-type-aliases packages/ui/src/features/i18n/types.ts": 1,
  "sonarjs/redundant-type-aliases packages/ui/src/features/notifications/notifications-catalog.ts": 1,
