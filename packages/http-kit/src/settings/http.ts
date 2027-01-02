@@ -1,8 +1,6 @@
 import type { Request, Response } from "express";
 import {
-  AliasDepthExceededError, DefinitionInvalidError, DefinitionNotFoundError, DefinitionTombstonedError,
-  ForbiddenError, PrincipalNotFoundError, RenameRetypeConflictError, ScopeNotAllowedError,
-  SecretNotSupportedError, ValueValidationFailedError, type SettingScope,
+  SETTINGS_HTTP_ERRORS, settingsWriteFenceRefusal, type SettingScope,
   resolveTargetWorkspaceId, resolveUserLayerReadTarget, settingsWritePermission,
 } from "@jini-ai/core/settings";
 import { observed } from "@jini-ai/core/errors/idioms";
@@ -13,21 +11,12 @@ import { openSettingsChangeStream } from "./stream.js";
 import { failRequest, readValueMutation, resolvePrincipal, SETTING_SCOPES, unauthenticated, VALUE_MUTATION_REQUIRED,
   type ValueMutationOperation } from "./http-request.js";
 
+const E = SETTINGS_HTTP_ERRORS;
 const VALUE_ERRORS: readonly SettingsErrorMapping[] = [
-  { matches: (e) => e instanceof PrincipalNotFoundError, status: 404, code: "PRINCIPAL_NOT_FOUND", message: "The selected account could not be found." },
-  { matches: (e) => e instanceof DefinitionNotFoundError, status: 404, code: "DEFINITION_NOT_FOUND", message: "The requested setting could not be found." },
-  { matches: (e) => e instanceof DefinitionTombstonedError, status: 409, code: "DEFINITION_TOMBSTONED", message: "This setting has been retired." },
-  { matches: (e) => e instanceof ScopeNotAllowedError, status: 400, code: "SCOPE_NOT_ALLOWED", message: "Choose a scope supported by this setting." },
-  { matches: (e) => e instanceof ValueValidationFailedError, status: 400, code: "VALUE_VALIDATION_FAILED", message: "Enter a valid value for this setting." },
-  { matches: (e) => e instanceof ForbiddenError, status: 403, code: "FORBIDDEN", message: "You do not have permission to change this setting." },
+  E.principalNotFound, E.definitionNotFound, E.definitionTombstoned, E.scopeNotAllowed, E.valueValidationFailed, E.forbidden,
 ];
 const DEFINITION_ERRORS: readonly SettingsErrorMapping[] = [
-  { matches: (e) => e instanceof SecretNotSupportedError, status: 400, code: "SECRET_NOT_SUPPORTED", message: "Store the credential through the site's credential settings." },
-  { matches: (e) => e instanceof DefinitionInvalidError, status: 400, code: "DEFINITION_INVALID", message: "Correct the setting definition and try again." },
-  { matches: (e) => e instanceof RenameRetypeConflictError, status: 409, code: "RENAME_RETYPE_CONFLICT", message: "Reload the setting before changing its name or type." },
-  { matches: (e) => e instanceof AliasDepthExceededError, status: 409, code: "ALIAS_DEPTH_EXCEEDED", message: "Shorten the setting's alias chain and try again." },
-  { matches: (e) => e instanceof DefinitionTombstonedError, status: 409, code: "DEFINITION_TOMBSTONED", message: "This setting has been retired." },
-  { matches: (e) => e instanceof ForbiddenError, status: 403, code: "FORBIDDEN", message: "You do not have permission to change this setting." },
+  E.secretNotSupported, E.definitionInvalid, E.renameRetypeConflict, E.aliasDepthExceeded, E.definitionTombstoned, E.forbidden,
 ];
 const RESET_ERRORS = VALUE_ERRORS.filter((m) => m.code === "FORBIDDEN");
 function validation(res: Response, error: string): void {
@@ -46,7 +35,8 @@ interface RouteKit {
   readonly required: SettingsHttpRequired;
   readonly optional: SettingsHttpOptions;
   readonly state: { disposed: boolean; readonly streams: Set<() => void> };
-  wrap(handler: Handler, mappings?: readonly SettingsErrorMapping[]): (req: Request, res: Response) => Promise<void>;
+  /** `write` runs the host's write fence, when it passed one, before the handler reads the body. */
+  wrap(handler: Handler, mappings?: readonly SettingsErrorMapping[], options?: { write: boolean }): (req: Request, res: Response) => Promise<void>;
   check(res: Response, principalId: string, permission: string, entityType: string): Promise<boolean>;
   readTarget(res: Response, principalId: string, requestedPrincipalId: string | undefined):
     ReturnType<typeof resolveUserLayerReadTarget>;
@@ -66,11 +56,22 @@ async function requestPrincipal(
   }
 }
 
+/** Answer a write that reaches a host-protected namespace. Without a host fence every write passes. */
+async function refuseFencedWrite(
+  { req, res, workspaceId }: { req: Request; res: Response; workspaceId: string },
+  { writeFence }: SettingsHttpOptions = {},
+): Promise<boolean> {
+  if (!writeFence) return false;
+  const refusal = await settingsWriteFenceRefusal({ body: req.body, repo: writeFence.repo, workspaceId, writeFence });
+  if (refusal) res.status(refusal.status).json({ error: refusal.error, code: refusal.code });
+  return refusal !== null;
+}
+
 /** Shared request plumbing: disposal/workspace/auth gate, permission check, and user-layer read target. */
 function createRouteKit(required: SettingsHttpRequired, optional: SettingsHttpOptions): RouteKit {
   const { workspaceId, routes, permissions } = required;
   const state = { disposed: false, streams: new Set<() => void>() };
-  const wrap: RouteKit["wrap"] = (handler, mappings = []) => async (req, res) => {
+  const wrap: RouteKit["wrap"] = (handler, mappings = [], { write } = { write: false }) => async (req, res) => {
     if (state.disposed) { res.status(503).json({ error: "settings routes are disposed", code: "UNAVAILABLE" }); return; }
     if (String(req.params[routes.workspaceParam] ?? "") !== workspaceId) {
       res.status(404).json({ error: "workspace was not found" }); return;
@@ -78,6 +79,7 @@ function createRouteKit(required: SettingsHttpRequired, optional: SettingsHttpOp
     const principal = await requestPrincipal({ required, req, res }, optional);
     if (!principal) return;
     try {
+      if (write && await refuseFencedWrite({ req, res, workspaceId }, optional)) return;
       await handler(req, res, principal.id);
     } catch (error) {
       failRequest({ response: res, error, mappings }, optional);
@@ -139,7 +141,7 @@ function registerDefinitionWriteRoute(kit: RouteKit): void {
     const result = await service.definitions({ items, callerPrincipalId: principalId, authWorkspaceId: workspaceId });
     if ("unknownOp" in result) { validation(res, `unknown op '${result.unknownOp}'`); return; }
     res.json(result);
-  }, DEFINITION_ERRORS));
+  }, DEFINITION_ERRORS, { write: true }));
 }
 
 function registerValueRoutes(kit: RouteKit): void {
@@ -158,8 +160,8 @@ function registerValueRoutes(kit: RouteKit): void {
     const result = operation === "set" ? await service.set({ ...input, value: body.valueJson as JsonValue }) : await service.clear(input);
     res.json({ key: `${namespace}.${key}`, scope, value: "value" in result ? result.value : null, revisionSeq: result.revisionSeq });
   };
-  app.put(routes.value, wrap(mutate("set"), VALUE_ERRORS));
-  app.delete(routes.value, wrap(mutate("clear"), VALUE_ERRORS.filter((m) => m.code !== "VALUE_VALIDATION_FAILED")));
+  app.put(routes.value, wrap(mutate("set"), VALUE_ERRORS, { write: true }));
+  app.delete(routes.value, wrap(mutate("clear"), VALUE_ERRORS.filter((m) => m.code !== "VALUE_VALIDATION_FAILED"), { write: true }));
   app.post(routes.reset, wrap(async (req, res, callerPrincipalId) => {
     const body = bodyOf(req);
     const namespace = String(body.namespace ?? "");
@@ -170,7 +172,7 @@ function registerValueRoutes(kit: RouteKit): void {
     if (!await check(res, callerPrincipalId, permissions.reset[scope], "setting-namespace")) return;
     const result = await service.reset({ namespace, scope, workspaceId: target.workspaceId, callerPrincipalId, authWorkspaceId: workspaceId });
     res.json({ namespace, ...result });
-  }, RESET_ERRORS));
+  }, RESET_ERRORS, { write: true }));
 }
 
 function registerEventsRoute(kit: RouteKit): void {

@@ -52,7 +52,6 @@ it('publishes every isolated extraction entry with its browser or universal clas
     '@jini-ai/core': 'workspace:^',
     // A regular dependency: only core and protocol may be host-supplied without a layer exception.
     '@jini-ai/db': 'workspace:^',
-    '@jini-ai/observability': 'workspace:^',
     // Wave B: core's run-activity reads A2UI surface ids from protocol, so it is required (7b601411).
     '@jini-ai/protocol': 'workspace:^',
     // The default React attachment preview loads the CSV and TSV parser at runtime.

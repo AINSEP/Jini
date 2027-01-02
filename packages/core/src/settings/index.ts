@@ -86,6 +86,13 @@ export {
 } from "./change-feed.js";
 
 export {
+  type SettingsResumePoint, resolveSettingsResumePoint, latestVisibleSettingsSeq, buildSettingsResumeFrame,
+  advanceSettingsCursor, settingsStreamHeaders,
+} from "./change-stream.js";
+export { type SettingsWriteFence, touchesProtectedNamespaces, settingsWriteFenceRefusal } from "./protected-namespaces.js";
+export { SETTINGS_HTTP_ERRORS, SETTINGS_UNAVAILABLE_MESSAGE } from "./http-errors.js";
+
+export {
   type DefinitionOpRequestItem,
   type DefinitionOpContext,
   type DefinitionOpHandler,

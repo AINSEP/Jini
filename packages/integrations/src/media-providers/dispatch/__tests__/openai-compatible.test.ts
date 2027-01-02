@@ -66,6 +66,13 @@ describe('jsonPostInit', () => {
 });
 
 describe('sniffImageExt', () => {
+  it('recognises GIF and AVIF instead of naming them PNG', () => {
+    expect(sniffImageExt({ bytes: Buffer.from('GIF89a\x01\x00') })).toBe('.gif');
+    expect(sniffImageExt({ bytes: Buffer.from('\0\0\0\x14ftypavif\0\0\0\0mif1', 'latin1') })).toBe('.avif');
+    // A video or a PDF is not an image format this can name.
+    expect(sniffImageExt({ bytes: Buffer.from('\0\0\0\x10ftypmp42\0\0\0\0', 'latin1') })).toBe('.png');
+  });
+
   it('detects jpeg magic bytes', () => {
     expect(sniffImageExt({ bytes: Buffer.from([0xff, 0xd8, 0xff, 0x00]) })).toBe('.jpg');
   });

@@ -1,4 +1,5 @@
-import { drainRunEventFrames } from './run-event-frames.js';
+import { translateRunAgentPayload, type RunAgentPayload } from '@jini-ai/chat/core/run-events';
+import { readRunEvents, type RunEventEnvelope } from './run-event-frames.js';
 import { fetchWithTimeout } from '@jini-ai/platform/fetch-with-timeout';
 import { FETCH_TIMEOUT_MS } from '@jini-ai/core/net';
 import {
@@ -17,11 +18,6 @@ interface RunStatusWire {
 
 interface RunResponseWire {
   run: RunStatusWire;
-}
-
-interface RunProtocolEventWire {
-  kind: 'start' | 'agent' | 'stdout' | 'stderr' | 'error' | 'end';
-  payload: unknown;
 }
 
 interface PlaygroundContext {
@@ -88,7 +84,7 @@ async function readApiError(response: Response): Promise<Error> {
   }
 }
 
-export function toAgentEvent(event: RunProtocolEventWire, handlers: RunHandlers): AgentEvent | null {
+export function toAgentEvent(event: RunEventEnvelope, handlers: RunHandlers): AgentEvent | null {
   if (event.kind === 'stdout') {
     // AgentExecutor deliberately publishes raw child stdout for diagnostics
     // and also publishes the parsed, user-visible payload as `agent` events.
@@ -105,53 +101,20 @@ export function toAgentEvent(event: RunProtocolEventWire, handlers: RunHandlers)
   if (event.kind !== 'agent') return null;
 
   const payload = event.payload as Record<string, unknown>;
-  const convert = typeof payload.type === 'string' ? AGENT_EVENT_READERS.get(payload.type) : undefined;
-  const converted = convert?.(payload, handlers);
-  if (converted !== undefined) return converted;
-  return { kind: 'ext', name: typeof payload.type === 'string' ? payload.type : 'agent', data: payload };
-}
-
-type AgentPayloadReader = (payload: Record<string, unknown>, handlers: RunHandlers) => AgentEvent | null | undefined;
-const AGENT_EVENT_READERS = new Map<string, AgentPayloadReader>([
-  ['status', payload => {
-    if (typeof payload.label !== 'string') return undefined;
-    return { kind: 'status', label: payload.label, ...(typeof payload.detail === 'string' ? { detail: payload.detail } : {}) };
-  }],
-  ['text_delta', payload => typeof payload.delta === 'string' ? { kind: 'text', text: payload.delta } : undefined],
-  ['thinking_delta', payload => typeof payload.delta === 'string' ? { kind: 'thinking', text: payload.delta } : undefined],
-  ['tool_input_delta', (payload, handlers) => {
-    if (typeof payload.id !== 'string' || typeof payload.name !== 'string' || typeof payload.delta !== 'string') return undefined;
-    handlers.onToolInputDelta?.(payload.id, payload.name, payload.delta);
-    return null;
-  }],
-  ['tool_use', payload => {
-    if (typeof payload.id !== 'string' || typeof payload.name !== 'string') return undefined;
-    return { kind: 'tool_use', id: payload.id, name: payload.name, input: payload.input };
-  }],
-  ['tool_result', payload => {
-    if (typeof payload.toolUseId !== 'string' || typeof payload.content !== 'string') return undefined;
-    return { kind: 'tool_result', toolUseId: payload.toolUseId, content: payload.content, isError: payload.isError === true };
-  }],
-  ['usage', usageAgentEvent],
+  if (typeof payload.type !== 'string') return { kind: 'ext', name: 'agent', data: payload };
+  // The shared translation drops streamed tool input; this surface shows it while the call is prepared.
+  if (isToolInputDelta(payload)) handlers.onToolInputDelta?.(payload.id, payload.name, payload.delta);
+  // What the shared translation does for the two card events, and why a card needs it:
   // The card reads the bare resource block, not the `{type, resource}` wire envelope.
-  ['mcp-ui', payload => ({ kind: 'ext', name: 'mcp-ui', data: payload.resource })],
-  ['a2ui', payload => {
+  //
     // Unwrap `.message` here rather than letting the generic `ext` fallback below carry the whole
     // `{type, message}` envelope — `A2uiSurfaceCard` (registered against `ext-event-renderer-registry.ts`'s
     // 'a2ui' name) expects each event's `data` to already be one real `AgentToRendererMessage`.
-    return { kind: 'ext', name: 'a2ui', data: payload.message };
-  }],
-]);
+  return translateRunAgentPayload({ payload: payload as RunAgentPayload });
+}
 
-function usageAgentEvent(payload: Record<string, unknown>): AgentEvent {
-  const usage = payload.usage as { input_tokens?: unknown; output_tokens?: unknown } | undefined;
-  return {
-    kind: 'usage',
-    ...(typeof usage?.input_tokens === 'number' ? { inputTokens: usage.input_tokens } : {}),
-    ...(typeof usage?.output_tokens === 'number' ? { outputTokens: usage.output_tokens } : {}),
-    ...(typeof payload.costUsd === 'number' ? { costUsd: payload.costUsd } : {}),
-    ...(typeof payload.durationMs === 'number' ? { durationMs: payload.durationMs } : {}),
-  };
+function isToolInputDelta(payload: Record<string, unknown>): payload is { type: string; id: string; name: string; delta: string } {
+  return payload.type === 'tool_input_delta' && [payload.id, payload.name, payload.delta].every(value => typeof value === 'string');
 }
 
 async function streamRun(
@@ -169,27 +132,13 @@ async function streamRun(
   if (!response.body) throw new Error('The daemon returned an empty event stream');
 
   const events: AgentEvent[] = [];
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffered = '';
-  let reachedEnd = false;
-
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      buffered += decoder.decode(value, { stream: !done }).replaceAll('\r\n', '\n');
-      buffered = drainRunEventFrames({ buffered, onEvent: wireEvent => {
-        if (deliverRunEvent({ wireEvent: wireEvent as RunProtocolEventWire, events, handlers })) reachedEnd = true;
-      } });
-      if (done) break;
-    }
-    if (!reachedEnd && !signal?.aborted) throw new Error('The daemon event stream closed before the run ended');
-  } finally {
-    reader.releaseLock();
+  for await (const wireEvent of readRunEvents({ body: response.body })) {
+    if (deliverRunEvent({ wireEvent, events, handlers })) return;
   }
+  if (!signal?.aborted) throw new Error('The daemon event stream closed before the run ended');
 }
 
-function deliverRunEvent({ wireEvent, events, handlers }: { wireEvent: RunProtocolEventWire; events: AgentEvent[]; handlers: RunHandlers }): boolean {
+function deliverRunEvent({ wireEvent, events, handlers }: { wireEvent: RunEventEnvelope; events: AgentEvent[]; handlers: RunHandlers }): boolean {
   if (wireEvent.kind === 'error') {
     const payload = wireEvent.payload as { message?: unknown };
     handlers.onError(new Error(typeof payload.message === 'string' ? payload.message : 'The run failed'));

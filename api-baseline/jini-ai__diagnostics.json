@@ -126,7 +126,7 @@
    "createLogBuffer": "function:000d1394e9",
    "createRotatingLogFileSink": "function:500bcd3931",
    "createRotatingTextLogSink": "function:fa462d0137",
-   "createSqliteLogStore": "function:2142789525",
+   "createSqliteLogStore": "function:f5ff227210",
    "hostLogFields": "function:73168c942f",
    "installConsoleLogFile": "function:883545897c",
    "readLogFileEntries": "function:8f80f5eb78",

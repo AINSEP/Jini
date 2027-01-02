@@ -1,3 +1,4 @@
+import { escapeHtml } from '@jini-ai/core/text';
 /**
  * Generic, framework-free string splices for injecting markup into an HTML
  * document without a full parse/re-serialize round-trip. Shared by
@@ -6,11 +7,7 @@
 
 /** Escape a string for safe use inside a double-quoted HTML attribute value. */
 export function escapeHtmlAttribute({ value }: { value: string }, _optional: Record<string, never> = {}): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return escapeHtml({ text: value }, { context: 'attribute' });
 }
 
 /** Insert `payload` immediately after the opening `<head ...>` tag, or prepend if there is no `<head>`. */

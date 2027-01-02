@@ -1,4 +1,4 @@
-import { LABELED_SECRET_LABELS } from "./secrets-only-names.js";
+import { LABELED_SECRET_LABELS } from "./names.js";
 
 // Deep serialized values have an owner before the bare auth and assignment rules run.
 export const NOT_DEEP_QUOTED = String.raw`(?!\\{2,}["'])`;

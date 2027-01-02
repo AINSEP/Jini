@@ -1,3 +1,4 @@
+import { sniffBinaryMedia } from '@jini-ai/core/primitives';
 import { escapeHtml, slideDocument } from '../slides.js';
 import { drawnLibraryRefs } from './slide-html.js';
 import { defaultDeckStyle, type ChartData, type ChartType, type SlideContent, type SlideDeck } from '../slides.js';
@@ -129,7 +130,8 @@ export function createSlideDocuments({ assets, compileCss }: { assets: SlideAsse
     let pending = imageCache.get(reference);
     if (!pending) {
       pending = assets.image(reference).then((bytes) => {
-        const mime = bytes[0] === 0x89 && bytes[1] === 0x50 ? 'image/png' : 'image/jpeg';
+        const type = sniffBinaryMedia({ body: bytes });
+        const mime = type?.startsWith('image/') ? type : 'image/jpeg';
         return `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
       }).catch((error: unknown) => { imageCache.delete(reference); throw error; });
       if (imageCache.size >= 16) imageCache.delete(imageCache.keys().next().value!);

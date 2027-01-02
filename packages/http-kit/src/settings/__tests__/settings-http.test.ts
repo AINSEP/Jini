@@ -1,6 +1,6 @@
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { expect, test, vi } from "vitest";
-import { ForbiddenError, PrincipalNotFoundError, ValueValidationFailedError } from "@jini-ai/core/settings";
+import { ForbiddenError, InMemorySettingsRepo, PrincipalNotFoundError, ValueValidationFailedError } from "@jini-ai/core/settings";
 import { registerSettingsRoutes } from "../index.js";
 import { fixture } from "./settings-fixture.js";
 
@@ -136,4 +136,43 @@ test("reset, clear and definitions preserve success response envelopes", async (
   expect(clear.capture.jsonBody).toEqual({ key: "preferences.color", scope: "workspace", value: null, revisionSeq: 8 });
   const definitions = await f.invoke("POST", "/prefs/definitions", { body: { definitions: [] } });
   expect(definitions.capture.jsonBody).toEqual({ applied: [] });
+});
+
+// REGRESSION: a host had no way to keep generic writes out of a namespace with its own endpoint.
+test("a host write fence refuses fenced writes before the service, and is off when not passed", async () => {
+  const repo = new InMemorySettingsRepo();
+  await repo.saveDefinition({
+    settingId: "alias", version: 1, workspaceId: null, namespace: "core.legacy", key: "old", ownerKind: "core", ownerId: null,
+    schema: { type: "string" }, defaultValue: "x", scopes: 2, secret: false, coercionTag: null, createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z", status: "alias", aliasOfNamespace: "core.owner", aliasOfKey: "account",
+  });
+  await repo.saveDefinition({
+    settingId: "target", version: 1, workspaceId: null, namespace: "core.owner", key: "account", ownerKind: "core", ownerId: null,
+    schema: { type: "string" }, defaultValue: "x", scopes: 2, secret: false, coercionTag: null, createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z", status: "active", aliasOfNamespace: null, aliasOfKey: null,
+  });
+  const writeFence = {
+    repo, protected: { namespaces: ["core.owner"], error: "Use the owner screen." },
+    codeOwned: { namespaces: ["core.defaults"], code: "CODE_OWNED", error: "Set by the site's code." },
+  };
+  const forbidden = { error: "Use the owner screen.", code: "FORBIDDEN" };
+  const writes = [
+    ["PUT", "/prefs/value", { namespace: "core.owner", key: "account", scope: "workspace", valueJson: 1 }, 403, forbidden],
+    ["PUT", "/prefs/value", { namespace: "core.legacy", key: "old", scope: "workspace", valueJson: 1 }, 403, forbidden],
+    ["DELETE", "/prefs/value", { namespace: "core.owner", key: "account", scope: "workspace" }, 403, forbidden],
+    ["POST", "/prefs/reset", { namespace: "core.legacy", scope: "workspace" }, 403, forbidden],
+    ["POST", "/prefs/definitions", { definitions: [{ namespace: "x", key: "k", newNamespace: "core.owner" }] }, 403, forbidden],
+    ["POST", "/prefs/definitions", { definitions: [{ namespace: "core.defaults", key: "k" }] }, 400, { error: "Set by the site's code.", code: "CODE_OWNED" }],
+  ] as const;
+  for (const [method, path, body, status, answer] of writes) {
+    const fenced = fixture(); registerSettingsRoutes(fenced.deps, { writeFence });
+    const { capture } = await fenced.invoke(method, path, { body });
+    expect([capture.statusCode, capture.jsonBody]).toEqual([status, answer]);
+    for (const write of ["set", "clear", "reset", "definitions"] as const) expect(fenced.deps.service[write]).not.toHaveBeenCalled();
+    const open = fixture(); registerSettingsRoutes(open.deps);
+    expect((await open.invoke(method, path, { body })).capture.statusCode).toBe(200);
+  }
+  const unrelated = fixture(); registerSettingsRoutes(unrelated.deps, { writeFence });
+  const body = { namespace: "other", key: "k", scope: "workspace", valueJson: 1 };
+  expect((await unrelated.invoke("PUT", "/prefs/value", { body })).capture.statusCode).toBe(200);
 });

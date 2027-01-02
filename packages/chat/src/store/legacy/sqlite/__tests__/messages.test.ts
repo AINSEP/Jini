@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { insertConversation, getConversation } from '../conversations.js';
 import {
-  appendMessageAgentEvent, appendMessageStatusEvent, deleteMessage,
+  appendMessageAgentEvent, appendMessageStatusEvent, createMessageEventAppender, deleteMessage,
   getMessageTelemetryFinalizationState, listMessages, MessageConversationMismatchError, upsertMessage,
 } from '../messages.js';
 import { legacyFixture } from './legacy-fixture.js';
@@ -192,5 +192,60 @@ describe('legacy streamed events', () => {
     expect(listMessages({ db, conversationId: 'c' }).map(m => [m.attachments, m.runContext])).toEqual([[undefined, undefined]]);
     expect(appendMessageStatusEvent({ db, messageId: 'm', event: { label: 'Recovered', detail: 7 } })).toEqual([{ kind: 'status', label: 'Recovered' }]);
     expect(listMessages({ db, conversationId: 'c' }).map(m => m.events)).toEqual([[{ kind: 'status', label: 'Recovered' }]]);
+  });
+});
+
+// REGRESSION: this store masked user text but skipped the reply policy and stored events as streamed.
+describe('legacy storage preparation', () => {
+  const KEY = ['sk', 'x7Qp'.repeat(8)].join('-');
+  // Like a real policy, it recognises a value only once enough of it has arrived.
+  const redactAssistantReply = ({ text }: { text: string }) => text.replace(/sk-\w{8,}/g, '[gone]');
+  const stored = () => JSON.stringify(db.prepare('SELECT content, events_json FROM messages').all());
+  const longLine = { kind: 'raw', line: 'r'.repeat(5_000) };
+
+  it('applies the reply policy and the persisted event form on upsert', () => {
+    const events = [{ kind: 'text', text: `a ${KEY.slice(0, 9)}` }, { kind: 'text', text: KEY.slice(9) }, longLine];
+    upsertMessage({ db, conversationId: 'c', m: { id: 'm', role: 'assistant', content: `a ${KEY}`, events } }, { redactAssistantReply });
+    expect(listMessages({ db, conversationId: 'c' })[0]).toMatchObject({ content: 'a [gone]', events: [{ kind: 'text', text: 'a [gone]' }, { kind: 'raw' }] });
+    expect(stored()).toContain('truncated before persisting');
+  });
+
+  it('masks a value streamed in pieces, however it is split', () => {
+    upsertMessage({ db, conversationId: 'c', m: { id: 'm', role: 'assistant', content: '' } });
+    for (const size of [1, 5, 11, 20]) {
+      db.prepare("UPDATE messages SET content = '', events_json = NULL").run();
+      const append = createMessageEventAppender({ db, messageId: 'm' }, { redactAssistantReply });
+      const reply = `before ${KEY} after`;
+      for (let at = 0; at < reply.length; at += size) append({ event: { kind: 'text', text: reply.slice(at, at + size) } });
+      expect(listMessages({ db, conversationId: 'c' })[0]?.content).toBe('before [gone] after');
+      expect(stored()).not.toContain('x7Qp');
+    }
+  });
+
+  it('continues from what another writer stored, and repeats an adjacent event once', () => {
+    upsertMessage({ db, conversationId: 'c', m: { id: 'm', role: 'assistant', content: '' } });
+    const append = createMessageEventAppender({ db, messageId: 'm' }, { redactAssistantReply });
+    append({ event: { kind: 'text', text: 'one ' } });
+    appendMessageStatusEvent({ db, messageId: 'm', event: { label: 'Saved' } });
+    append({ event: { kind: 'text', text: 'two' } });
+    append({ event: { kind: 'text', text: 'two' } });
+    expect(listMessages({ db, conversationId: 'c' })[0]).toMatchObject({
+      content: 'one two', events: [{ kind: 'text', text: 'one ' }, { kind: 'status', label: 'Saved' }, { kind: 'text', text: 'two' }],
+    });
+  });
+
+  it('stores streamed events in the persisted form and still drops an adjacent repeat', () => {
+    upsertMessage({ db, conversationId: 'c', m: { id: 'm', role: 'assistant', content: '' } });
+    appendMessageAgentEvent({ db, messageId: 'm', event: longLine });
+    expect(appendMessageAgentEvent({ db, messageId: 'm', event: longLine })).toHaveLength(1);
+    expect(stored()).toContain('truncated before persisting');
+  });
+
+  it('reads and extends a row written before this step existed', () => {
+    upsertMessage({ db, conversationId: 'c', m: { id: 'm', role: 'assistant', content: 'old' } });
+    db.prepare('UPDATE messages SET events_json = ?').run(JSON.stringify([longLine, { kind: 'text', text: 'old' }]));
+    expect(listMessages({ db, conversationId: 'c' })[0]?.events).toEqual([longLine, { kind: 'text', text: 'old' }]);
+    appendMessageAgentEvent({ db, messageId: 'm', event: { kind: 'text', text: '!' } });
+    expect(listMessages({ db, conversationId: 'c' })[0]?.content).toBe('old!');
   });
 });

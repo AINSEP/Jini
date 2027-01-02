@@ -1,5 +1,6 @@
 import type { getDocumentProxy, getResolvedPDFJS } from 'unpdf';
 
+import { PDF_TEXT_OPTIONS } from '@jini-ai/core/pdf-text-options';
 import { observed } from '@jini-ai/core/errors/idioms';
 import { FileProcessingError, type FileExtractor, type FileReadLimits } from '../base/contracts.js';
 import { nextPage, requireWithin } from '../base/limits.js';
@@ -176,7 +177,7 @@ async function openPdf(bytes: Uint8Array, layout: boolean): Promise<Pdf> {
   try {
     // PDF.js can transfer its input. Disable XFA and external font/Wasm fetches.
     return await getDocumentProxy(Uint8Array.from(bytes), {
-      enableXfa: false, verbosity: 0, useSystemFonts: false, disableFontFace: true, useWorkerFetch: false, useWasm: false,
+      ...PDF_TEXT_OPTIONS, verbosity: 0,
       // Layout inspects bounded image operators, while ordinary text extraction skips images.
       maxImageSize: layout ? 16_777_216 : 0,
     });

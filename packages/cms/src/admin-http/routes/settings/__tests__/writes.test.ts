@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   AliasDepthExceededError, DefinitionInvalidError, DefinitionNotFoundError, DefinitionTombstonedError, ForbiddenError, PrincipalNotFoundError,
   RenameRetypeConflictError, ScopeNotAllowedError, SecretNotSupportedError, ValueValidationFailedError,
-  type SettingsWriteServiceDeps,
+  SETTINGS_HTTP_ERRORS, type SettingsWriteServiceDeps,
 } from "@jini-ai/core/settings";
 
 import { settingsSetRoute } from "../set.js";
@@ -11,6 +11,9 @@ import { settingsClearRoute } from "../clear.js";
 import { settingsResetRoute } from "../reset.js";
 import { settingsRegisterDefinitionsRoute } from "../register-definitions.js";
 import { FENCE, PRINCIPAL, baseDeps, invoke, recordingAuthorize, refusalOf } from "./helpers.js";
+
+/** The one sentence a caller reads for a refused write, whatever the error said. */
+const sentence = (code: string) => Object.values(SETTINGS_HTTP_ERRORS).find((rung) => rung.code === code)?.message;
 
 const BASE = "/api/admin/v1/workspaces/:workspaceId/settings";
 
@@ -56,7 +59,7 @@ describe("settings write specs", () => {
   /** A recording reporter: a typed settings refusal must record nothing. */
   const recording = () => createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
 
-it("PUT value / DELETE value / POST reset / POST definitions: every mapped domain error keeps status, code and its own message with no incident; unmapped rethrown", async () => {
+it("PUT value / DELETE value / POST reset / POST definitions: every mapped domain error keeps status and code and answers the shared fixed sentence with no incident; unmapped rethrown", async () => {
     const table: Array<[typeof settingsSetRoute | typeof settingsClearRoute | typeof settingsResetRoute, unknown, Array<[new (m: string, ...rest: string[]) => Error, number, string]>]> = [
       [settingsSetRoute, { namespace: "n", key: "k", scope: "global", valueJson: 1 }, [[PrincipalNotFoundError, 404, "PRINCIPAL_NOT_FOUND"], [DefinitionNotFoundError, 404, "DEFINITION_NOT_FOUND"], [DefinitionTombstonedError, 409, "DEFINITION_TOMBSTONED"], [ScopeNotAllowedError, 400, "SCOPE_NOT_ALLOWED"], [ValueValidationFailedError, 400, "VALUE_VALIDATION_FAILED"], [ForbiddenError, 403, "FORBIDDEN"]]],
       [settingsClearRoute, { namespace: "n", key: "k", scope: "global" }, [[PrincipalNotFoundError, 404, "PRINCIPAL_NOT_FOUND"], [DefinitionNotFoundError, 404, "DEFINITION_NOT_FOUND"], [DefinitionTombstonedError, 409, "DEFINITION_TOMBSTONED"], [ScopeNotAllowedError, 400, "SCOPE_NOT_ALLOWED"], [ForbiddenError, 403, "FORBIDDEN"]]],
@@ -67,7 +70,8 @@ it("PUT value / DELETE value / POST reset / POST definitions: every mapped domai
       for (const [ErrorClass, status, code] of rungs) {
         const { deps } = writeDeps({ fail: new (ErrorClass as new (m: string) => Error)("domain says no") });
         const refusal = await refusalOf(() => invoke(route as typeof settingsSetRoute, { deps, body, reporter }));
-        expect(refusal).toEqual({ status, body: { error: "domain says no", code } });
+        expect(refusal).toEqual({ status, body: { error: sentence(code), code } });
+        expect(JSON.stringify(refusal)).not.toContain("domain says no");
         expect(JSON.stringify(refusal)).not.toContain("ERR-");
       }
       const { deps } = writeDeps({ fail: new Error("private backend") });
@@ -111,10 +115,10 @@ it("PUT value / DELETE value / POST reset / POST definitions: every mapped domai
     expect(auth.calls).toEqual([{ permission: "settings.definitions.manage", entityType: "setting-definition" }]);
     const { reporter, reports } = recording();
     expect(await refusalOf(() => invoke(settingsRegisterDefinitionsRoute, { deps, body: { definitions: [] }, reporter })))
-      .toEqual({ status: 400, body: { error: "no secrets", code: "SECRET_NOT_SUPPORTED" } });
+      .toEqual({ status: 400, body: { error: sentence("SECRET_NOT_SUPPORTED"), code: "SECRET_NOT_SUPPORTED" } });
     for (const [ErrorClass, status, code] of [[DefinitionInvalidError, 400, "DEFINITION_INVALID"], [RenameRetypeConflictError, 409, "RENAME_RETYPE_CONFLICT"], [AliasDepthExceededError, 409, "ALIAS_DEPTH_EXCEEDED"], [DefinitionTombstonedError, 409, "DEFINITION_TOMBSTONED"], [ForbiddenError, 403, "FORBIDDEN"]] as const) {
       const failing = { ...baseDeps(), writeServiceDeps: (() => { throw new ErrorClass("m"); }) as never };
-      expect(await refusalOf(() => invoke(settingsRegisterDefinitionsRoute, { deps: failing, body: { definitions: [] }, reporter }))).toEqual({ status, body: { error: "m", code } });
+      expect(await refusalOf(() => invoke(settingsRegisterDefinitionsRoute, { deps: failing, body: { definitions: [] }, reporter }))).toEqual({ status, body: { error: sentence(code), code } });
     }
     expect(reports).toHaveLength(0);
     const ok = { ...baseDeps(), writeServiceDeps: (() => ({})) as never };
@@ -289,6 +293,6 @@ it.each(["constructor", "__proto__", "toString"])("POST definitions refuses prot
 it("POST definitions forwards missing namespace and key to ledger validation", async () => {
   const deps = ledgerDeps();
   expect(await refusalOf(() => invoke(settingsRegisterDefinitionsRoute, { deps, body: { definitions: [{ ownerKind: "core", schemaJson: { type: "string" }, defaultJson: "x", scopes: 2 }] } })))
-    .toMatchObject({ status: 400, body: { code: "DEFINITION_INVALID", error: expect.stringMatching(/namespace/i) } });
+    .toMatchObject({ status: 400, body: { code: "DEFINITION_INVALID", error: sentence("DEFINITION_INVALID") } });
   expect(await deps.settingsRepo.maxRevisionSeq()).toBe(0);
 });

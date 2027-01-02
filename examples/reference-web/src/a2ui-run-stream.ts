@@ -1,4 +1,4 @@
-import { drainRunEventFrames, type RunEventEnvelope } from './run-event-frames.js';
+import { readRunEvents, type RunEventEnvelope } from './run-event-frames.js';
 
 interface StreamCallbacks {
   onA2uiMessage: (message: unknown) => void;
@@ -15,24 +15,10 @@ export async function streamA2uiRun({ runId, callbacks, signal, fetch }: { runId
   if (!response.ok) throw new Error(`daemon returned ${response.status} for the A2UI Lab run's event stream`);
   if (!response.body) throw new Error('the daemon returned an empty event stream');
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffered = '';
-  let reachedEnd = false;
-
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      buffered += decoder.decode(value, { stream: !done }).replaceAll('\r\n', '\n');
-      buffered = drainRunEventFrames({ buffered, onEvent: event => {
-        if (deliverA2uiEvent({ event, callbacks })) reachedEnd = true;
-      } });
-      if (done) break;
-    }
-    if (!reachedEnd && !signal.aborted) throw new Error('the A2UI Lab event stream closed before the run ended');
-  } finally {
-    reader.releaseLock();
+  for await (const event of readRunEvents({ body: response.body })) {
+    if (deliverA2uiEvent({ event, callbacks })) return;
   }
+  if (!signal.aborted) throw new Error('the A2UI Lab event stream closed before the run ended');
 }
 
 function deliverA2uiEvent({ event, callbacks }: { event: RunEventEnvelope; callbacks: StreamCallbacks }): boolean {

@@ -188,4 +188,37 @@ describe('toAgentEvent', () => {
       ),
     ).toEqual({ kind: 'raw', line: 'authentication warning' });
   });
+
+  // REGRESSION: this translation was a second copy and dropped the fields below.
+  it('keeps usage, tool-call and tool-result details', () => {
+    const translate = (payload: Record<string, unknown>) => toAgentEvent({ kind: 'agent', payload }, handlers);
+    expect(translate({ type: 'usage', usage: { input_tokens: 1, output_tokens: 2, total_tokens: 3 }, costUsd: 0.1, stopReason: 'end', includesEarlierTurns: true }))
+      .toEqual({ kind: 'usage', inputTokens: 1, outputTokens: 2, totalTokens: 3, costUsd: 0.1, stopReason: 'end', includesEarlierTurns: true });
+    expect(translate({ type: 'tool_use', id: 't2', name: 'search', input: {}, retryOf: 't1', toolOrigin: 'bridge' }))
+      .toEqual({ kind: 'tool_use', id: 't2', name: 'search', input: {}, retryOf: 't1', toolOrigin: 'bridge' });
+    expect(translate({ type: 'tool_result', toolUseId: 't2', content: '', outcome: 'unknown', media: [{ type: 'image' }] }))
+      .toEqual({ kind: 'tool_result', toolUseId: 't2', content: '', isError: false, outcome: 'unknown', media: [{ type: 'image' }] });
+  });
+
+  it('reports streamed tool input to the handler without an event', () => {
+    const onToolInputDelta = vi.fn();
+    expect(toAgentEvent({ kind: 'agent', payload: { type: 'tool_input_delta', id: 't', name: 'n', delta: '{' } }, { ...handlers, onToolInputDelta })).toBeNull();
+    expect(onToolInputDelta.mock.calls).toEqual([['t', 'n', '{']]);
+  });
+});
+
+it('cancels the event stream once the run ended or the reader failed', async () => {
+  const cancelled: string[] = [];
+  const stream = (name: string, data: string) => new Response(new ReadableStream({
+    start: controller => { controller.enqueue(new TextEncoder().encode(`data: ${data}\n\n`)); },
+    cancel: () => { cancelled.push(name); },
+  }));
+  const fetch = vi.fn().mockResolvedValueOnce(stream('ended', '{"kind":"end","payload":{"status":"succeeded"}}')).mockResolvedValueOnce(stream('malformed', '{'));
+  vi.stubGlobal('fetch', fetch);
+  try {
+    const transport = createDaemonChatTransport();
+    await transport.reattachRun!('a', handlers);
+    await expect(transport.reattachRun!('b', handlers)).rejects.toThrow(SyntaxError);
+    expect(cancelled).toEqual(['ended', 'malformed']);
+  } finally { vi.unstubAllGlobals(); }
 });

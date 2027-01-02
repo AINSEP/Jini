@@ -4,7 +4,7 @@ import type { SettingsErrorMapping } from "@jini-ai/core/contracts/site/http-kit
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { JsonValue } from "@jini-ai/core/primitives";
 import {
-  ValueValidationFailedError, deriveRequiredPermission, type SettingsService,
+  SETTINGS_HTTP_ERRORS, deriveRequiredPermission, type SettingsService,
 } from "@jini-ai/core/settings";
 
 import {
@@ -24,7 +24,7 @@ export const SET_ERROR_MAPPINGS: readonly SettingsErrorMapping[] = [
   DEFINITION_NOT_FOUND,
   DEFINITION_TOMBSTONED,
   SCOPE_NOT_ALLOWED,
-  { matches: (e) => e instanceof ValueValidationFailedError, status: 400, code: "VALUE_VALIDATION_FAILED" },
+  SETTINGS_HTTP_ERRORS.valueValidationFailed,
   FORBIDDEN,
 ];
 
