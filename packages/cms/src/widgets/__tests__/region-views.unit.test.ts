@@ -4,7 +4,7 @@ import { InMemoryEntryRepo } from "../../entries/repo.memory.js";
 import type { EntryRecord } from "../../entries/types.js";
 import { buildWidgetAreaFieldsJson, buildWidgetInstanceFieldsJson } from "../payload-fields.js";
 import { InMemoryWidgetRegionBindingRepo } from "../repo.memory.js";
-import { listWidgetRegionsWithCounts, resolveWidgetPlacementDisplay } from "../region-views.js";
+import { listWidgetRegionsWithCounts, resolveWidgetPlacementView } from "../read-service.js";
 import type { WidgetInstanceStatus } from "../types.js";
 
 const NOW = "2026-11-29T12:00:00.000Z";
@@ -21,7 +21,11 @@ for (const status of ["active", "trash", "purged"] satisfies WidgetInstanceStatu
     await entryRepo.save(entry({ id: "signup", type: "widget", fieldsJson: buildWidgetInstanceFieldsJson({
       payload: { widgetType: "contact-form", config: { formDefinitionId: "form-7" }, status },
     }) }));
-    assert.deepEqual(await resolveWidgetPlacementDisplay({ deps: { workspaceId: "site", entryRepo }, widgetEntryId: "signup" }), {
+    assert.deepEqual(await resolveWidgetPlacementView({
+      workspaceId: "site", findById: entryRepo.findById.bind(entryRepo),
+      placement: { placementId: "slot", widgetEntryId: "signup", enabled: true },
+    }), {
+      placementId: "slot", widgetEntryId: "signup", enabled: true,
       widgetTitle: "Title signup", widgetType: "contact-form", broken: status !== "active",
     });
   });
@@ -31,7 +35,11 @@ for (const foreign of [false, true]) {
   test(`placement display treats a ${foreign ? "foreign" : "missing"} widget as broken without leaking its title`, async () => {
     const entryRepo = new InMemoryEntryRepo();
     if (foreign) await entryRepo.save(entry({ id: "private", type: "widget", fieldsJson: {}, workspaceId: "other-site" }));
-    assert.deepEqual(await resolveWidgetPlacementDisplay({ deps: { workspaceId: "site", entryRepo }, widgetEntryId: "private" }), {
+    assert.deepEqual(await resolveWidgetPlacementView({
+      workspaceId: "site", findById: entryRepo.findById.bind(entryRepo),
+      placement: { placementId: "slot", widgetEntryId: "private", enabled: true },
+    }), {
+      placementId: "slot", widgetEntryId: "private", enabled: true,
       widgetTitle: null, widgetType: null, broken: true,
     });
   });
@@ -40,7 +48,11 @@ for (const foreign of [false, true]) {
 test("a non-widget entry keeps its title but is broken without decoding widget fields", async () => {
   const entryRepo = new InMemoryEntryRepo();
   await entryRepo.save(entry({ id: "article", type: "post", fieldsJson: {} }));
-  assert.deepEqual(await resolveWidgetPlacementDisplay({ deps: { workspaceId: "site", entryRepo }, widgetEntryId: "article" }), {
+  assert.deepEqual(await resolveWidgetPlacementView({
+    workspaceId: "site", findById: entryRepo.findById.bind(entryRepo),
+    placement: { placementId: "slot", widgetEntryId: "article", enabled: true },
+  }), {
+    placementId: "slot", widgetEntryId: "article", enabled: true,
     widgetTitle: "Title article", widgetType: null, broken: true,
   });
 });
@@ -65,7 +77,7 @@ test("region counts include disabled placements, keep empty and missing areas, a
     payload: { regionKey: "header", doc: { schemaVersion: 1, placements: [] } },
   }) }));
   await entryRepo.save(entry({ id: "private", type: "widget_area", fieldsJson: {}, workspaceId: "other-site" }));
-  assert.deepEqual(await listWidgetRegionsWithCounts({ deps: { workspaceId: "site", entryRepo, widgetBindingRepo } }), [
+  assert.deepEqual(await listWidgetRegionsWithCounts({ workspaceId: "site", entryRepo, widgetBindingRepo }), [
     { workspaceId: "site", regionKey: "footer", areaEntryId: "many", updatedAt: NOW, placementCount: 3 },
     { workspaceId: "site", regionKey: "header", areaEntryId: "empty", updatedAt: NOW, placementCount: 0 },
     { workspaceId: "site", regionKey: "sidebar", areaEntryId: "missing", updatedAt: NOW, placementCount: 0 },
@@ -75,9 +87,9 @@ test("region counts include disabled placements, keep empty and missing areas, a
 
 test("a workspace with no region bindings returns no regions and performs no entry reads", async () => {
   const requests: unknown[] = [];
-  assert.deepEqual(await listWidgetRegionsWithCounts({ deps: {
+  assert.deepEqual(await listWidgetRegionsWithCounts({
     workspaceId: "empty", widgetBindingRepo: new InMemoryWidgetRegionBindingRepo(),
     entryRepo: { findById: async required => { requests.push(required); throw new Error("unexpected area read"); } },
-  } }), []);
+  }), []);
   assert.deepEqual(requests, []);
 });

@@ -18,29 +18,6 @@ import type { FolderPathDropPort } from './ports.js';
 type DataTransferItemWithEntry = DataTransferItem & { webkitGetAsEntry?: () => FileSystemEntry | null };
 
 /**
- * Pairs each `kind === 'file'` item with the `File` at the matching position in `files`.
- *
- * `.items` and `.files` are NOT index-aligned: `.items` also holds `kind === 'string'` entries (a
- * macOS Finder drag commonly adds a `text/uri-list`/`text/plain` item beside a dropped folder),
- * while `.files` holds only the file-kind ones, in the same relative order. A separate counter,
- * advanced only for file-kind items, keeps the two aligned whatever else the drag carries.
- */
-function pairFileItemsWithFiles(
-  items: readonly DataTransferItem[],
-  files: readonly File[],
-): Array<{ item: DataTransferItem; file: File }> {
-  const pairs: Array<{ item: DataTransferItem; file: File }> = [];
-  let fileIndex = 0;
-  for (const item of items) {
-    if (item.kind !== 'file') continue;
-    const file = files[fileIndex];
-    fileIndex += 1;
-    if (file !== undefined) pairs.push({ item, file });
-  }
-  return pairs;
-}
-
-/**
  * A pair's folder path, or `undefined` when the item is not a directory or its path is unrecoverable.
  * Chromium hands a dropped folder a file-kind item too; `webkitGetAsEntry().isDirectory` is what
  * tells it apart from a loose file.
@@ -64,6 +41,14 @@ export function folderPathsFromDataTransfer({ dataTransfer, port }: { dataTransf
   const items = Array.from(dataTransfer.items ?? []);
   const files = Array.from(dataTransfer.files ?? []);
   const paths: string[] = [];
+  /**
+   * Pairs each `kind === 'file'` item with the `File` at the matching position in `files`.
+   *
+   * `.items` and `.files` are NOT index-aligned: `.items` also holds `kind === 'string'` entries (a
+   * macOS Finder drag commonly adds a `text/uri-list`/`text/plain` item beside a dropped folder),
+   * while `.files` holds only the file-kind ones, in the same relative order. A separate counter,
+   * advanced only for file-kind items, keeps the two aligned whatever else the drag carries.
+   */
   // Finder includes string items alongside files; only file items advance the file index.
   let fileIndex = 0;
   for (const item of items) {

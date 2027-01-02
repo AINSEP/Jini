@@ -70,10 +70,13 @@ describe('resolveOAuthBearer', () => {
       scope: 'openid',
     } });
     const fetchMock = vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ access_token: 'fresh', token_type: 'Bearer', expires_in: 3600, scope: 'openid email' }),
+      JSON.stringify({ access_token: 'fresh', token_type: 'Bearer', expires_in: 3600, scope: 'openid email', refresh_token: 'rt-2' }),
       { status: 200, headers: { 'content-type': 'application/json' } },
     ));
     const result = await resolveOAuthBearer({ config: config, tokenFileName: FILE_NAME, dataDir: dataDir }, { fetchImpl: fetchMock });
+    expect(await getStoredOAuthToken({ dataDir, fileName: FILE_NAME })).toMatchObject({
+      accessToken: 'fresh', refreshToken: 'rt-2', scope: 'openid email',
+    });
     expect(result).toEqual({ accessToken: 'fresh', source: 'refreshed' });
 
     const secondCall = await resolveOAuthBearer({ config: config, tokenFileName: FILE_NAME, dataDir: dataDir });
@@ -119,6 +122,7 @@ describe('resolveOAuthBearer', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ token_type: 'Bearer', access_token: 'fresh' })));
     const result = await resolveOAuthBearer({ config: config, tokenFileName: FILE_NAME, dataDir: dataDir }, { fetchImpl: fetchMock });
     expect(result).toEqual({ accessToken: 'fresh', source: 'refreshed' });
+    expect(await getStoredOAuthToken({ dataDir, fileName: FILE_NAME })).not.toHaveProperty('expiresAt');
     // Not expired (isOAuthTokenExpired returns false with no expiresAt) — proves it round-trips as non-expiring.
     const secondCall = await resolveOAuthBearer({ config: config, tokenFileName: FILE_NAME, dataDir: dataDir });
     expect(secondCall).toEqual({ accessToken: 'fresh', source: 'stored' });
@@ -133,7 +137,15 @@ describe('resolveOAuthBearer', () => {
       refreshToken: 'rt-1',
     } });
     const fetchMock = vi.fn().mockRejectedValue(new Error('network down'));
+    const before = await getStoredOAuthToken({ dataDir, fileName: FILE_NAME });
     await expect(resolveOAuthBearer({ config: config, tokenFileName: FILE_NAME, dataDir: dataDir }, { fetchImpl: fetchMock })).resolves.toBeNull();
+    expect(await getStoredOAuthToken({ dataDir, fileName: FILE_NAME })).toEqual(before);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ access_token: 'recovered', token_type: 'Bearer' })));
+    await expect(resolveOAuthBearer({ config, tokenFileName: FILE_NAME, dataDir }, { fetchImpl: fetchMock }))
+      .resolves.toEqual({ accessToken: 'recovered', source: 'refreshed' });
+    expect(await getStoredOAuthToken({ dataDir, fileName: FILE_NAME })).toMatchObject({
+      accessToken: 'recovered', refreshToken: 'rt-1',
+    });
   });
 
   it('defaults fetchImpl to the global fetch when not supplied', async () => {

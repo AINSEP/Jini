@@ -36,8 +36,6 @@
         "src/react/entities/index.ts",
         "src/browser/shell-navigation.ts",
         "src/core/module/index.ts",
-        "src/react/bind-react.ts",
-        "src/react/use-controller.ts",
         "src/react/overlays.ts",
         "src/media/index.ts",
         "src/media/react/index.ts",
@@ -79,7 +77,6 @@
         "src/widgets/react/index.ts",
         "src/widgets/adapters/http.ts",
         "src/widgets/adapters/memory.ts",
-        "src/consent/react/index.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
         "tests/**/*.types.ts",
         "src/playground/index.ts",
@@ -101,7 +98,6 @@
       "entry": [
         "src/index.ts",
         "src/lifecycle/index.ts",
-        "src/lifecycle/node.ts",
         "src/lifecycle/yauzl-archive-reader.ts",
         "src/lifecycle/tools/index.ts",
         "src/lifecycle/manifest.ts",
@@ -125,7 +121,6 @@
         "src/index.ts",
         "src/providers/tool-turn.ts",
         "src/model-catalog-cache.ts",
-        "src/model-discovery-shared.ts",
         "src/model-discovery.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
         "tests/**/*.types.ts"
@@ -142,7 +137,6 @@
         "src/index.ts",
         "src/core/index.ts",
         "src/core/dom/index.ts",
-        "src/core/a2ui/index.ts",
         "src/skills/install/index.ts",
         "src/skills/install/node-filesystem.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
@@ -191,7 +185,6 @@
         "src/adapters/sqlite/index.ts",
         "src/adapters/blob-storage/index.ts",
         "src/adapters/jwt-auth/index.ts",
-        "src/adapters/stripe/index.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
         "tests/**/*.types.ts"
       ],
@@ -220,7 +213,6 @@
         "src/core/assistant-client/ag-ui-transport.ts",
         "src/core/assistant-client/entry.ts",
         "src/embed-widget/browser/session-store.ts",
-        "src/embed-widget/browser/page-actions.ts",
         "src/server/durable-runs/entry.ts",
         "src/store/runtime/entry.ts",
         "src/embed-widget/vanilla/index.ts",
@@ -282,7 +274,6 @@
         "src/core/tools/index.ts",
         "src/media/import/index.ts",
         "src/trash/index.ts",
-        "src/settings/express/index.ts",
         "src/media/node.ts",
         "src/forms/html-render.ts",
         "src/forms/submission-attempts.ts",
@@ -326,8 +317,6 @@
       "entry": [
         "src/index.ts",
         "src/catalog/sql/repo.ts",
-        "src/payments/index.ts",
-        "src/store/index.ts",
         "src/http/index.ts",
         "src/react/index.ts",
         "src/tools.ts",
@@ -355,7 +344,6 @@
         "src/fetch/index.ts",
         "src/text/index.ts",
         "src/settings/index.ts",
-        "src/settings/express/index.ts",
         "plugin-directory.js",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
         "tests/**/*.types.ts"
@@ -400,7 +388,6 @@
         "src/core/index.ts",
         "src/sqlite/index.ts",
         "src/pglite/index.ts",
-        "src/postgres/index.ts",
         "src/kernel/index.ts",
         "src/kernel/sqlite/index.ts",
         "src/kernel/pglite/index.ts",
@@ -445,8 +432,6 @@
         "src/electron/updates/index.ts",
         "src/node-toolchain/index.ts",
         "src/electron/usability/index.ts",
-        "src/speech/index.ts",
-        "src/speech/macos/index.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
         "tests/**/*.types.ts"
       ],
@@ -514,7 +499,6 @@
         "src/index.ts",
         "src/rate-limit.ts",
         "src/middleware.ts",
-        "src/verified-origin.ts",
         "src/observability.ts",
         "src/html-response.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
@@ -530,8 +514,6 @@
     "packages/infra": {
       "entry": [
         "src/events/outbox/index.ts",
-        "src/db/driver/index.ts",
-        "src/db/sqlite/index.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
         "tests/**/*.types.ts"
       ],
@@ -621,7 +603,6 @@
         "src/fs/durable-json.ts",
         "src/fs/index.ts",
         "src/net/index.ts",
-        "src/net/endpoint-policy.ts",
         "src/fs/file-lock.ts",
         "src/secrets/credential-token.ts",
         "src/secrets/legacy-owner.ts",
@@ -751,7 +732,6 @@
       "entry": [
         "src/index.ts",
         "src/core.ts",
-        "src/features/html-editor/index.ts",
         "src/react/mcp-ui/index.ts",
         "src/features/mcp-ui/index.ts",
         "src/features/mcp-ui/secret-card.ts",

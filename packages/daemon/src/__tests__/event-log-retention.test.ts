@@ -74,6 +74,9 @@ describe('createInMemoryEventLog — post-end retention', () => {
     scheduler.advance(100);
     const replay = await log.replay({ runId: 'r1', afterCursor: null });
     expect(replay.kind === 'ok' && replay.entries.length).toBe(4);
+    expect(await log.replay({ runId: 'r1', afterCursor: '3' })).toMatchObject({
+      kind: 'ok', entries: [{ id: '4', event: 'agent', data: 'after resume' }],
+    });
   });
 
   it('forgets dedupe keys of compacted entries but keeps the key of the retained end entry', async () => {
@@ -94,7 +97,14 @@ describe('createInMemoryEventLog — post-end retention', () => {
     await runToEnd(log, 'r1');
     expect(scheduler.pending()).toBe(0);
     const replay = await log.replay({ runId: 'r1', afterCursor: null });
-    expect(replay.kind === 'ok' && replay.entries.length).toBe(3);
+    expect(replay).toMatchObject({
+      kind: 'ok',
+      entries: [
+        { id: '1', event: 'start', data: {} },
+        { id: '2', event: 'agent', data: { type: 'tool_result', content: BIG } },
+        { id: '3', event: 'end', data: { status: 'succeeded' } },
+      ],
+    });
   });
 
   it('defaults to unref-ed native timers, so an ended run never keeps the process alive', async () => {
@@ -139,8 +149,12 @@ describe('createInMemoryEventLog — run cap', () => {
 
   it('maxRuns: null disables the cap', async () => {
     const log = createInMemoryEventLog({}, { scheduler: createFakeScheduler(), maxRuns: null });
-    for (let i = 0; i < 5; i += 1) await runToEnd(log, `r${i}`);
-    expect(await log.listRunIds({})).toHaveLength(5);
+    const ids = Array.from({ length: DEFAULT_MAX_EVENT_LOG_RUNS + 1 }, (_, i) => `r${i}`);
+    for (const runId of ids) await runToEnd(log, runId);
+    expect(await log.listRunIds({})).toEqual([...ids].sort());
+    expect(await log.replay({ runId: 'r0', afterCursor: '2' })).toMatchObject({
+      kind: 'ok', entries: [{ event: 'end', data: { status: 'succeeded' } }],
+    });
   });
 
   it('drop() cancels a pending compaction, and dropping an unknown run is a no-op', async () => {

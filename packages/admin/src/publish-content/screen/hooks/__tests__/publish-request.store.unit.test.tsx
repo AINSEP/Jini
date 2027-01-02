@@ -83,10 +83,12 @@ describe("publish-request.store", () => {
 
   it("two stores never share an open request", () => {
     const other = createPublishRequestStore({ isPublishToLiveAvailable: () => true, unplannedResult, liveSiteResult });
+    const active = renderHook(() => usePublishRequest());
     const { result } = renderHook(() => other.usePublishRequest());
     act(() => {
       void requestPublish({ types: ["page"] });
     });
+    expect(active.result.current?.criteria).toEqual({ types: ["page"] });
     expect(result.current).toBeNull();
   });
 
@@ -179,8 +181,7 @@ describe("publish-request.store", () => {
     });
 
     expect(result.current).toBeNull();
-    expect(settled?.opened).toBe(true);
-    expect(settled?.planned).toBe(false);
+    expect(settled).toEqual(unplannedResult());
   });
 
   it("closing with nothing open is a no-op", () => {
@@ -209,6 +210,7 @@ describe("publish-request.store", () => {
       void requestPublish({ types: ["page"] });
     });
 
+    expect(result.current?.criteria).toEqual({ types: ["page"] });
     expect(result.current?.scope).toBeUndefined();
   });
 });

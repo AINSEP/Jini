@@ -1,17 +1,6 @@
 import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-
-function sources(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const path = resolve(directory, entry.name);
-    if (entry.name === "__tests__") return [];
-    return entry.isDirectory() ? sources(path) : /\.tsx?$/.test(entry.name) ? [path] : [];
-  });
-}
-
 
 // Pins the completed identity migration while forms now use the folded CMS boundary.
 // PARITY: moving this guard preserves the retired identity entries and source-directory checks.
