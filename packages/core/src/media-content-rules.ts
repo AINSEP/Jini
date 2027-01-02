@@ -1,5 +1,4 @@
-import { isPlausibleMediaRefId } from "../../../widgets/markers/media-reference.js";
-import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
+import type { AdminMedia } from "./contracts/site/cms-admin-media.js";
 
 /*
  * Moved with `MediaContentEditor.hooks.ts` from the admin package (which depends on this one, so
@@ -17,6 +16,19 @@ import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
  *
  * No React and no I/O, so every branch is asserted directly (`media-content-rules.unit.test.ts`).
  */
+
+/** `assetId`/`transformName` become media URL path segments, so shape is checked before
+ * either value is trusted into a path: non-empty, bounded, and free of `/`/whitespace so an
+ * author-authored ref can never smuggle an extra path segment. An id that fails this is treated
+ * exactly like an absent transform name: safe placeholder degrade, never a malformed URL.
+ * Shared by media and gallery config and document rendering so their media-reference contracts cannot drift.
+ * @complexity O(n) in the reference length, with a 200-character bound; no I/O.
+ */
+export function isPlausibleMediaRefId({ value }: { value: unknown }, _optional: Record<string, never> = {}): boolean {
+  return typeof value === 'string' && value.length > 0 && value.length <= 200 && /^[^\s/]+$/.test(value);
+}
+
+export function plausibleMediaRefId({ value }: { value: unknown }, _optional: Record<string, never> = {}): string | undefined { return isPlausibleMediaRefId({ value }) ? (value as string) : undefined; }
 
 /** Contract cap on structured items (`MAX_GALLERY_IMAGES` on the server). */
 export const MAX_MEDIA_ITEMS = 50;

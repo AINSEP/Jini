@@ -347,7 +347,8 @@
       "./secret-text": "universal",
       "./chat-storage": "universal",
       "./chat-storage/persisted-events": "universal",
-      "./pdf-text-options": "universal"
+      "./pdf-text-options": "universal",
+      "./media-content-rules": "universal"
     },
     "isolation": {
       "entries": {
@@ -866,6 +867,11 @@
       "types": "./dist/pdf-text-options.d.ts",
       "import": "./dist/pdf-text-options.js",
       "default": "./dist/pdf-text-options.js"
+    },
+    "./media-content-rules": {
+      "types": "./dist/media-content-rules.d.ts",
+      "import": "./dist/media-content-rules.js",
+      "default": "./dist/media-content-rules.js"
     }
   },
   "files": [
