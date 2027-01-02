@@ -11,6 +11,7 @@ import { redactErrorText, redactSecrets } from '../redaction.js';
 import { crashFacts } from './code-locations.js';
 
 export { crashFacts, type CrashFacts } from './code-locations.js';
+export { programOutcome, type ProgramOutcome } from './program-outcome.js';
 export { errorEvidence, type ErrorEvidence, type TraceErrorText } from './error-evidence.js';
 
 const GROUP_ID_CHARS = 32;

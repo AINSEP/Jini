@@ -1,5 +1,8 @@
 import { createHash, createHmac } from 'node:crypto';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import type { ObservabilityReader, ObservabilityRoute } from '@jini-ai/core/contracts/observability-module';
 import { batchCheck } from './routes/browser-events.js';
+import { mountObservabilityRoutes } from './routes/index.js';
 import { expect, it, vi } from 'vitest';
 import { browserObservabilityBatchBytes, browserObservabilityBatchSize, createBrowserObservabilityPort } from './browser.js';
 
@@ -59,6 +62,65 @@ it('discards routine telemetry when the queue holds only failures', async () => 
   expect(delivered).toHaveLength(capacity);
   expect(delivered[0]).toMatchObject({ type: 'agent', input: { runId: 'run-0' } });
   expect(delivered.at(-1)).toMatchObject({ type: 'agent', input: { runId: 'run-' + (capacity - 1) } });
+});
+
+/** The real ingest route behind `fetch`. `refuse` answers as a server that is down would. */
+function ingest(refuse: () => boolean = () => false) {
+  const routes = new Map<string, ObservabilityRoute>();
+  const errors: string[] = [];
+  const losses: number[] = [];
+  mountObservabilityRoutes({ host: { mount: route => { routes.set(route.id, route); } }, reader: {} as ObservabilityReader }, {
+    origin: { originPolicy: { isSameOrigin: () => true } },
+    ingest: {
+      observability: { ...createNoopObservabilityPort({}), reportError: ({ error }) => { errors.push((error as Error).message); return true; } },
+      signals: { record() {}, countLost: ({ count }) => { losses.push(count); } },
+    },
+  });
+  const answers: number[] = [];
+  const send: typeof fetch = async (input, init) => {
+    const answer = refuse() ? new Response(null, { status: 503 })
+      : await routes.get('browser_measurements')!.handler({ request: new Request(input, init), params: {} });
+    answers.push(answer.status);
+    return answer;
+  };
+  return { send, errors, losses, answers };
+}
+
+it('announces lost events until a real server has accepted the batch that says so', async () => {
+  let down = true;
+  const server = ingest(() => down);
+  const browser = createBrowserObservabilityPort({ path: 'https://app.test/browser' }, { fetch: server.send });
+  const fail = (message: string) => browser.reportError({ error: new Error(message), context: { operation: 'studio.save' } });
+  fail('first');
+  await browser.flush();
+  // This batch carries the count of the first one and is refused as well.
+  fail('second');
+  await browser.flush();
+  expect(server.losses).toEqual([]);
+  down = false;
+  fail('third');
+  await browser.flush();
+  fail('fourth');
+  await browser.flush();
+  expect(server.answers).toEqual([503, 503, 200, 200]);
+  expect(server.errors).toEqual(['third', 'fourth']);
+  // Both losses reach the server once, and are not repeated after it has accepted them.
+  expect(server.losses).toEqual([2]);
+  expect(browser.droppedCount()).toBe(2);
+});
+
+it('announces a loss once when several batches leave together as the page hides', async () => {
+  let down = true;
+  const server = ingest(() => down);
+  const page = Object.assign(new EventTarget(), { document: { visibilityState: 'visible' } });
+  const browser = createBrowserObservabilityPort({ path: 'https://app.test/browser' }, { fetch: server.send, page });
+  browser.metric({ name: 'studio.measurement', value: 0 });
+  await browser.flush();
+  down = false;
+  for (let value = 0; value < browserObservabilityBatchSize * 2; value++) browser.metric({ name: 'studio.measurement', value });
+  page.dispatchEvent(new Event('pagehide'));
+  await vi.waitFor(() => expect(server.answers).toEqual([503, 200, 200]));
+  expect(server.losses).toEqual([1]);
 });
 
 it('sends queued events with keepalive as the page hides, and stops watching on dispose', () => {

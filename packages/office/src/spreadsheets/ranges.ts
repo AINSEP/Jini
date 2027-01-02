@@ -12,6 +12,7 @@ import { applyFeaturePatch } from './feature-patches.js';
 import { captureNamedRangeDeletions, deleteSpan } from './delete-span.js';
 import { applyBorders, copyRange, fillRange } from './arrange-patches.js';
 import { chartAt } from './feature-patches.js';
+import { recalculate } from './recalculate.js';
 
 export function emptyWorksheet(name: string): Worksheet {
   return { name, rows: 0, columns: 0, cells: [] };
@@ -261,8 +262,9 @@ const presentationOnly = (patch: SheetPatch) => patch.op === 'sheet.add_chart' |
 
 async function arrange(content: WorkbookContent, patch: Extract<SheetPatch, { op: 'sheet.copy_range' | 'sheet.fill' }>,
   calculate?: (document: SheetDocument) => Promise<SheetDocument>) {
+  const before = calculate && structuredClone(content.workbook.worksheets);
   const next = patch.op === 'sheet.fill' ? await fillRange(content, patch) : await copyRange(content, patch);
-  if (calculate) next.workbook = await calculate(next.workbook);
+  if (calculate) next.workbook = await recalculate({ before, edited: next.workbook, calculate });
   return next;
 }
 
@@ -358,9 +360,11 @@ function applyWorkbookPatch(next: WorkbookContent, patch: SheetPatch, options: W
 
 async function editCells(next: WorkbookContent, patch: CellPatch, options: WorkbookPatchOptions) {
   const { calculate } = options;
+  // An explicit recalculation asks for every result, not only those of an edit.
+  const before = calculate && patch.op !== 'sheet.recalc' ? structuredClone(next.workbook.worksheets) : undefined;
   applyPatch(next, patch, options);
   // A chart changes presentation only. Avoid touching cached cell results.
-  if (!presentationOnly(patch) && calculate) next.workbook = await calculate(next.workbook);
+  if (!presentationOnly(patch) && calculate) next.workbook = await recalculate({ before, edited: next.workbook, calculate });
   if (patch.op === 'sheet.recalc' && !calculate) throw new OfficeError('missing-capability', 'No spreadsheet calculation adapter is configured.');
   return next;
 }

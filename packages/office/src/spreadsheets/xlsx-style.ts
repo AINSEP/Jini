@@ -16,7 +16,7 @@ function gridColor(color?: Partial<Color>): IColorStyle | undefined {
   return { rgb: '#' + argb.slice(2) + (alpha.toLowerCase() === 'ff' ? '' : alpha) };
 }
 
-function excelColor(color?: IColorStyle | null | void): Partial<Color> | undefined {
+export function excelColor(color?: IColorStyle | null | void): Partial<Color> | undefined {
   const rgb = color?.rgb?.trim() ?? '';
   const hex = hexColor(rgb);
   // CSS hex writes alpha last, while Excel writes alpha first.

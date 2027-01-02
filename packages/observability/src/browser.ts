@@ -48,7 +48,7 @@ function priorityEvent(event: BrowserObservabilityEvent): boolean {
     case 'finished':
     case 'operation': return event.outcome.failed;
     case 'agent': return ['failed', 'interrupted'].includes(event.outcome.status);
-    case 'request': return event.outcome.failed === true || event.outcome.statusCode >= 500;
+    case 'request': return event.outcome.failed ?? event.outcome.statusCode >= 500;
     case 'db': return event.outcome.error !== undefined;
     case 'outbound': return outboundFailed(event.outcome);
     default: return false;
@@ -113,16 +113,17 @@ function createBrowserDelivery(path: string, send: typeof fetch, ready: (event: 
   let dropped = 0;
   let announced = 0;
   async function post({ body, count }: { body: string; count: number }, extra: Pick<RequestInit, 'keepalive'> = {}): Promise<void> {
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    // Claimed while in flight, so that batches sent together do not both announce the same losses.
+    const announcing = dropped - announced;
+    if (announcing > 0) headers['x-jini-observability-dropped'] = String(announcing);
+    announced = dropped;
     try {
-      const headers: Record<string, string> = { 'content-type': 'application/json' };
-      if (dropped > announced) headers['x-jini-observability-dropped'] = String(dropped - announced);
-      announced = dropped;
       const response = await send(path, { method: 'POST', headers, body, credentials: 'same-origin', mode: 'same-origin', ...extra });
-      if (!response.ok) dropped += count;
-    } catch {
-      dropped += count;
-      // Diagnostics are best effort. Retrying could duplicate events after a lost reply.
-    }
+      if (response.ok) return;
+    } catch { /* Diagnostics are best effort. Retrying could duplicate events after a lost reply. */ }
+    dropped += count;
+    announced -= announcing;
   }
   function schedule(): void {
     // Keep one timer and one request so a slow server cannot grow the outbound buffer.
@@ -293,11 +294,11 @@ function requestTracker(enqueue: (event: BrowserObservabilityEvent) => boolean, 
     const elapsed = startTiming();
     return {
       ...(requestId ? { requestId } : {}),
-      end: ({ statusCode, routePattern, failed }) => {
+      end: ({ statusCode, routePattern, failed, outcome }) => {
         // Retain the route pattern and omit the original URL, which can contain user data.
         activity?.record({ kind: 'request', label: routePattern });
         const route = label(routePattern.split(/[?#]/, 1)[0]!);
-        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route, ...(failed && { failed }) }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
+        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route, ...(failed !== undefined && { failed }), ...(outcome !== undefined && { outcome: label(outcome) }) }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
       },
     };
   };

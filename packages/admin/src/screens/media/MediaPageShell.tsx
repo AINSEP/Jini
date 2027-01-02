@@ -37,7 +37,7 @@ export function MediaPageShell({
    *  absent id renders no badge at all. */
   tabCounts: Partial<Record<MediaTabId, number>>;
   children: React.ReactNode;
-} & Pick<MediaProps, "kit" | "description" | "contentLabel">, _optional = {}) {
+} & Pick<MediaProps, "kit" | "description" | "contentLabel">) {
   const { Icon, TabBar, PublishSectionButton } = kit;
   return (
     <div className="page">

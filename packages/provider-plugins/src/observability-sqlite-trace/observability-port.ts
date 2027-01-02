@@ -3,16 +3,16 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { URL } from 'node:url';
 import {
-  createNoopObservabilityPort, SLOW_WORK_MS, leavesNoRecord, requestDatabaseWork, traceIdsFromTraceparent,
+  createNoopObservabilityPort, SLOW_WORK_MS, leavesNoRecord, requestDatabaseWork, requestFailed, traceIdsFromTraceparent,
   type AgentRunStatus, type ErrorReport, type FinishedOperation, type ObservabilityPort, type OperationAttributes, type RequestSpanAttributes,
   type RequestTrackingOutcome, type TraceIds,
 } from '@jini-ai/core/contracts/observability';
 import { exportSafeName, exportSafeRoute } from '@jini-ai/core/redaction';
-import type { BudgetRecord, GuardIncidentRecord, SpanEnd } from './contract.js';
+import type { BudgetRecord, GuardIncidentRecord, SpanEnd, TraceErrorRecord } from './contract.js';
 import { assertBudget, assertGuardIncident, describeGuardIncident, guardAttributes, guardDetails } from './memory-events.js';
 import { foldRepeatedSpans, type FoldingWriter, type SpanWriter } from './repeat-folding.js';
 import type { SqliteTraceStore } from './store.js';
-import { errorEvidence } from '@jini-ai/core/errors/group';
+import { errorEvidence, programOutcome } from '@jini-ai/core/errors/group';
 
 /** Host seams: a clock and an id source, so spans are deterministic in tests. */
 export interface SqliteTraceObservabilityOptions {
@@ -220,7 +220,7 @@ function requestTracking({ span, totals, spans, threshold = DEFAULT_REPEATED_QUE
         if (hasRepeats) spans.keep(tracked.ids);
         const { statusCode, routePattern, attributes } = request;
         const route = exportSafeRoute(routePattern.split(/[?#]/, 1)[0]);
-        tracked.end({ outcome: String(statusCode), failed: request.failed === true || statusCode >= 400,
+        tracked.end({ outcome: exportSafeName(request.outcome) ?? String(statusCode), failed: requestFailed(request),
           ...(route === undefined ? {} : { name: `${method} ${route}` }),
           attributes: { 'http.status_code': statusCode,
             ...(route === undefined ? {} : { 'http.route': route }),
@@ -335,8 +335,8 @@ function slowQueryThreshold({ recordDbQueries, parented }: { recordDbQueries: 'a
   return recordDbQueries === 'failed' ? Number.POSITIVE_INFINITY : recordDbQueries;
 }
 
-/** Work measured elsewhere keeps its own times. It joins only the trace its `traceparent` names:
- * the caller's async context is that of the delivery, not of the work. */
+/** Work measured elsewhere keeps its own times. It joins only its own `traceId`, or else the trace its
+ * `traceparent` names: the caller's async context is that of the delivery, not of the work. */
 function finishedRecording({ store, external, mint, keepDbQuery }: {
   store: SpanWriter; external: SqliteTraceStore['recordSpan']; mint: MintId; keepDbQuery: (required: Pick<FinishedOperation, 'failed' | 'durationMs'> & { parented: boolean }) => boolean;
 }): NonNullable<ObservabilityPort['recordFinished']> {
@@ -350,10 +350,18 @@ function finishedRecording({ store, external, mint, keepDbQuery }: {
     // A remote request already names this span, so it must bypass repeat folding.
     if (spanContext !== undefined) return external({ ...row, ...spanContext, completion: { endedAt, outcome, failed } });
     const spanId = mintHex({ bytes: SPAN_ID_BYTES, mint });
-    const traceId = parent?.traceId ?? ownTraceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
+    // The run's own timeline stays whole; its host request is still named by the parent span.
+    const traceId = ownTraceId ?? parent?.traceId ?? mintHex({ bytes: TRACE_ID_BYTES, mint });
     store.recordSpan({ ...row, spanId, traceId });
     store.finishSpan({ spanId, endedAt, outcome, failed, attributes });
   };
+}
+
+/** How a failed program ended. Its stderr is text, so it follows the store's error text policy. */
+function programDetails({ error, keepText }: { error: unknown; keepText: boolean }): TraceErrorRecord['details'] {
+  const { stderr, ...exit } = programOutcome({ error });
+  const details = { ...exit, ...(keepText && stderr !== undefined && { stderr }) };
+  return Object.keys(details).length === 0 ? undefined : details;
 }
 
 function errorReporter({ store, now, mint, scope, spans }: {
@@ -374,6 +382,7 @@ function errorReporter({ store, now, mint, scope, spans }: {
         operation: context.operation, label: context.label, level: context.level,
         traceId: trace?.traceId, spanId: trace?.spanId,
         ...errorEvidence({ error, keepMessage: store.errorText === 'redacted' }),
+        details: programDetails({ error, keepText: store.errorText === 'redacted' }),
         attributes: context.attributes,
         exactSecrets: context.exactSecrets,
         occurredAt: now(),

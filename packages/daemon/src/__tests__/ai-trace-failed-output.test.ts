@@ -1,4 +1,3 @@
-import { DatabaseSync } from 'node:sqlite';
 import { createClaudeStreamHandler, createJsonEventStreamHandler } from '@jini-ai/agent-runtime';
 import { createFanOutAiTraceSink, createRecordingAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { createSqliteTraceProvider } from '@jini-ai/provider-plugins/observability-sqlite-trace/server';
@@ -7,39 +6,10 @@ import { translateAgentRuntimeEvent } from '../agent-executor/event-translation.
 import { withAiTracing } from '../ai-trace-lifecycle.js';
 import { createInMemoryEventLog } from '../event-log.js';
 import { createRunLifecycle } from '../run-lifecycle.js';
+import { openTestTraceDatabase, type TraceDatabase } from './trace-database.js';
 
 /** Plain words with nothing a redactor would mask, so only "never saved" keeps it out. */
 const MARKER = 'the quarterly orchard report lists seventeen ripe pears';
-
-interface TraceDatabase {
-  exec(input: { readonly sql: string }): void;
-  run(input: { readonly sql: string; readonly params?: readonly (string | number | null)[] }): number;
-  query(input: { readonly sql: string; readonly params?: readonly (string | number | null)[] }): unknown[];
-  transaction<T>(input: { readonly work: () => T | Promise<T> }): Promise<T>;
-  close(): void;
-}
-
-function openTestTraceDatabase() {
-  const sqlite = new DatabaseSync(':memory:');
-  const db: TraceDatabase = {
-    exec: ({ sql }) => { sqlite.exec(sql); },
-    run: ({ sql, params = [] }) => Number(sqlite.prepare(sql).run(...params).changes),
-    query: ({ sql, params = [] }) => sqlite.prepare(sql).all(...params),
-    async transaction({ work }) {
-      sqlite.exec('BEGIN');
-      try {
-        const result = await work();
-        sqlite.exec('COMMIT');
-        return result;
-      } catch (error) {
-        sqlite.exec('ROLLBACK');
-        throw error;
-      }
-    },
-    close: () => {},
-  };
-  return { db, [Symbol.dispose]: () => { sqlite.close(); } };
-}
 
 /** What the parser hands the daemon for these CLI frames. */
 function parsed(agent: 'codex' | 'claude', frames: readonly unknown[]): unknown[] {

@@ -5,6 +5,7 @@
  */
 import type { AiContentCapture, AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
+import type { ProgramOutcome } from '@jini-ai/core/errors/group';
 import type { ErrorOrigin } from '@jini-ai/core/contracts/observability-module';
 
 /** One value a `?` placeholder may bind. SQLite represents booleans as integers. */
@@ -90,8 +91,8 @@ export interface TraceErrorRecord {
   readonly spanId?: string | undefined;
   readonly message: string;
   readonly stack?: string | undefined;
-  /** Bounded JSON evidence that does not fit an attribute value (guard samples, holder sizes). */
-  readonly details?: string | Pick<GuardIncidentRecord, 'holders' | 'samples'> | undefined;
+  /** Bounded JSON evidence that does not fit an attribute value (guard samples, holder sizes, how a program ended). */
+  readonly details?: string | Pick<GuardIncidentRecord, 'holders' | 'samples'> | ProgramOutcome | undefined;
   readonly attributes?: OperationAttributes | undefined;
   readonly occurredAt: number;
   readonly exactSecrets?: readonly string[] | undefined;

@@ -274,7 +274,7 @@ describe.each(["sqlite", "postgres"] as const)("partial peer writes on %s", dial
     { edit: { label: "Renamed" }, concurrent: { baseUrl: "https://new.example", remoteWorkspaceId: "other" } },
     { edit: { baseUrl: "https://new.example" }, concurrent: { label: "Renamed", remoteWorkspaceId: "other" } },
     { edit: { remoteWorkspaceId: "other" }, concurrent: { label: "Renamed", baseUrl: "https://new.example" } },
-    { edit: { apiKey: "replacement-key-9876" }, concurrent: { label: "Renamed", baseUrl: "https://new.example", remoteWorkspaceId: "other" } },
+    { edit: { apiKey: ["fixture", "replacement", "9876"].join("-") }, concurrent: { label: "Renamed", baseUrl: "https://new.example", remoteWorkspaceId: "other" } },
   ])("preserves intervening changes during $edit", async ({ edit, concurrent }) => {
     const kernel = dialect === "sqlite"
       ? sqliteKernel<SecretsVaultDatabase>({ source: new Database(":memory:") })
