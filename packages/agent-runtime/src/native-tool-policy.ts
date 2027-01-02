@@ -55,14 +55,25 @@ function nativeToolPolicyRefusal({ cliName, offSwitches }: { cliName: string; of
   return `${cliName} can't run ${blocked}. ${action} in gear → More settings → Agent permissions, or choose an available agent that supports these limits.`;
 }
 
+/** Whether the adapter starts a run with this switch off, as far as its CLI can honor it. The master
+ * switch off is a promise about every native tool, so it is not one of these. */
+function limitsSwitch(def: { limitsNativeCapabilities?: boolean }, policy: NativeToolPolicyInput, key: string): boolean {
+  return def.limitsNativeCapabilities === true && policy.nativeToolAccess !== false && Object.hasOwn(NATIVE_CAPABILITY_LABELS, key);
+}
+
+function limitsEverySwitch(def: { limitsNativeCapabilities?: boolean }, policy: NativeToolPolicyInput): boolean {
+  const off = Object.entries(policy.nativeCapabilities ?? {}).filter(([, value]) => value === false);
+  return off.length > 0 && off.every(([key]) => limitsSwitch(def, policy, key));
+}
+
 /** The same fail-closed assessment at selection and spawn; no CLI-name allowlist.
  * Unknown explicit OFF switches stay blocked. O(c) over declared limits, without effects.
  */
 export function assessNativeToolPolicy({ def, policy }: {
-  def: { name: string; supportsNativeToolAccess?: boolean; fullCliAccessOnly?: boolean };
+  def: { name: string; supportsNativeToolAccess?: boolean; limitsNativeCapabilities?: boolean; fullCliAccessOnly?: boolean };
   policy: NativeToolPolicyInput;
 }, _options: Record<string, never> = {}): string | null {
-  if (def.supportsNativeToolAccess === true) return null;
+  if (def.supportsNativeToolAccess === true || limitsEverySwitch(def, policy)) return null;
   const parity = policy.cliParity === true && policy.permissionMode === 'bypass' && policy.nativeToolAccess !== false;
   const offSwitches = Object.entries(policy.nativeCapabilities ?? {}).filter(([, value]) => value === false).map(([key]) => key);
   if ((policy.nativeToolAccess !== undefined && !parity) || offSwitches.length > 0) {
@@ -72,11 +83,12 @@ export function assessNativeToolPolicy({ def, policy }: {
 }
 
 
-type PlanningDef = { name: string; supportsNativeToolAccess?: boolean; supportsIsolatedNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean };
+type PlanningDef = { name: string; supportsNativeToolAccess?: boolean; limitsNativeCapabilities?: boolean; supportsIsolatedNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean };
 
 function loadsOwnSources(def: PlanningDef, policy: NativeToolPolicyInput, blocked: boolean): boolean {
   const isolation = blocked ? 'none' : def.mcpIsolation;
   if (isolation === 'no-client') return false;
+  if (!blocked && policy.nativeCapabilities?.userMcp === false && limitsSwitch(def, policy, 'userMcp')) return false;
   // A per-run claim isolates exactly when the shared predicate says personal MCP is off. Unset inherits
   // personal MCP (owner 2026-11-30), so it loads own sources and still asks for consent.
   if (typeof isolation === 'object' && typeof isolation.perRun === 'string' && isolation.perRun.length > 0) {
@@ -87,10 +99,15 @@ function loadsOwnSources(def: PlanningDef, policy: NativeToolPolicyInput, blocke
 
 function consentKeys(def: PlanningDef, policy: NativeToolPolicyInput, loadsOwn: boolean): RunConsentKey[] {
   const keys: RunConsentKey[] = def.supportsNativeToolAccess === true ? [] :
-    Object.entries(policy.nativeCapabilities ?? {}).filter(([key, value]) => key !== 'userMcp' && value === false).map(([key]) => key as RunConsentKey);
+    Object.entries(policy.nativeCapabilities ?? {}).filter(([key, value]) => key !== 'userMcp' && value === false && !limitsSwitch(def, policy, key)).map(([key]) => key as RunConsentKey);
   if (def.supportsNativeToolAccess !== true && policy.nativeToolAccess === false) keys.unshift('enabled');
   if (loadsOwn && policy.nativeCapabilities?.userMcp !== true) keys.push('userMcp');
   return keys;
+}
+
+/** A private config home loads the person's servers only when the run states the switch on. */
+function personalMcpStatedOn(policy: NativeToolPolicyInput): boolean {
+  return policy.nativeToolAccess !== false && policy.nativeCapabilities?.userMcp === true;
 }
 
 function plansIsolatedConfig(def: PlanningDef, host: RunPlanHost): boolean {
@@ -110,7 +127,7 @@ export function planRun({ def, policy, host = {} }: {
   if (host.installed === false) return { verdict: 'SETUP', reason: 'not_installed' };
   if (host.auth === 'missing') return { verdict: 'SETUP', reason: 'not_signed_in' };
   const isolated = plansIsolatedConfig(def, host);
-  const loadsOwn = !isolated && loadsOwnSources(def, policy, host.isolationBlocked === true);
+  const loadsOwn = isolated ? personalMcpStatedOn(policy) : loadsOwnSources(def, policy, host.isolationBlocked === true);
   const keys = isolated ? [] : consentKeys(def, policy, loadsOwn);
   if (keys.length > 0) return planConsent({ host, keys });
   return { verdict: 'RUN', loadsOwn, bridged: Boolean(def.externalMcpInjection || def.mcpHttp) };

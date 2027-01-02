@@ -25,6 +25,11 @@ export function deleteCardRefusalMessage({ agentName, cause }: { agentName: stri
     + '"Let the AI delete without asking when the delete approval card cannot be shown" in the assistant\'s Agent behavior settings.';
 }
 
+/** The status of an answer whose agent could not fully turn off what the person switched off. */
+export function capabilityLimitsStatus({ notice }: { notice: string }) {
+  return { type: 'status' as const, label: 'native_capability_limit_partial', detail: notice };
+}
+
 /** The status of an answer whose agent could not be started in a way that holds its deletes. */
 export function unaskedDeletesStatus() {
   return { type: 'status' as const, label: 'native_delete_approval_unsupported',

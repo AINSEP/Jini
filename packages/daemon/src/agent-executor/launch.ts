@@ -47,6 +47,7 @@ import {
   type ResolvedDefAndFormat,
 } from './launch-admission.js';
 import { privateHomeDeleteRefusal } from './native-delete-process.js';
+import { capabilityLimitsStatus } from './unasked-personal-tools.js';
 import { defaultPermissionMode, grantsCliParity, resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
 import { defaultLiveChats, resolveLiveChatsOptions } from './live-chat/options.js';
 import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/registry.js';
@@ -351,11 +352,21 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
       env: { ...resolvedEnv }, launch, agentId: def.id, model: input.model, ...(configHome ? { configHome } : {}),
     });
     // A stricter host-managed configuration already provides the private launch environment.
-    return { launch, spawnEnv: configHome ? spawnEnv : await applyCliIsolationEnv(scope, input, def, spawnEnv) };
+    return { launch, spawnEnv: configHome ? spawnEnv
+      : await applyCapabilityLimits({ scope, input, def, env: await applyCliIsolationEnv(scope, input, def, spawnEnv) }) };
   } catch (cause) {
     // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
     return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause, message: 'CLI_ISOLATION_ENV_FAILED: Could not prepare the agent launch environment.' });
   }
+}
+
+/** Turns off what the run switched off, and says what the CLI would not let it. */
+async function applyCapabilityLimits({ scope, input, def, env }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef; env: NodeJS.ProcessEnv }): Promise<NodeJS.ProcessEnv> {
+  const { capabilityLimits } = scope.agentRuntime.strategies.for({ def });
+  if (!capabilityLimits || !input.nativeCapabilities) return env;
+  const limited = await capabilityLimits({ env, cwd: input.cwd, hostServerName: JINI_MCP_SERVER_KEY, nativeCapabilities: input.nativeCapabilities });
+  if (limited.notice) await scope.lifecycle.emit({ runId: input.runId, input: { event: 'agent', data: capabilityLimitsStatus({ notice: limited.notice }) } });
+  return limited.env;
 }
 
 async function resolveLaunchEnvironment(scope: ExecutorScope, input: MutableRunInput) {

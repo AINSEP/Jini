@@ -43,6 +43,7 @@ export const opencodeAgentDef = {
     id: 'opencode',
     validateLaunchModel: verifyOpenCodeLaunchModel,
     supportsIsolatedNativeToolAccess: true,
+    limitsNativeCapabilities: true,
     providerKeys: OPENCODE_PROVIDER_KEYS,
     name: 'OpenCode',
     bin: 'opencode-cli',

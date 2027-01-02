@@ -16,7 +16,7 @@ import { configPaths, readDocument } from './config-documents.js';
  * writes and patches) without being a key a person writes. */
 const HELD_KEYS = ['b**a**s**h', 's**h**e**l**l', 'e**d**i**t'] as const;
 const PERMISSION_ENV = 'OPENCODE_PERMISSION';
-const BUILT_IN_AGENTS = ['build', 'plan', 'general', 'explore'] as const;
+export const BUILT_IN_AGENTS = ['build', 'plan', 'general', 'explore'] as const;
 
 type Document = Record<string, unknown>;
 
@@ -43,7 +43,7 @@ export function releaseHeldTools(config: unknown): void {
 
 /** Every agent whose own rules could come after the global ones. A source that can not be read or
  * understood throws: an agent missed here would not be held. */
-async function agentNames(env: NodeJS.ProcessEnv, cwd: string | undefined): Promise<string[]> {
+export async function agentNames(env: NodeJS.ProcessEnv, cwd: string | undefined): Promise<string[]> {
   const documents = await Promise.all(configPaths(env, cwd).map(path => readDocument(path, file => readFile(file, 'utf8'))));
   if (documents.includes(undefined)) throw new Error('An OpenCode configuration file can not be read');
   const configured = (documents as Document[]).flatMap(document => [document.agent, document.mode].flatMap(group => Object.keys(record(group))));

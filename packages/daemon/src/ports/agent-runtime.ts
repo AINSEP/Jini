@@ -151,6 +151,10 @@ export interface AgentRuntimeStrategies {
   readonly personalApproval?: (required: { env: NodeJS.ProcessEnv; cwd: string | undefined; hostServerName: string }) => Promise<{
     readonly env: NodeJS.ProcessEnv; readonly servers: readonly { readonly serverName: string; readonly toolPrefix: string }[];
   } | undefined>;
+  /** For a definition with `limitsNativeCapabilities`: the env with the switches that are off applied as far as its CLI
+   * can, and a sentence naming those it can not fully honor. Not called for a run in a private config home. */
+  readonly capabilityLimits?: (required: { env: NodeJS.ProcessEnv; cwd: string | undefined; hostServerName: string; nativeCapabilities: NativeToolPolicyInput['nativeCapabilities'] }) =>
+    Promise<{ readonly env: NodeJS.ProcessEnv; readonly notice?: string }>;
   /** The definition's declared protection for explicit local access. */
   readonly localAccessProtection?: NonNullable<RuntimeAgentDef['localAccessProtection']>;
   /** The CLI's private filesystem policy hooks around a folder-limited launch: acquire a runtime temp, degrade when the
@@ -239,7 +243,7 @@ export interface AgentRuntimePort {
     toolchainBinDirs(required: Record<string, never>, optional?: { env?: RuntimeEnv }): string[];
     /** Names of the host-configured env variables the runtime reads; the launcher copies only allowlisted names. */
     hostEnvNames(): readonly string[];
-    planRun(required: { def: { name: string; supportsNativeToolAccess?: boolean; supportsIsolatedNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean }; policy: NativeToolPolicyInput; host?: RunPlanHost }): RunPlan;
+    planRun(required: { def: { name: string; supportsNativeToolAccess?: boolean; limitsNativeCapabilities?: boolean; supportsIsolatedNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean }; policy: NativeToolPolicyInput; host?: RunPlanHost }): RunPlan;
     resolveNativeToolPolicy(required: { def: { name?: string; fullCliAccessOnly?: boolean }; policy: NativeToolPolicyInput }): NativeToolPolicyInput;
     /** Each budget check returns `null` when the launch fits. */
     promptArgvBudget(required: { def: RuntimeAgentDef; composed: unknown }, optional?: { platform?: NodeJS.Platform }): RuntimePromptBudgetError | null;
