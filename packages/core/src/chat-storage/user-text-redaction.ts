@@ -41,7 +41,7 @@ const CHAT_RULES: readonly RedactionRule[] = [
 ];
 
 // Match URL spans before wrappers so an opaque segment in URL markup stays a location.
-const URL_OR_WRAPPED_WORD = /\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s<>"'\x60,;|\u200B-\u200D]+|(["'\x60(\[<{])([A-Za-z0-9_+\/\-]{32,}={0,2})(["'\x60)\]>}])/gi;
+const URL_OR_WRAPPED_WORD = /\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s<>"'\x60,;|\u200B-\u200D]+|(["'\x60(\[<{])([a-z0-9_+\/\-]{32,}={0,2})(["'\x60)\]>}])/gi;
 const SINGLE_WORD_LINE = /^([ \t]*)([A-Za-z0-9_+\/\-]{32,}={0,2})([ \t]*)$/gm;
 const WRAPPER_END: Readonly<Record<string, string>> = { '"': '"', "'": "'", '`': '`', '(': ')', '[': ']', '<': '>', '{': '}' };
 
