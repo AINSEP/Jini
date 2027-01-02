@@ -77,9 +77,9 @@ async function harness(t: TestContext, { config, project, mcpServers }: {
     cwd, sessionDirectory, provider: 'openai-compatible', model: 'gpt-5-test', apiKey, baseUrl: server.baseUrl,
     env: { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), OPENCODE_CONFIG: undefined, OPENCODE_CONFIG_CONTENT: undefined },
     ...(mcpServers ? { mcpServers } : {}),
-    // A read asks OpenCode's own permission only after a delete in the same step has reached its card.
+    // These ask OpenCode's own permission only after a delete in the same step has reached its card.
     async approvalPolicy({ name }) {
-      if (name === 'read' && calls[0]?.arguments.command === 'rm notes.txt') await new Promise(resolve => { setTimeout(resolve, 400); });
+      if (['read', 'webfetch'].includes(name) && calls[0]?.arguments.command === 'rm notes.txt') await new Promise(resolve => { setTimeout(resolve, 400); });
       return undefined;
     },
     deleteApproval: { async requestApproval(proposal) {
