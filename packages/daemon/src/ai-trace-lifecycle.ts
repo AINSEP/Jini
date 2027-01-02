@@ -203,7 +203,7 @@ function createRunTraces({ lifecycle, sink, safely, signal, options }: {
 }) {
   const recorders = new Map<string, TraceEntry>();
   const ended = createEndedTraces();
-  const { providerOf = ({ agentId }) => agentId, sessionOf: _sessionOf, observability, ...recorderOptions } = options;
+  const { providerOf = ({ agentId }) => agentId, observability, ...recorderOptions } = options;
 
   function observe({ event, entry }: { event: RunProtocolEvent; entry: TraceEntry }): void {
     const { runId } = event;
@@ -293,7 +293,7 @@ function createRunTraces({ lifecycle, sink, safely, signal, options }: {
  * @complexity O(1) per live event; initial replay uses the lifecycle's O(e) stream for e committed events.
  */
 export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; sink: AiTraceSink }, options: AiTracingOptions = {}): TracedRunLifecycle {
-  const { providerOf: _providerOf, sessionOf = defaultSessionOf, observability, ...recorderOptions } = options;
+  const { sessionOf = defaultSessionOf, observability, ...recorderOptions } = options;
   const teardown = new AbortController();
   const safely: Safely = ({ action }) => containTraceFailure({ action, onSinkError: options.onSinkError });
   const traces = createRunTraces({ lifecycle, sink, safely, signal: teardown.signal, options });

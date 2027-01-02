@@ -65,9 +65,12 @@ function applyTabState(tab: Tab, sheet: Worksheet) {
   // Older captures can omit visibility. Keep the template state unless the grid supplies a flag.
   if (tab.hidden != null) sheet.state = xlsxVisibility[tab.hidden] ?? 'visible';
   const color = tab.tabColor ? excelColor({ rgb: tab.tabColor }) : undefined;
-  if (color) sheet.properties.tabColor = color;
+  if (color) {
+    sheet.properties.tabColor = color;
+    return;
+  }
   // The grid never showed a theme or indexed color, so nobody can have cleared it there.
-  else if (sheet.properties.tabColor?.argb) delete (sheet.properties as Partial<Worksheet['properties']>).tabColor;
+  if (sheet.properties.tabColor?.argb) delete (sheet.properties as Partial<Worksheet['properties']>).tabColor;
 }
 
 export function importSizes(grid: Grid, workbook: Workbook) {

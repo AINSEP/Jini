@@ -22,6 +22,8 @@ const keyOf = ({ row, column }: Pick<SheetCell, 'row' | 'column'>) => `${row}:${
 /** Worksheet names are unique without regard to case, and a formula can spell one either way. */
 const placeKey = ({ sheet, row, column }: Place) => `${sheet.toLowerCase()}\n${row}:${column}`;
 
+const sameContent = (first: SheetCell, second: SheetCell) => first.value === second.value && (first.formula ?? '') === (second.formula ?? '');
+
 function editedCells(before: readonly Worksheet[], after: readonly Worksheet[]): Place[] {
   return after.flatMap(sheet => {
     const previous = before.find(({ name }) => name === sheet.name);
@@ -29,7 +31,7 @@ function editedCells(before: readonly Worksheet[], after: readonly Worksheet[]):
     const written = sheet.cells.filter(cell => {
       const old = remaining.get(keyOf(cell));
       remaining.delete(keyOf(cell));
-      return !old || old.value !== cell.value || (old.formula || undefined) !== (cell.formula || undefined);
+      return !old || !sameContent(old, cell);
     });
     // What is left was removed.
     return [...written, ...remaining.values()].map(({ row, column }) => ({ sheet: sheet.name, row, column }));
@@ -45,6 +47,12 @@ function areaOf(sheet: string, points: readonly RefPoint[]): Area {
   return { sheet: sheet.toLowerCase(), top, bottom, left, right };
 }
 
+/** Whether a word is left that is not a function call, which makes it a defined name. */
+function namesValue(text: string) {
+  return [...text.matchAll(/[\p{L}_\\][\p{L}\p{N}_.]*/gu)].some(({ 0: word, index }) =>
+    !constants.has(word.toUpperCase()) && !text.slice(index + word.length).trimStart().startsWith('('));
+}
+
 /** The cells a formula reads, and whether that is all it depends on: a defined name, a table or another workbook cannot be followed. */
 function precedents(formula: string, own: string, sheets: ReadonlySet<string>) {
   const areas: Area[] = [];
@@ -55,9 +63,8 @@ function precedents(formula: string, own: string, sheets: ReadonlySet<string>) {
     // Any text that is not a word; the formula itself is left alone.
     return '#REF!';
   }).replace(/"(?:[^"]|"")*"|#REF!/gu, ' ');
-  // A word that is not a function call is a defined name, and a bracket is a table or another workbook.
-  const words = rest.match(/[\p{L}_\\][\p{L}\p{N}_.]*(?!\s*\(|[\p{L}\p{N}_.])/gu) ?? [];
-  if (/[[\]]/u.test(rest) || words.some(word => !constants.has(word.toUpperCase()))) complete = false;
+  // A bracket is a table or another workbook.
+  if (/[[\]]/u.test(rest) || namesValue(rest)) complete = false;
   return { areas, complete };
 }
 
