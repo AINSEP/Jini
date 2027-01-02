@@ -36,8 +36,13 @@ describe('composer-draft-cache', () => {
 
   it('deletes the entry when the draft is written back as blank or whitespace-only', () => {
     writeCachedDraft({ conversationId: 'convo-a', draft: 'hello there' });
+    writeCachedDraft({ conversationId: 'convo-b', draft: 'keep this' });
+    expect(readCachedDraft({ conversationId: 'convo-a' })).toBe('hello there');
     writeCachedDraft({ conversationId: 'convo-a', draft: '   ' });
     expect(readCachedDraft({ conversationId: 'convo-a' })).toBeNull();
+    __resetComposerDraftCacheForTests({ keepStorage: true });
+    expect(readCachedDraft({ conversationId: 'convo-a' })).toBeNull();
+    expect(readCachedDraft({ conversationId: 'convo-b' })).toBe('keep this');
   });
 
   it('evicts the oldest tracked conversation once the cap is exceeded', () => {
