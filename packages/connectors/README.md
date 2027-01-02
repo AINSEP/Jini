@@ -17,6 +17,7 @@ TypeScript `moduleResolution: "node"` consumers, which ignore `exports`.
 | `./ports` | universal | The interfaces a host binds: `ConnectorInstaller`, `RegistryFetch`, `ListingCache`, `Clock`, `ConnectorCatalogPort`, `ConnectorsCopy`, and the listing/result data types. Types only. |
 | `./catalog` | universal | `createRegistryClient` over the MCP registry, zod-validated pages with cache fallback, `normalizeEntry`, `filterListings`, `curatedFromConfig`, `readCuratedConfig`, `mergeCurated`, `listingFromUrl`. |
 | `./mcp` | node | `createMcpFederationInstaller`: `ConnectorInstaller` over `@jini-ai/mcp`'s hosted federation store and the host's OAuth sign-in service. |
+| `./app-link` | node | Opt-in local discovery, pairing, shared MCP tools and file transfers. |
 | `./tools` | universal | `find_connector` / `connect_connector` / `list_connectors` catalog, handlers, risk map and target-bound approval. Installs run directly by default. Hosts with an explicit confirmation policy can supply `askHuman`. Use `deliverAuthUrl` to send private OAuth links directly to the person. |
 | `./react` | browser | `ConnectorsPage`, `defaultConnectorsTabs`, `ConnectorCard`, `useConnectorCatalog`, `useConnectorInstaller` and the optional `ConnectorUiProvider`. |
 | `./react/styles.css` | browser | Page and dialog styles on the `--jini-*` theme tokens. |
@@ -195,3 +196,45 @@ override the default public MCP Registry client. Custom registry clients can
 set `verifiedNamespaces` for publishers the host has independently verified.
 The registry search includes community and local entries, takes the newest version
 per server, labels each source and puts verified entries first.
+
+## Local app links
+
+Install the optional `@jini-ai/mcp` peer. Call this once per app, passing the
+host's daemon server factory, durable encrypted vault and human approval port.
+Use one private discovery directory per OS user, shared by participating apps.
+The server factory returns an unbound Node HTTP server. Keep request headers
+out of diagnostics.
+
+```ts
+import { setupAppLink } from '@jini-ai/connectors/app-link';
+
+const links = await setupAppLink({
+  app: { id: 'editor', name: 'Editor', icon: 'document', open: 'editor:' },
+  directory: host.userAppRegistry,
+  daemon: { createServer: listener => host.daemon.createServer(listener) },
+  storage: { vault: host.vault, workspaceId: host.workspaceId, principalId: host.userId },
+  askHuman: request => host.askHuman(request),
+  onRecordIssue: issue => host.reportRecordIssue(issue),
+  tools: [{
+    id: 'document_count', description: 'Count open documents',
+    inputSchema: { type: 'object', properties: {} }, requiresConfirmation: false,
+    call: async () => String(await host.documents.count()),
+  }],
+  files: {
+    maxBytes: 50 * 1024 * 1024,
+    onOffer: (peer, offer) => host.inbox.add(peer, offer),
+    onProgress: (peer, offer, bytes) => host.progress(peer, offer.size, bytes),
+  },
+});
+host.onShutdown(() => links.close());
+```
+
+Read `await links.list()` for a snapshot. Call `links.connect(id)` from the
+person's action. The receiving host returns one approval answer with choice
+`tools`, `askAI`, `both` or `neither`, or a declined answer. AI consent is
+stored only. Supply `links.mcp(id)` as a federation session and list its tools
+before calling. Use `links.off(id)` to revoke the pair.
+
+Send with `links.offer(id, { path, name, type, expiresAt })` using an absolute
+expiry in milliseconds. Receive with `links.download(id, offer, destination)`.
+Each host chooses its own local path. The destination must be new.

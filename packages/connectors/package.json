@@ -20,7 +20,8 @@
       "./tools": "universal",
       "./react": "browser",
       "./samples/*": "universal",
-      "./react/styles.css": "browser"
+      "./react/styles.css": "browser",
+      "./app-link": "node"
     },
     "isolation": {
       "shared": [
@@ -29,7 +30,8 @@
     },
     "optionalPeerEntries": {
       "@jini-ai/mcp": [
-        "./mcp"
+        "./mcp",
+        "./app-link"
       ],
       "react": [
         "./react"
@@ -76,7 +78,12 @@
       "default": "./dist/react/index.js"
     },
     "./react/styles.css": "./src/react/styles.css",
-    "./samples/*": "./samples/*"
+    "./samples/*": "./samples/*",
+    "./app-link": {
+      "types": "./dist/app-link/index.d.ts",
+      "import": "./dist/app-link/index.js",
+      "default": "./dist/app-link/index.js"
+    }
   },
   "typesVersions": {
     "*": {
@@ -97,6 +104,9 @@
       ],
       "react": [
         "./dist/react/index.d.ts"
+      ],
+      "app-link": [
+        "./dist/app-link/index.d.ts"
       ]
     }
   },
@@ -128,7 +138,9 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@jini-ai/platform": "workspace:^",
+    "@jini-ai/http-kit": "workspace:^"
   },
   "peerDependencies": {
     "@jini-ai/mcp": "workspace:^",
