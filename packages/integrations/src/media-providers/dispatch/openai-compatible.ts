@@ -7,7 +7,8 @@ import { vendorHttpError, vendorBodyError } from './vendor-failure.js';
  * helpers inside Open Design's `apps/daemon/src/media/index.ts` — see
  * `archived provenance ledger`.
  */
-import { trimCharsEnd } from '@jini-ai/core/primitives';
+import { sniffBinaryMedia, trimCharsEnd } from '@jini-ai/core/primitives';
+import { extensionForMimeType } from '@jini-ai/core/text';
 import { assertAndFetchExternalAsset } from './ssrf-guard.js';
 import type { MediaOutboundOptions, MediaOutboundRequestInit } from './outbound.js';
 import type { MediaSpeechFormat, RenderContext } from './types.js';
@@ -70,34 +71,7 @@ export function jsonPostInit({ ctx, body }: { ctx: Pick<RenderContext, 'requestI
   return withRequestInit(ctx, { method: 'POST', headers: { ...(apiKey === undefined ? {} : { authorization: `Bearer ${apiKey}` }), 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 }
 
-/**
- * A magic-byte signature: every `[offset, bytes]` run must match. No separate
- * minimum-length check is needed: a read past the end of the buffer is
- * `undefined`, which never equals a magic byte, so a too-short buffer fails.
- */
-interface ImageSignature {
-  readonly ext: string;
-  readonly runs: ReadonlyArray<readonly [offset: number, magic: readonly number[]]>;
-}
-
-// PNG (`89 50 4E 47`, min 8 bytes) has no entry: it is also the default, so
-// matching it explicitly could never change the result of the fallback sniffer.
-const IMAGE_SIGNATURES: readonly ImageSignature[] = [
-  { ext: '.jpg', runs: [[0, [0xff, 0xd8, 0xff]]] },
-  {
-    ext: '.webp',
-    runs: [
-      [0, [0x52, 0x49, 0x46, 0x46]], // RIFF
-      [8, [0x57, 0x45, 0x42, 0x50]], // WEBP
-    ],
-  },
-];
-
-function matchesSignature(bytes: Buffer, signature: ImageSignature): boolean {
-  return signature.runs.every(([offset, magic]) => magic.every((byte, i) => bytes[offset + i] === byte));
-}
-
-/** Sniffs an image byte buffer's format from its magic bytes (jpg/png/webp), defaulting to `.png`. */
+/** Sniffs an image byte buffer's format from its magic bytes (jpg/png/webp/gif/avif), defaulting to `.png`. */
 export function sniffImageExt(
   { bytes }: { bytes: Buffer },
   _optional: Record<string, never> = {},
@@ -105,12 +79,12 @@ export function sniffImageExt(
   return knownImageExt(bytes) ?? '.png';
 }
 
-const PNG_SIGNATURE: ImageSignature = { ext: '.png', runs: [[0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]]] };
+const GENERATED_IMAGE_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']);
 
 /** Identify a known image signature for providers that require verified asset formats. */
 export function knownImageExt(bytes: Buffer): string | undefined {
-  if (matchesSignature(bytes, PNG_SIGNATURE)) return PNG_SIGNATURE.ext;
-  return IMAGE_SIGNATURES.find((signature) => matchesSignature(bytes, signature))?.ext;
+  const mimeType = sniffBinaryMedia({ body: bytes });
+  return mimeType !== undefined && GENERATED_IMAGE_TYPES.has(mimeType) ? extensionForMimeType({ mimeType }) : undefined;
 }
 
 export const AZURE_DEFAULT_API_VERSION = '2024-02-01';

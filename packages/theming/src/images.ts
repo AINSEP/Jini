@@ -2,6 +2,7 @@
  * The pictures and frame choices a theme may bring besides its tokens. Theme CSS cannot load
  * anything (no url()), so pictures are listed in manifest.json and checked here as files.
  */
+import { hasJpegSignature, hasPngSignature, hasWebpSignature } from '@jini-ai/core/primitives';
 import { imageSizeError } from './package-limits.js';
 
 export type ThemeBackdrop = { light: string; dark: string };
@@ -15,18 +16,15 @@ export function isThemeImagePath(path: string): boolean {
   return imagePath.test(path);
 }
 
-const startsWith = (bytes: Uint8Array, signature: readonly number[], offset = 0): boolean =>
-  signature.every((value, index) => bytes[offset + index] === value);
-
-const isWebp = (bytes: Uint8Array): boolean =>
-  startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8)
-  && new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, true) + 8 === bytes.length;
+// The signature alone is not enough here: a cut or padded WebP still opens with it.
+const isWholeWebp = (bytes: Uint8Array): boolean =>
+  hasWebpSignature({ body: bytes }) && new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, true) + 8 === bytes.length;
 
 const imageChecks: Record<string, (bytes: Uint8Array) => boolean> = {
-  webp: isWebp,
-  png: bytes => startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  jpg: bytes => startsWith(bytes, [0xff, 0xd8, 0xff]),
-  jpeg: bytes => startsWith(bytes, [0xff, 0xd8, 0xff]),
+  webp: isWholeWebp,
+  png: body => hasPngSignature({ body }),
+  jpg: body => hasJpegSignature({ body }),
+  jpeg: body => hasJpegSignature({ body }),
 };
 
 export function themeImageExtension(path: string): string {
