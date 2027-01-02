@@ -34,8 +34,11 @@ export function prepareLaunchModel(input: LaunchSelectionInput, defaults: Launch
   const resumed = !input.resumedModelWasDefault && input.resumeSessionId ? input.resumedModelId : undefined;
   const chosen = [input.model, resumed, policy?.hostDefault(defaults)].find(id => id?.trim() && id !== 'default');
   // A CLI resumed without a model can switch to its current default, so the session's own one is named.
-  if (chosen) input.model = chosen;
-  else if (policy) delete input.model;
+  if (chosen) {
+    input.model = chosen;
+    return;
+  }
+  if (policy) delete input.model;
 }
 
 function usesCliModel({ input, def, trace }: {

@@ -7,6 +7,7 @@ import { errorProperty } from './local-error.js';
 type Mask = (text: string) => string;
 interface Frame { readonly name?: string | undefined; readonly where: string; readonly async: boolean }
 
+const ANONYMOUS = '<anonymous>';
 const MAX_LINES = 100;
 // The path rules take quadratic time on a long line, and a stack can be any text.
 const MAX_LINE_CHARS = 1_024;
@@ -30,13 +31,21 @@ function chromiumFrame(line: string): Frame | undefined {
     : { name: body.slice(0, open), where: body.slice(open + 2, -1), async: async !== undefined };
 }
 
-/** `async*load/inner<` names what started the work, then the function inside its parents. */
-function geckoName(name: string): Pick<Frame, 'name' | 'async'> {
-  const own = name.replace(/^(?:.*\*|async )/, '').replace(/\/?<+$/, '').replaceAll('/<', '').replaceAll('/', '.');
-  return { name: own || undefined, async: /^async |\*/.test(name) };
+/** The name without the `<` marks that end it, nor the one `/` before them. */
+function withoutEndMarks(name: string): string {
+  let end = name.length;
+  while (name[end - 1] === '<') end -= 1;
+  if (end === name.length) return name;
+  return name.slice(0, name[end - 1] === '/' ? end - 1 : end);
 }
 
-function nativeFrame({ name = '<anonymous>', async }: Pick<Frame, 'name' | 'async'>): Frame {
+/** `async*load/inner<` names what started the work, then the function inside its parents. */
+function geckoName(name: string): Pick<Frame, 'name' | 'async'> {
+  const own = withoutEndMarks(name.replace(/^(?:.*\*|async )/, '')).replaceAll('/<', '').replaceAll('/', '.');
+  return { name: own || undefined, async: /(?:^async )|\*/.test(name) };
+}
+
+function nativeFrame({ name = ANONYMOUS, async }: Pick<Frame, 'name' | 'async'>): Frame {
   return { name, where: 'native', async };
 }
 
@@ -55,7 +64,7 @@ function geckoFrame(line: string): Frame | undefined {
 function fileOf(location: string, mask: Mask): string | undefined {
   const file = / line \d+ > \w+$/.test(location) ? '/<eval>'
     : crashFacts({ stack: `Error\n    at f (${location}:1:1)` }, undefined, mask).locations[0]?.file;
-  if (file === undefined || file === '<anonymous>') return file;
+  if (file === undefined || file === ANONYMOUS) return file;
   const name = file.slice(file.lastIndexOf('/') + 1).replace(/^node:/, '');
   return `/${FILE.test(name) ? name : '<unknown>'}`;
 }
@@ -65,7 +74,7 @@ function placesOf(where: string, mask: Mask): string[] {
   const wasm = WASM_POSITION.exec(where);
   const [, location, position] = wasm ?? POSITION.exec(where) ?? [];
   if (position === undefined) return [];
-  const file = location === undefined ? '<anonymous>' : fileOf(location, mask);
+  const file = location === undefined ? ANONYMOUS : fileOf(location, mask);
   return file === undefined ? [] : [`${file}:${position}`, `/<unknown>:${position}`];
 }
 
@@ -74,7 +83,7 @@ function renderings({ name, where, async }: Frame, mask: Mask): string[] {
   const start = `    at ${async ? 'async ' : ''}`;
   const named = name !== undefined && NAME.test(name) ? [name] : [];
   // Alone on a line, only `<anonymous>` is a place; the other words could be anything.
-  if (NO_FILE.test(where)) return name === undefined && where !== '<anonymous>' ? [] : [...named, '<anonymous>'].map(label => `${start}${label} (${where})`);
+  if (NO_FILE.test(where)) return name === undefined && where !== ANONYMOUS ? [] : [...named, ANONYMOUS].map(label => `${start}${label} (${where})`);
   return placesOf(where, mask).flatMap(place => [...named.map(label => `${start}${label} (${place})`), `${start}${place}`]);
 }
 
@@ -99,9 +108,10 @@ export function browserStack({ error, title, mask, limit }: { error: unknown; ti
   for (const line of lines) {
     const frame = line.length > MAX_LINE_CHARS ? undefined : read(line);
     const text = frame && renderings(frame, mask).find(candidate => mask(candidate) === candidate);
-    if (text === undefined) continue;
-    if (stack.length + 1 + text.length > limit) break;
-    stack += `\n${text}`;
+    if (text !== undefined) {
+      if (stack.length + 1 + text.length > limit) break;
+      stack += `\n${text}`;
+    }
   }
   return stack.slice(0, limit);
 }
