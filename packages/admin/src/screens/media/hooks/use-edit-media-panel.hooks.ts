@@ -310,6 +310,7 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
   const createdByLabel = mediaCreatedByLabel({ item, unknownLabel: deps.translate({ locale: locale, key: "Unknown" }) }, { userNames });
   const onStored = (saved: AdminMedia) => {
     baselineRef.current = saved;
+    /** The draft after a save: a field takes the stored value unless it was typed into while the save ran. @complexity O(1). */
     setDraft((current) => rebaseDraft({ current, sent: draft, saved: initialMediaDraft({ item: saved }) }));
     setEditedDescription(settle(editedDescription));
     settleCaptions(editedCaptions);

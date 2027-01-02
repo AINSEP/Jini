@@ -126,7 +126,7 @@ export function usePageEditorSave(input: ReturnType<typeof usePageEditorPreviewW
 }
 
 export function usePageEditorActions(input: ReturnType<typeof usePageEditorSave>, _optional = {}) {
-  const { port, navigate, t, locale, readPage, write, page, setPage, setError, setConfirmingDelete, setDeleting, saveConflict, setSaveConflict, flushInteractiveSafely, preflushedHtmlRef, runSave } = input;
+  const { port, navigate, t, locale, readPage, write, page, setError, setConfirmingDelete, setDeleting, saveConflict, setSaveConflict, flushInteractiveSafely, preflushedHtmlRef, runSave } = input;
 
   /**
    * Persists the working copy against the version this editor loaded — see {@link runSave}.

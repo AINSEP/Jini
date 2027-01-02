@@ -125,7 +125,7 @@ export function createWidgetInstanceEditorController(
     savesInFlight.add(savingFor);
     store.set({ patch: { saving: true, message: null, error: null, fieldErrors: [] } });
     try {
-      if (isNew || widget) await persistWidget({ api, store, isNew, widget, widgetType, title, config, savingFor, isLiveSave, navigate, t, onCreated: draft => { created = draft; } });
+      await persistWidget({ api, store, isNew, widget, widgetType, title, config, savingFor, isLiveSave, navigate, t, onCreated: draft => { created = draft; } });
     } catch (error) {
       if (canApplySaveError(savingFor)) store.set({ patch: resolveWidgetSaveError({ error }, { t }) });
     } finally {

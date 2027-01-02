@@ -112,7 +112,7 @@ export async function saveOrUndoUploadedMedia(
         { workspaceId: media.workspaceId, id: media.id, sha256: media.source.sha256, reason: "upload-rollback" },
       );
     } catch (undoError) {
-      throw new AggregateError([error, undoError], "media upload failed, and its library item could not be removed");
+      throw new AggregateError([error, undoError], "media upload failed, and its library item could not be removed", { cause: error });
     }
     throw error;
   }

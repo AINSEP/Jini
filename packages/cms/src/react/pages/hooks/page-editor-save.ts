@@ -104,7 +104,7 @@ async function publishPage<Row extends { slug: string; status: "draft" | "publis
   try {
     return (await port.updatePost({ target: { id: pageId }, patch: { ...metadata, expectedVersion: withBody.version } })).post;
   } catch (e) {
-    throw new PageBodyWriteError({ savedRow: withBody, reason: e }, { savedPart: "html" });
+    throw new PageBodyWriteError({ savedRow: withBody, reason: e }, { savedPart: "html", cause: e });
   }
 }
 
@@ -120,8 +120,8 @@ export class PageBodyWriteError<Row extends { slug: string; status: "draft" | "p
   readonly reason: unknown;
   readonly savedPart: "metadata" | "html";
 
-  constructor({ savedRow, reason }: { savedRow: Row; reason: unknown }, { savedPart = "metadata" }: { savedPart?: "metadata" | "html" } = {}) {
-    super(savedPart === "html" ? "page metadata write failed after its body write already landed" : "page body write failed after its metadata write already landed");
+  constructor({ savedRow, reason }: { savedRow: Row; reason: unknown }, { savedPart = "metadata", cause }: { savedPart?: "metadata" | "html"; cause?: unknown } = {}) {
+    super(savedPart === "html" ? "page metadata write failed after its body write already landed" : "page body write failed after its metadata write already landed", cause === undefined ? undefined : { cause });
     this.savedRow = savedRow;
     this.reason = reason;
     this.savedPart = savedPart;

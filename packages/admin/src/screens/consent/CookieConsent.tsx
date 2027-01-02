@@ -67,6 +67,7 @@ export interface CookieConsentProps {
   ui: ConsentScreenUi;
   /** Shows a failed save made while leaving this page; the browser's own notice when omitted. */
   onLeaveSaveFailed?: ConsentLeaveSaveFailed;
+  useConsentLeaveGuardHook?: typeof useConsentLeaveGuard;
   /** Test-only debounce overrides. */
   delays?: { autosaveMs?: number; previewMs?: number };
 }
@@ -198,11 +199,11 @@ function isConsentLoading({ page }: { page: ConsentPageController }, _optional =
   return !page.value && !page.loadError;
 }
 
-export function CookieConsent({ tabId, port, useTranslate, errors, ui, onLeaveSaveFailed, delays, hooks, agentHandle: handleAttrs }: CookieConsentProps) {
+export function CookieConsent({ tabId, port, useTranslate, errors, ui, onLeaveSaveFailed, delays, hooks, agentHandle: handleAttrs, useConsentLeaveGuardHook = useConsentLeaveGuard }: CookieConsentProps) {
   const translation = useTranslate();
   const { t } = translation;
   const page = hooks.useConsentPage({ port, t, errors }, withoutUndefined({ source: { delayMs: delays?.autosaveMs, onLeaveSaveFailed } }));
-  useConsentLeaveGuard({ page, t, useDirtyGuard: hooks.useAdminKit().hooks.useDirtyGuard });
+  useConsentLeaveGuardHook({ page, t, useDirtyGuard: hooks.useAdminKit().hooks.useDirtyGuard });
   const activeTab = resolveConsentTabId({ tabId });
   // Overview re-checks after each publication and whenever it is reopened on a newer draft.
   const readiness = hooks.useConsentReadiness({ port, refresh: `${page.publishedCount}:${activeTab === "overview" ? page.draftId : ""}`, t, errors });

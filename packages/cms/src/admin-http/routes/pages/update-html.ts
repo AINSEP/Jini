@@ -95,6 +95,16 @@ function readPageExpectedVersion(
 }
 
 /**
+ * The version this request's own write produced. The editor publishes against the version answered
+ * here, and another save can land between the write and the re-read: theirs must stay a conflict.
+ * @complexity O(1).
+ */
+function writtenVersion({ store }: { store: PageHtmlStore }): { version?: number } {
+  const version = store.capturedVersion?.() ?? null;
+  return version === null ? {} : { version };
+}
+
+/**
  * Validate, convert and write; answer the re-read row. Store failures map through the ladder.
  *
  * The editor sends the version returned by its metadata save. The store checks that basis before
@@ -124,10 +134,7 @@ async function writePageHtml(
     // The row was deleted between the write and this read. Nothing was lost that the caller still
     // owns, but it must not be told the write succeeded against a live page.
     if (!updated) rejectRoute({ status: 404, error: `page '${input.pageId}' was not found`, code: "ENTRY_NOT_FOUND" });
-    // The editor publishes against the version answered here. Another save can land between this
-    // write and the re-read, so answer the version this write produced: theirs must stay a conflict.
-    const written = store.capturedVersion?.() ?? null;
-    const response = { ...deps.toAdminPageResponse({ post: updated }), ...(written === null ? {} : { version: written }) };
+    const response = { ...deps.toAdminPageResponse({ post: updated }), ...writtenVersion({ store }) };
     const warnings = store.embedWarnings?.() ?? [];
     return warnings.length ? { ...response, warnings } : response;
   } catch (err) {

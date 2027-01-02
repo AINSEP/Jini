@@ -60,6 +60,10 @@ export function readSenderRows(rows: readonly { key: string; value: unknown }[])
   return { name: value({ key: "senderName" }), email: value({ key: "senderEmail" }) };
 }
 
+function sameSender(a: SenderValues, b: SenderValues): boolean {
+  return a.name === b.name && a.email === b.email;
+}
+
 /** The form fields and the setting each one is stored in, in the order a save writes them. */
 const SENDER_SETTINGS = [["name", "senderName"], ["email", "senderEmail"]] as const;
 
@@ -126,11 +130,10 @@ export function useEmailSender(required: { api: Pick<EmailApi, "readSender" | "s
     setSaveState("saving");
     const { stored, sent, failure } = await writeSender({ api, saved, draft });
     saveRunning.current = false;
-    const typedSince = latestDraft.current.name !== draft.name || latestDraft.current.email !== draft.email;
     if (failure) setSaveState({ error: errorMessage({ error: failure.error, ApiError }) });
-    else setSaveState(typedSince ? "idle" : "saved");
+    else setSaveState(sameSender(latestDraft.current, draft) ? "saved" : "idle");
     // A refused first write changed nothing on the server, so there is nothing to show or re-read.
-    if (failure && stored.name === saved.name && stored.email === saved.email) return;
+    if (failure && sameSender(stored, saved)) return;
     basis.current = sent;
     setSender(stored);
     reloadDns();
