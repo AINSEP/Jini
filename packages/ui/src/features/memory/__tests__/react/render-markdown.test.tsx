@@ -54,4 +54,19 @@ describe('renderMarkdown', () => {
     expect(img).toBeNull();
     expect(container.textContent).toContain('onerror');
   });
+
+  // REGRESSION: links opened over the app, and a backticked pipe split its table cell in two.
+  it('opens links in a new tab, drops unsafe ones, and keeps plain markup', () => {
+    const { container } = render(renderMarkdown('[a](https://a.b "t") [b](#x) [c](//host/x) [d](//host "t") [e](javascript:alert(1))\n\n> quote'));
+    const links = [...container.querySelectorAll('a')].map(a => [a.getAttribute('href'), a.target, a.rel, a.title]);
+    expect(links).toEqual([['https://a.b', '_blank', 'noreferrer noopener', 't'], ['#x', '', '', '']]);
+    expect(container.textContent).toContain('a b c d e');
+    expect(container.querySelector('blockquote p')?.textContent).toBe('quote');
+  });
+
+  it('keeps a table cell with a backticked pipe whole, without the document table frame', () => {
+    const { container } = render(renderMarkdown('| a | b |\n|---|---|\n| `x | y` | 2 |'));
+    expect([...container.querySelectorAll('td')].map(td => td.textContent)).toEqual(['x | y', '2']);
+    expect(container.querySelector('.md-table-wrap')).toBeNull();
+  });
 });
