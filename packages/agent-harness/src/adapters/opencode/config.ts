@@ -24,6 +24,18 @@ function merge(previous: Record<string, unknown>, next: Record<string, unknown>)
   return result;
 }
 
+/** OpenCode reads one word for all tools as a rule for `*` before it joins files, so no file drops it. */
+function withRuleRecords(config: Record<string, unknown>): Record<string, unknown> {
+  const result = { ...config };
+  if (typeof config.permission === 'string') result.permission = { '*': config.permission };
+  for (const group of ['agent', 'mode']) {
+    const agents = config[group];
+    if (!isObject(agents)) continue;
+    result[group] = Object.fromEntries(Object.entries(agents).map(([name, agent]) => [name, isObject(agent) ? withRuleRecords(agent) : agent]));
+  }
+  return result;
+}
+
 async function optionalFile(path: string) {
   try { return await readFile(path, 'utf8'); }
   catch (error) {
@@ -56,7 +68,7 @@ async function configLayer(root: string, files: string[]) {
     const config: unknown = text && parse(text);
     if (!isObject(config)) continue;
     if (Array.isArray(config.plugin)) plugin.push(...config.plugin.map(value => pluginSpec(value, dirname(path))));
-    merged = merge(merged, config);
+    merged = merge(merged, withRuleRecords(config));
   }
   return { ...merged, plugin: [...plugin, ...await localPlugins(join(root, 'plugin')), ...await localPlugins(join(root, 'plugins'))] };
 }
@@ -78,7 +90,7 @@ async function userConfig(cwd: string, env: NodeJS.ProcessEnv) {
   const merged = layers.reduce<Record<string, unknown>>((config, layer) => merge(config, layer), {});
   const plugin = layers.flatMap(layer => layer.plugin);
   if (isObject(inline) && Array.isArray(inline.plugin)) plugin.push(...inline.plugin.map(value => pluginSpec(value, cwd)));
-  return { ...merge(merged, isObject(inline) ? inline : {}), plugin };
+  return { ...merge(merged, isObject(inline) ? withRuleRecords(inline) : {}), plugin };
 }
 
 function mcpEntry(server: AgentHarnessMcpServer) {

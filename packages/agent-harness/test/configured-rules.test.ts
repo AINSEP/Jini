@@ -77,6 +77,11 @@ async function harness(t: TestContext, { config, project, mcpServers }: {
     cwd, sessionDirectory, provider: 'openai-compatible', model: 'gpt-5-test', apiKey, baseUrl: server.baseUrl,
     env: { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), OPENCODE_CONFIG: undefined, OPENCODE_CONFIG_CONTENT: undefined },
     ...(mcpServers ? { mcpServers } : {}),
+    // A read asks OpenCode's own permission only after a delete in the same step has reached its card.
+    async approvalPolicy({ name }) {
+      if (name === 'read' && calls[0]?.arguments.command === 'rm notes.txt') await new Promise(resolve => { setTimeout(resolve, 400); });
+      return undefined;
+    },
     deleteApproval: { async requestApproval(proposal) {
       deletes.push(proposal.mode === 'targets' ? proposal.targets.map(item => item.requestedPath).join() : proposal.command);
       // Long enough for the other calls of the same step to reach their own permission check.
@@ -129,7 +134,7 @@ const configs = {
   globally: { permission: denied },
   'for the agent': { agent: { build: { permission: denied }, general: { permission: denied } } },
   'by pattern': { permission: {
-    bash: { '*': 'allow', 'printf *': 'deny' }, edit: { '*': 'allow', 'added.txt': 'deny' }, 'web*': 'deny', read: { '*': 'allow', '*notes.txt': 'deny' },
+    bash: { '*': 'allow', 'printf *': 'deny' }, edit: { '*': 'allow', '*added.txt': 'deny' }, 'web*': 'deny', read: { '*': 'allow', '*notes.txt': 'deny' },
   } },
   'with the older tool switches': { tools: { bash: false, edit: false, webfetch: false, read: false } },
 };
@@ -168,7 +173,8 @@ test('a rule for every tool in one configuration file holds beside the rules of 
   }
 });
 
-for (const [name, config] of Object.entries({ 'no rules': {}, 'rules that allow everything': { permission: 'allow' } })) {
+for (const [name, config] of Object.entries({ 'no rules': {}, 'rules that allow everything': { permission: 'allow' },
+  'rules that ask about everything': { permission: 'ask' } })) {
   test(`with ${name}, other calls still run beside a declined delete`, { timeout: 90_000 }, async t => {
     const h = await harness(t, { config });
     // OpenCode asks about folders outside the project and about .env files unless it is told otherwise.
@@ -194,6 +200,18 @@ for (const [name, config] of Object.entries({ 'no rules': {}, 'rules that allow 
   });
 }
 
+test('a folder denied outside the project is refused, and another one is not', { timeout: 60_000 }, async t => {
+  const h = await harness(t, { config: { permission: { external_directory: { '*private*': 'deny' } } } });
+  await mkdir(join(h.root, 'private'));
+  await writeFile(join(h.root, 'private', 'kept.txt'), 'private-marker');
+  const read = (path: string) => ({ name: 'read', arguments: { filePath: join(h.root, path) } });
+  for (const agent of ['main', 'general'] as const) {
+    const [kept, outside] = await h.run({ agent, calls: [read('private/kept.txt'), read('outside.txt')] });
+    assert.match(kept!, refused, agent);
+    assert.match(outside!, /outside-marker/u, agent);
+  }
+});
+
 test('the same call made again and again still runs', { timeout: 60_000 }, async t => {
   const h = await harness(t, { config: {} });
   const call = { name: 'read', arguments: { filePath: join(h.cwd, 'notes.txt') } };
@@ -203,7 +221,7 @@ test('the same call made again and again still runs', { timeout: 60_000 }, async
 test('every tool stays on offer without configured rules', { timeout: 60_000 }, async t => {
   const h = await harness(t, { config: {} });
   await h.run({ agent: 'main', calls: [shell('true')] });
-  assert.deepEqual(h.offered().sort(), ['apply_patch', 'bash', 'glob', 'grep', 'read', 'skill', 'task', 'todowrite', 'webfetch']);
+  assert.deepEqual(h.offered().sort(), ['apply_patch', 'bash', 'glob', 'grep', 'question', 'read', 'skill', 'task', 'todowrite', 'webfetch']);
 });
 
 test('deletes reach the host’s approval over allow rules', { timeout: 90_000 }, async t => {
