@@ -145,7 +145,7 @@ export default async () => {
   process.stdin.once('end', () => process.exit(0));
   return {
   'chat.headers': async ({ sessionID }, { headers }) => {
-    if (${options.subagentToolAllowlist !== undefined}) headers['x-jini-session'] = sessionID;
+    headers['x-jini-session'] = sessionID;
   },
   'tool.execute.before': async ({ tool, sessionID }, { args }) => {
     // A person may take long to answer, so the request has no time limit of its own.

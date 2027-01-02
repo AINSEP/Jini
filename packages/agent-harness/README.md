@@ -101,6 +101,10 @@ needs another step past a limit ends with `{ reason: 'error', limit }`. The cost
 price: `modelCost` (dollars per million tokens), else Pi's catalog, or the models.dev catalog for
 OpenCode. A turn with an unknown price fails when a cost limit is set.
 
+When the model itself stops at its output limit, the turn ends with `{ reason: 'done', limit: 'maxOutputTokens' }`:
+the last reply is cut off. A provider error that a retry cannot fix, such as a bad key, an unknown model or an
+account with no credit, ends the turn at once with the provider's message. Rate limits and server errors are retried.
+
 Set `questions` to an `AgentQuestionPort` to show the agent's questions to a person. Without it the
 agent is told that nobody can answer.
 

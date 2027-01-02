@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import type { AgentHarnessOptions, AgentHarnessTool } from '../../contracts.js';
 import { safeResponse } from '../../transport.js';
+import { finalError } from './final-errors.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { providerSafeToolSchema, withSchemaNote } from '@jini-ai/core/provider-tool-schema';
 
@@ -133,15 +134,22 @@ interface TurnHooks {
   admit(): Promise<string | undefined>;
   /** Why a tool call must not run, after any card it needs. */
   review(tool: string, args: unknown): Promise<string | undefined>;
+  /** By session, the provider's message when its last answer was an error that a retry cannot fix. */
+  finalErrors: Map<string, string>;
 }
 
 export interface TurnSlot { current?: TurnHooks }
 
 /** Titles and summaries carry no tools and are not steps of the turn. */
-async function refusedStep(body: Buffer, slot: TurnSlot) {
-  if (!slot.current) return undefined;
+function isStep(body: Buffer) {
   const { tools } = JSON.parse(body.toString()) as { tools?: unknown[] };
-  return tools?.length ? slot.current.admit() : undefined;
+  return Boolean(tools?.length);
+}
+
+function noteFinalError(slot: TurnSlot, sessionID: string | string[] | undefined, message: string | undefined) {
+  if (typeof sessionID !== 'string') return;
+  if (message === undefined) slot.current?.finalErrors.delete(sessionID);
+  else slot.current?.finalErrors.set(sessionID, message);
 }
 
 function relayTarget(spec: RelayProvider, incoming: URL, path: string) {
@@ -209,7 +217,8 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
       return;
     }
     const body = await readBody(req);
-    const refusal = await refusedStep(body, slot);
+    const step = slot.current !== undefined && isStep(body);
+    const refusal = step ? await slot.current?.admit() : undefined;
     if (refusal) {
       sendJson(res, 400, { error: { message: refusal } });
       return;
@@ -219,7 +228,9 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
     const response = await fetchProvider(target, {
       method: 'POST', body: payload, headers: outboundHeaders(req, spec.header, options.apiKey), signal, redirect: 'error',
     });
-    await streamResponse(res, safeResponse(response, options.apiKey), signal);
+    const safe = safeResponse(response, options.apiKey);
+    if (step) noteFinalError(slot, req.headers['x-jini-session'], await finalError(safe));
+    await streamResponse(res, safe, signal);
   }
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');

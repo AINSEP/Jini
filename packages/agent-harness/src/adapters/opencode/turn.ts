@@ -89,6 +89,15 @@ async function stopped(client: OpencodeClient, event: Event, sessionID: string, 
   return (data[sessionID]?.type ?? 'idle') === 'idle';
 }
 
+/**
+ * OpenCode also retries an error that cannot succeed, when its text looks like a busy provider.
+ * A subagent's session counts too: the turn waits for it, and it uses the same key and account.
+ */
+function pointlessRetry(event: Event, { current }: TurnSlot) {
+  if (event.type !== 'session.status' || event.properties.status.type !== 'retry') return undefined;
+  return current?.finalErrors.get(event.properties.sessionID);
+}
+
 // Only iterator failures are transport errors. Exceptions while handling a frame retain their cause.
 async function* received(stream: AsyncIterable<Event>, onFailure: (error: unknown) => void) {
   try {
@@ -222,6 +231,7 @@ function turnHooks(input: OpenCodeTurn, sessionID: string, budget: TurnBudget, c
   const resumed = new Set(input.chat?.data?.messages.map(message => message.info.id));
   return {
     sessionID,
+    finalErrors: new Map<string, string>(),
     review: toolReview(input, context),
     async admit() {
       if (!budget.limited) return undefined;
