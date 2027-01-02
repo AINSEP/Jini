@@ -1,3 +1,21 @@
+## 0.7.71
+
+- Apply the permission rules of the person's OpenCode configuration to every session.
+
+  - A tool, command or edit the configuration denies is refused in the main agent too, as it already was in subagents. This covers global rules, rules for the `build` agent, patterns, and chats saved by an earlier release.
+  - A one-word `permission` such as `"deny"` in one configuration file is kept when another file adds rules.
+  - Nothing new is asked. Deletes still reach `deleteApproval`, also when the configuration allows them.
+
+- Install OpenCode with the harness.
+
+  - `@opencode-ai/sdk`, `@opencode-ai/plugin` and `opencode-ai` (all 1.19.6) are regular dependencies. Installing `@jini-ai/agent-harness` and importing `@jini-ai/agent-harness/opencode` is enough; remove them from the app unless it uses them itself. No install script has to run. Pi stays an optional peer.
+  - `createBundledOpenCode` is exported from `@jini-ai/agent-harness/opencode`. It takes `mcpServers`, `tools`, `approvalPolicy`, `env` and `openCodeBinaryPath`.
+  - Removed `@jini-ai/agent-harness/opencode/host` and its `createOpenCodeHarness`. Use `createAgentHarness` from `@jini-ai/agent-harness/opencode`, which loads the SDK itself.
+  - An OpenCode turn ends at the first provider error that a retry cannot fix, with the provider's message. Before, it retried for minutes when the account had no credit, or when the message of another refusal read like a busy provider.
+  - A turn whose last reply reached the model's output limit returns `{ reason: 'done', limit: 'maxOutputTokens' }`, in both engines.
+
+- Settings routes: HTTP Kit and CMS now share one resume rule, error table, stream header set and protected-namespace check from `@jini-ai/core/settings`. HTTP Kit's live stream accepts `afterRevision`, sends `settings-resume`, treats an empty `Last-Event-ID` as no position, survives a brief poll failure, and takes an optional `writeFence`. CMS settings routes answer 503 while settings cannot start, and fixed sentences instead of an error's own text. Chat stores: every chat store now prepares messages the same way, through `@jini-ai/core/chat-storage`. The legacy SQLite store gains `createMessageEventAppender` for streamed replies, and the daemon's JSON and SQL conversation stores take the same preparation options as the chat stores. Stored schemas are unchanged and old rows still read. Markdown: chat and UI share one link rule from `@jini-ai/core/text` (UI still accepts `./` and `../`), and saved-memory previews open links in a new tab and keep table cells with backticked pipes whole. PDF and Word text: CMS and the file processor use the same PDF.js options and missing-package check. CMS reads Word files in the same worker, with the same size, time and memory limits, as the file processor. An app that bundles CMS must ship the `mammoth-text-worker.js` file beside the adapter. Spreadsheets: saving and exporting an XLSX file run the same checks as opening it. Validation rules over very large ranges are kept as ranges instead of being expanded cell by cell. Images: slide pictures, generated images and theme pictures take their type from the shared signature check, so GIF, WebP and AVIF are no longer labelled JPEG or PNG. Widgets: admin and CMS share the media editor rules from `@jini-ai/core/media-content-rules`. Agent harness: effort checks, model details and OpenCode setup share one cached model catalog. A run still continues when the catalog cannot be loaded.
+
 ## 0.7.70
 
 - Prevent late saves from replacing a chat recreated after deletion.

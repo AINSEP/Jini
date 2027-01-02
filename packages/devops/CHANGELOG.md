@@ -1,3 +1,7 @@
+## 0.7.71
+
+- List `opencode-ai` and `@opencode-ai/plugin` in the capability manifest as packages that `@jini-ai/agent-harness/opencode` wraps, and say that `@jini-ai/agent-harness` loads no engine.
+
 ## 0.7.70
 
 - Report agent runner exceptions through the host error reporter and attach the run trace when supplied. Keep public job summaries and failure markers unchanged.

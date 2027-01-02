@@ -1,3 +1,21 @@
+## 0.7.71
+
+- Send every ordinary frame of a page error's stack again: anonymous, constructor, aliased, private, async, built-in and WebAssembly frames, and the frames Firefox and Safari write. Frames are written in Chromium's form with the file name alone. A name or file that is not shaped like code is left out and its frame is kept.
+
+- Keep every frame of a Firefox or Safari error: those of getters and setters, and the whole stack when its first frame starts with the error's message.
+
+- Settings routes: HTTP Kit and CMS now share one resume rule, error table, stream header set and protected-namespace check from `@jini-ai/core/settings`. HTTP Kit's live stream accepts `afterRevision`, sends `settings-resume`, treats an empty `Last-Event-ID` as no position, survives a brief poll failure, and takes an optional `writeFence`. CMS settings routes answer 503 while settings cannot start, and fixed sentences instead of an error's own text. Chat stores: every chat store now prepares messages the same way, through `@jini-ai/core/chat-storage`. The legacy SQLite store gains `createMessageEventAppender` for streamed replies, and the daemon's JSON and SQL conversation stores take the same preparation options as the chat stores. Stored schemas are unchanged and old rows still read. Markdown: chat and UI share one link rule from `@jini-ai/core/text` (UI still accepts `./` and `../`), and saved-memory previews open links in a new tab and keep table cells with backticked pipes whole. PDF and Word text: CMS and the file processor use the same PDF.js options and missing-package check. CMS reads Word files in the same worker, with the same size, time and memory limits, as the file processor. An app that bundles CMS must ship the `mammoth-text-worker.js` file beside the adapter. Spreadsheets: saving and exporting an XLSX file run the same checks as opening it. Validation rules over very large ranges are kept as ranges instead of being expanded cell by cell. Images: slide pictures, generated images and theme pictures take their type from the shared signature check, so GIF, WebP and AVIF are no longer labelled JPEG or PNG. Widgets: admin and CMS share the media editor rules from `@jini-ai/core/media-content-rules`. Agent harness: effort checks, model details and OpenCode setup share one cached model catalog. A run still continues when the catalog cannot be loaded.
+
+- Record failures as they happened.
+
+  - A request can say that it failed after a good status, or that an error status was expected, and can give its own outcome label.
+  - A provider attempt that the run got past is saved as recovered.
+  - A reported program failure keeps its exit code, signal and redacted stderr, and the SQLite trace saves them.
+  - Cancelled work is no longer also reported as an error.
+  - A resumed run records its new attempt as a trace linked to the first, and run events name the request that started the run.
+  - The browser port announces lost events again when the batch that announced them was not accepted.
+  - The SQLite log store counts and reports a record it cannot store instead of throwing, and keeps the first error when a rollback also fails.
+
 ## 0.7.70
 
 - Add a bounded SQLite source for the existing server log reader with masked writes, paging, expiry and clear.
