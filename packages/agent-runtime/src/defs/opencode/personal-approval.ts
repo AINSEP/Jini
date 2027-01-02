@@ -70,24 +70,39 @@ function globalRules(documents: readonly Document[], variable: Document): Docume
   return mergeRules([...documents.map(switchesOf), ...documents.map(permissionRecord), variable]);
 }
 
-/** Only the two rule blocks are parsed: other keys often hold text that strict YAML rejects and
- * OpenCode forgives. */
-function frontmatterRules(text: string): Document {
-  const header = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
-  const blocks = header.replace(/^#.*$/gm, '').split(/\r?\n(?=\S)/).filter(block => /^(permission|tools):/.test(block));
+/** The two rule blocks and the agent's name. Undefined where the header is not valid YAML. */
+function parsedHeader(header: string): Document | undefined {
   try {
-    return record(parseYaml(blocks.join('\n')));
+    // `<<` takes in another mapping, which could hold the rules.
+    return record(parseYaml(header, { merge: true }));
   } catch (error) {
     if (!(error instanceof YAMLParseError)) throw error;
-    return {};
+    return undefined;
   }
 }
 
+/** Only the two rule blocks are parsed: other keys often hold text that strict YAML rejects and
+ * OpenCode forgives. */
+/* That is so for a header that is not valid as a whole, one key at a time. */
+function frontmatterRules(text: string): Document {
+  const header = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
+  const whole = parsedHeader(header);
+  if (whole) return whole;
+  const blocks = header.replace(/^#.*$/gm, '').split(/\r?\n(?=\S)/).filter(block => /^(["']?)(permission|tools|name)\1\s*:/.test(block));
+  return Object.assign({}, ...blocks.map(block => parsedHeader(block) ?? {})) as Document;
+}
+
+/** One written agent as a config document. A `name` in its header replaces the one from its path. */
+function writtenAgent(name: string, text: string): Document {
+  const { name: stated, permission, tools } = frontmatterRules(text);
+  return { agent: { [typeof stated === 'string' ? stated : name]: { permission, tools } } };
+}
+
 /** Markdown agents as config documents, so their rules count like those of a JSON `agent` section. */
-async function markdownDocuments(env: NodeJS.ProcessEnv, cwd: string | undefined, read: ReadText, retry = true): Promise<Document[] | undefined> {
+export async function markdownDocuments(env: NodeJS.ProcessEnv, cwd: string | undefined, read: ReadText, retry = true): Promise<Document[] | undefined> {
   try {
     const found: readonly OpenCodeAgentFile[] = await agentFiles(env, cwd);
-    return await Promise.all(found.map(async ({ name, path }) => ({ agent: { [name]: frontmatterRules(await read(path)) } })));
+    return await Promise.all(found.map(async ({ name, path }) => writtenAgent(name, await read(path))));
   } catch (error) {
     // An agent can disappear between enumeration and reading. Rebuild the complete list once.
     if (retry && (error as NodeJS.ErrnoException)?.code === 'ENOENT') return markdownDocuments(env, cwd, read, false);

@@ -16,9 +16,11 @@ import { OPENCODE_CONFIG_ENV } from './constants.js';
 import { agentFiles } from './config-directories.js';
 import { BUILT_IN_AGENTS } from './held-tools.js';
 import { OPENCODE_CAPABILITY_TOOLS, permissionKey } from './mcp-config.js';
+import { markdownDocuments } from './personal-approval.js';
 
 type Document = Record<string, unknown>;
-type Group = 'agent' | 'mode';
+const AGENT_GROUPS = ['agent', 'mode'] as const;
+type Group = typeof AGENT_GROUPS[number];
 type Key = keyof NativeCapabilities;
 
 const PERMISSION_ENV = 'OPENCODE_PERMISSION';
@@ -29,10 +31,13 @@ const permissionRecord = (permission: unknown): Document => typeof permission ==
 interface Personal { readonly documents: readonly Document[]; readonly written: readonly string[]; readonly complete: boolean }
 
 async function readPersonal(env: NodeJS.ProcessEnv, cwd: string | undefined): Promise<Personal> {
-  const documents = await Promise.all(configPaths(env, cwd).map(path => readDocument(path, file => readFile(file, 'utf8'))));
-  const written = await agentFiles(env, cwd).then(files => files.map(file => file.name), () => undefined);
-  return { documents: documents.filter(document => document !== undefined), written: written ?? [],
-    complete: written !== undefined && !documents.includes(undefined) };
+  const read = (path: string) => readFile(path, 'utf8');
+  const documents = await Promise.all(configPaths(env, cwd).map(path => readDocument(path, read)));
+  const markdown = await markdownDocuments(env, cwd, read);
+  // One written agent that can not be read hides the rules of all, but not their names.
+  const names = markdown ? [] : await agentFiles(env, cwd).then(files => files.map(file => file.name), () => []);
+  return { documents: [...documents.filter(document => document !== undefined), ...markdown ?? []], written: names,
+    complete: markdown !== undefined && !documents.includes(undefined) };
 }
 
 /** The keys OpenCode checks for the tools of each switch that is off. Newer builds name the shell `shell`. */
@@ -41,29 +46,52 @@ function deniedKeys(off: readonly Key[]): string[] {
   return [...new Set([...tools.flatMap(tool => [tool, permissionKey(tool)]), ...(off.includes('shell') ? ['shell'] : [])])];
 }
 
+/** The keys one rule set starts from. The older `tools` switches come ahead of `permission`, and OpenCode
+ * files a switch for its write or patch tool under `edit`. */
+function ruleKeys(source: Document): string[] {
+  const switches = Object.keys(record(source.tools));
+  return [...switches, ...switches.map(permissionKey), ...Object.keys(permissionRecord(source.permission))];
+}
+
+/** Whether `key`, which differs from a tool's name only by a `?`, also matches another name in the rules. */
+function matchesOther(key: string, tool: string, taken: ReadonlySet<string>): boolean {
+  const at = key.indexOf('?');
+  return [...taken].some(name => name !== tool && name.length === tool.length
+    && name.slice(0, at) === tool.slice(0, at) && name.slice(at + 1) === tool.slice(at + 1));
+}
+
 /** A key that matches one tool and is not `taken`, so it lands after every rule instead of changing one
  * in its earlier place. OpenCode makes an ending ` *` optional and a tool name has no space; `?` stands
  * for any one character, for the rare person who wrote that key too. */
+/* The plain name is as exact as the ` *` form, so `?` is left for when both are written, in a place where
+ * it takes in no other tool the rules name. Stars, which can always be one more, come last. */
 function lastKey(tool: string, taken: ReadonlySet<string>): string {
-  return taken.has(`${tool} *`) ? `${tool.slice(0, -1)}? *` : `${tool} *`;
+  const wild = [...tool].map((_, at) => `${tool.slice(0, at)}?${tool.slice(at + 1)}`).reverse()
+    .filter(key => !matchesOther(key, tool, taken));
+  const free = [`${tool} *`, tool, ...wild.flatMap(key => [`${key} *`, key])].find(key => !taken.has(key));
+  if (free !== undefined) return free;
+  let stars = '**';
+  while (taken.has(`${tool.slice(0, -1)}${stars}${tool.slice(-1)}`)) stars += '*';
+  return `${tool.slice(0, -1)}${stars}${tool.slice(-1)}`;
 }
 
 /** `permission` with a deny for each tool after all the rules OpenCode merges into the same set. */
-function withDenies(permission: unknown, earlier: readonly unknown[], denied: readonly string[]): Document {
+function withDenies(permission: unknown, sources: readonly Document[], denied: readonly string[]): Document {
   const own = permissionRecord(permission);
-  const taken = new Set([...earlier.flatMap(rules => Object.keys(permissionRecord(rules))), ...Object.keys(own)]);
+  const taken = new Set([...sources.flatMap(ruleKeys), ...Object.keys(own)]);
   return mergeRules([own, Object.fromEntries(denied.map(tool => [lastKey(tool, taken), 'deny']))]);
 }
 
-/** One group of `inline` with the denies on each named agent. */
-function withAgentDenies({ inline, documents, group, names, denied }: {
-  inline: Document; documents: readonly Document[]; group: Group; names: readonly string[]; denied: readonly string[];
+/** One group of `inline` with the denies on each named agent. Both groups end up in the agent of that
+ * name, so a key written in either is taken. */
+function withAgentDenies({ inline, all, group, names, denied }: {
+  inline: Document; all: readonly Document[]; group: Group; names: readonly string[]; denied: readonly string[];
 }): Document {
   const agents = record(inline[group]);
   const limited = names.map(name => {
     const own = record(agents[name]);
-    const earlier = documents.map(document => record(record(document[group])[name]).permission);
-    return [name, { ...own, permission: withDenies(own.permission, earlier, denied) }];
+    const sources = all.flatMap(document => AGENT_GROUPS.map(each => record(record(document[each])[name])));
+    return [name, { ...own, permission: withDenies(own.permission, sources, denied) }];
   });
   return { ...inline, [group]: { ...agents, ...Object.fromEntries(limited) } };
 }
@@ -76,13 +104,12 @@ function withToolsOff(env: NodeJS.ProcessEnv, inline: Document, { documents, wri
   const named = (group: Group) => all.flatMap(document => Object.keys(record(document[group])));
   const modes = [...new Set(named('mode'))];
   const agents = [...new Set([...BUILT_IN_AGENTS, ...written, ...named('agent')])].filter(name => !modes.includes(name));
-  const limited = withAgentDenies({ documents, group: 'agent', names: agents, denied, inline });
-  const both = modes.length ? withAgentDenies({ documents, group: 'mode', names: modes, denied, inline: limited }) : limited;
-  const global = documents.map(document => document.permission);
+  const limited = withAgentDenies({ all, group: 'agent', names: agents, denied, inline });
+  const both = modes.length ? withAgentDenies({ all, group: 'mode', names: modes, denied, inline: limited }) : limited;
   // OpenCode applies the environment's own rules after every document, and skips a value it can not parse.
   const variable = parseSettingsJson({ raw: env[PERMISSION_ENV] ?? '' });
-  if (!variable) return { env, inline: { ...both, permission: withDenies(inline.permission, global, denied) } };
-  const rules = withDenies(variable, [...global, inline.permission], denied);
+  if (!variable) return { env, inline: { ...both, permission: withDenies(inline.permission, all, denied) } };
+  const rules = withDenies(variable, all, denied);
   return { env: { ...env, [PERMISSION_ENV]: JSON.stringify(rules) }, inline: both };
 }
 

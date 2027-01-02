@@ -1,5 +1,5 @@
 /** Single switches off without a private folder: what OpenCode would then decide, and what is reported. */
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -76,6 +76,85 @@ describe('a switch off', () => {
     expect(inlineOf(env).mcp).toEqual({ shared: { type: 'remote', url: 'https://host.test' }, notes: { enabled: false } });
     expect(notice).toBeUndefined();
   });
+});
+
+/** One document's agent entry as OpenCode reads it: the older `tools` come first, its write tools as `edit`. */
+const entryRules = ({ permission, tools = {} }: { permission?: unknown; tools?: Record<string, boolean> } = {}) => merge(
+  Object.fromEntries(Object.entries(tools).map(([key, on]) => [['write', 'patch'].includes(key) ? 'edit' : key, on ? 'allow' : 'deny'])), permission);
+
+describe('a rule the person wrote under the added key', () => {
+  const taken = { 'bash *': 'allow', 'shell *': 'allow', '*': 'allow' };
+  const denied = (...sets: Rules[]) => ['bash', 'shell'].map(tool => decide(tool, ...sets));
+
+  it('in a written agent', async () => {
+    await write('agent/written.md', '---\ndescription: Helps: always\npermission:\n  "bash *": allow\n  "shell *": allow\n  "*": allow\n---\nHelp.');
+    const { env } = await limit({ shell: false });
+    expect(denied(merge(taken, inlineOf(env).agent!.written!.permission))).toEqual(['deny', 'deny']);
+  });
+
+  it('in an agent that a mode of the same name is folded into', async () => {
+    const file = { agent: { both: { permission: taken } }, mode: { both: { prompt: 'Hi' } } };
+    await write('opencode.json', file);
+    const { env } = await limit({ shell: false });
+    expect(denied(merge(file.agent.both.permission, inlineOf(env).mode!.both!.permission))).toEqual(['deny', 'deny']);
+  });
+
+  it('in the older tools switches, of the document and of an agent', async () => {
+    const tools = { 'bash *': true, 'shell *': true, 'edit *': true, write: true, '*': true };
+    await write('opencode.json', { tools, agent: { mine: { tools } } });
+    const { env } = await limit({ shell: false, fileWrite: false });
+    const inline = inlineOf(env);
+    for (const rules of [merge(entryRules({ tools }), inline.permission), merge(entryRules({ tools }), inline.agent!.mine!.permission)]) {
+      expect(denied(rules)).toEqual(['deny', 'deny']);
+      expect(decide('edit', rules)).toBe('deny');
+    }
+  });
+
+  it.each([
+    ['the key with a space', { 'bash *': 'allow' }, ['bask', 'basil']],
+    ['the plain name too', { 'bash *': 'allow', bash: 'allow' }, ['basil', 'rash']],
+    ['a wildcard form too', { 'bash *': 'allow', bash: 'allow', 'bas? *': 'allow', 'bas?': 'allow' }, ['basil', 'rash']],
+    ['a tool the wildcard form would match', { 'bash *': 'allow', bash: 'allow', base: 'allow' }, ['base', 'basil']],
+    ['every form with one wildcard', { ...Object.fromEntries(['bash', 'bas?', 'ba?h', 'b?sh', '?ash'].flatMap(key => [[key, 'allow'], [`${key} *`, 'allow']])), 'bas**h': 'allow' }, ['read', 'brave_search']],
+  ])('uses a free key, and no broader one than it needs, for %s', async (_name, rules, others) => {
+    const permission = { ...rules, '*': 'allow' };
+    await write('opencode.json', { permission });
+    const decided = merge(permission, inlineOf((await limit({ shell: false })).env).permission);
+    expect(decide('bash', decided)).toBe('deny');
+    for (const other of others) expect(decide(other, decided)).toBe('allow');
+  });
+});
+
+describe('the agents it reaches', () => {
+  it('names a written agent by its header, as OpenCode does', async () => {
+    await write('agent/file.md', '---\nname: renamed\npermission: allow\n---\nHelp.');
+    const { agent } = inlineOf((await limit({ shell: false })).env);
+    expect(decide('bash', merge('allow', agent!.renamed?.permission))).toBe('deny');
+    expect(agent).not.toHaveProperty('file');
+  });
+
+  it('keeps a written mode an agent, because OpenCode loads it as one', async () => {
+    await write('mode/focus.md', '---\npermission: allow\n---\nFocus.');
+    const { agent, mode } = inlineOf((await limit({ shell: false })).env);
+    expect(decide('bash', merge('allow', agent!.focus!.permission))).toBe('deny');
+    expect(mode).toBeUndefined();
+  });
+
+  it('still names the written agents when one of them can not be read', async () => {
+    await write('agent/fine.md', 'Help.');
+    await mkdir(join(home, '.config/opencode/agent/folder'), { recursive: true });
+    await symlink(join(home, '.config/opencode/agent/folder'), join(home, '.config/opencode/agent/broken.md'));
+    const { env, notice } = await limit({ shell: false });
+    expect(decide('bash', merge('allow', inlineOf(env).agent!.fine!.permission))).toBe('deny');
+    expect(notice).toMatch(/Bash\/shell/);
+  });
+});
+
+it('leaves a permission variable that is only a word, which OpenCode reads no rule from', async () => {
+  const { env } = await limitOpenCodeCapabilities({ cwd: home, hostServerName: 'jini', nativeCapabilities: { shell: false },
+    env: { HOME: home, OPENCODE_DISABLE_PROJECT_CONFIG: 'true', OPENCODE_PERMISSION: '"allow"' } }, { managedConfig: () => false });
+  expect(env.OPENCODE_PERMISSION).toBe('"allow"');
+  expect(decide('bash', asRules(inlineOf(env).permission))).toBe('deny');
 });
 
 describe('what it reports', () => {
