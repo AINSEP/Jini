@@ -147,6 +147,10 @@ createAgentHarness({ ...options, approvalPolicy: ({ name, args }) => (name === '
 
 It may be async. If it throws, the call is refused. Shell and patch commands keep their own delete check.
 
+OpenCode's own `permission` rules, from the person's configuration, apply to the main agent and to
+subagents, in new and resumed chats. What they deny is refused. A configured `ask` runs without a
+question, apart from the cards above, and an `allow` does not skip a card.
+
 ## Instructions, stopping and environment
 
 A turn's `systemPrompt` is added to the engine's own system prompt, with the API key removed.

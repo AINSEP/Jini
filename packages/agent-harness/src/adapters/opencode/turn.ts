@@ -20,12 +20,6 @@ import type { TurnSlot } from './relay.js';
 import type { ChatSession } from '../../sessions.js';
 import { exportSession, importSession, type OpenCodeImport, type OpenCodeSnapshot } from './session.js';
 
-const permissions = [
-  { permission: '*', pattern: '*', action: 'allow' as const },
-  { permission: 'bash', pattern: '*', action: 'ask' as const },
-  { permission: 'edit', pattern: '*', action: 'ask' as const },
-];
-
 function nativePaths(value: unknown, cwd: string) {
   if (!Array.isArray(value)) return [];
   return value.flatMap(change => typeof change?.filePath === 'string' && change.type === 'delete'
@@ -194,7 +188,7 @@ async function closeSession({ client, options, turn, chat }: OpenCodeTurn, sessi
 
 async function openSession({ client, target, chat }: OpenCodeTurn, signal: AbortSignal) {
   if (chat?.data) return importSession(target, chat.data, signal);
-  const { data } = await client.session.create({ permission: permissions }, { throwOnError: true, signal });
+  const { data } = await client.session.create({}, { throwOnError: true, signal });
   return data.id;
 }
 
