@@ -74,16 +74,10 @@ function applyTabState(tab: Tab, sheet: Worksheet) {
 }
 
 function carriesWidths(tab: Tab, sheet: Worksheet) {
-  // The file's default width is undeclared on the type when the file states none.
+  // The type promises a default width, but it is absent when the file states none.
   const { defaultColWidth }: { defaultColWidth?: number } = sheet.properties;
+  // ExcelJS gives every column the file mentions a width, so a hidden column counts as carrying one.
   return defaultColWidth !== undefined || Object.values(tab.columnData ?? {}).some(column => column?.w !== undefined);
-}
-
-/** A file with values only gets the widths its text needs, as a CSV does. Its hidden columns stay hidden. */
-function withInferredWidths(inferred: Tab['columnData'], columns: Tab['columnData']) {
-  const sized: NonNullable<Tab['columnData']> = { ...inferred };
-  for (const [key, column] of Object.entries(columns ?? {})) sized[Number(key)] = { ...sized[Number(key)], ...column };
-  return sized;
 }
 
 export function importSizes(grid: Grid, workbook: Workbook) {
@@ -96,7 +90,8 @@ export function importSizes(grid: Grid, workbook: Workbook) {
     tab.mergeData = sheet.model.merges.map(mergeRange);
     const inferred = tab.columnData;
     tabSizes(tab, sheet);
-    if (!carriesWidths(tab, sheet)) tab.columnData = withInferredWidths(inferred, tab.columnData);
+    // A file with values only keeps the widths its text needs, as a CSV does.
+    if (inferred && !carriesWidths(tab, sheet)) tab.columnData = inferred;
     tabState(tab, sheet);
   }
 }
