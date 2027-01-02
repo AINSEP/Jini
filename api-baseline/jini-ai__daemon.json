@@ -654,7 +654,7 @@
    "AgentPluginPreflightResponse": "type:610006f81e",
    "AgentPluginPreflightRouteDeps": "interface:a2c965df8a",
    "AgentPluginPreflightRouteSpec": "type:ec18be7e1c",
-   "AgentSummary": "interface:05777fc8ff",
+   "AgentSummary": "interface:247ee3c005",
    "AgentsHttpDeps": "interface:6e104d8831",
    "AttachmentLookup": "type:b9302ce69f",
    "AttachmentLookupRequest": "type:25a6105e40",
@@ -1097,8 +1097,8 @@
  "./ports/agent-runtime": {
   "types": "./dist/ports/agent-runtime.d.ts",
   "symbols": {
-   "AgentRuntimePort": "interface:f4050d09ba",
-   "AgentRuntimeStrategies": "interface:767e2ac15a",
+   "AgentRuntimePort": "interface:933d9012a1",
+   "AgentRuntimeStrategies": "interface:0f11e72c62",
    "AgentStreamHandler": "interface:d72de2cf9b",
    "AgentStreamSink": "type:af3b37412a",
    "BaseUrlGuardPort": "interface:685d407b4b",

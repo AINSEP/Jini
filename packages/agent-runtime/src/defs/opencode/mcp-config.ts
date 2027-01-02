@@ -159,8 +159,9 @@ function defaultPermission({ nativeToolAccess, allowedTools, permissionMode }: O
 export function isolatedOpenCodePermissions(policy: OpenCodeLaunchPolicy, _options = {}): Record<string, OpenCodePermission> {
   return {
     '*': defaultPermission(policy),
-    // Only the daemon's scoped Jini MCP server can have this prefix: `personal-config` leaves out a
-    // person's server that would share it.
+    // Only the daemon's scoped Jini MCP server can be present in this isolated document.
+    /* The person's own servers can come from a file in the private home. `personal-config` leaves out
+     * any whose tools would share this prefix. */
     'jini_*': 'allow',
     ...admittedNativeTools(policy),
     ...deniedNativeTools(policy),

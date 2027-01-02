@@ -140,7 +140,10 @@ function withoutPermissions(text: string, providers: Readonly<Record<string, unk
 
 async function stageAgent({ name, path }: OpenCodeAgentFile, folder: string, providers: Readonly<Record<string, unknown>>): Promise<void> {
   const text = withoutPermissions(await readFile(path, 'utf8'), providers);
-  if (text === undefined) return passedOver(path);
+  if (text === undefined) {
+    passedOver(path);
+    return;
+  }
   const target = join(folder, 'agent', `${name}.md`);
   await mkdir(dirname(target), { recursive: true, mode: 0o700 });
   await writeFile(target, text, { mode: 0o600 });

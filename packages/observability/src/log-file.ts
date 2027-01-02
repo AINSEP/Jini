@@ -53,8 +53,8 @@ export interface LogFileSink {
    * is written cut short, and says so; it is dropped only when not even that fits.
    * `fields` are the host's own values, stored redacted under the record's `fields` key. */
   write(required: { entry: LogEntry; fields?: LogFields; extra?: LogFields }): boolean;
-  /** False from a failed write until one succeeds. Records are dropped meanwhile, and a write is tried
-   * again after a short wait. The caller can continue using the ring. */
+  // That lasts until a write succeeds. Records are dropped meanwhile, and one is tried after a short wait.
+  /** A filesystem failure disables this instance. The caller can continue using the ring. */
   isHealthy(): boolean;
   /** How many records were cut to fit. */
   readonly cutCount?: () => number;
@@ -222,7 +222,8 @@ export interface TextLogSink {
   /** Redacts one line and appends it as written, with no added timestamp or level. Returns false
    * when the line is dropped. A trailing newline is optional. */
   write(required: { line: string }): boolean;
-  /** False from a failed write until one succeeds, as for {@link LogFileSink}. */
+  // That lasts until a write succeeds, as for LogFileSink.
+  /** A filesystem failure disables this instance. */
   isHealthy(): boolean;
   /** How many lines were cut to fit. */
   readonly cutCount?: () => number;
@@ -323,7 +324,8 @@ export function createDurableIncidentFileSink(
       retry.succeeded();
     } catch (cause) {
       if (state) dropTornTail({ path: activePath, size: state.size });
-      // A storage failure can leave a partial append or rotation. Start the next try from disk.
+      // A storage failure can leave a partial append or rotation. Restart from disk with a new sink.
+      /* The sink now does that itself: without its state, the next try reads the file again. */
       state = undefined;
       const failure = new IncidentWriteError("storage-failure", { cause });
       retry.failed(failure);

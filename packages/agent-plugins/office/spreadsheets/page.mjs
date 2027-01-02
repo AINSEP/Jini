@@ -51,7 +51,8 @@ function actions({ root, state, bindings, target, change, save, loadLatest, repo
   return { handlers, update };
 }
 
-/** Says, at the moment of export, what the file cannot keep. */
+/** Says, at the moment of export, what the XLSX file cannot keep. */
+// For CSV, and for what only the host's exporter knows, it speaks when the download returns.
 function showExportNotice(root, warnings, t) {
   const notice = root.querySelector('[data-export-notice]');
   if (!notice) return;

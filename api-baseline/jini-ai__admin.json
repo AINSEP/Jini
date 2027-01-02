@@ -1679,7 +1679,7 @@
    "ChatAttachmentValidatorInput": "interface:d51ac8bb18",
    "ChatAttachmentValidatorOptions": "interface:138d056fa3",
    "ChatMessage": "interface:896c333bd9",
-   "ChatPaneAgent": "interface:e8a5e3ca39",
+   "ChatPaneAgent": "interface:554e85e3ef",
    "ChatPaneAgentOption": "interface:a471f7390a",
    "ChatPaneAgentSelection": "interface:8d0047ff5e",
    "ChatPaneComposerHandle": "interface:b513eac2e2",
