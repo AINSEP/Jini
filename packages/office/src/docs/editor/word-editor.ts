@@ -121,10 +121,6 @@ export function emptyTopLine(editor: Editor) {
   return empty && $from.depth === 1 && $from.parent.type.name === 'paragraph' && !$from.parent.childCount;
 }
 
-function toolbarImageProps(source: Props['imageSource']) {
-  return { images: source?.images ?? [], fetchImage: source?.fetch, readLink: source?.readLink?.bind(source) };
-}
-
 function editorJSON(editor: Editor, html: string) {
   return generateJSON(html, editor.options.extensions);
 }
