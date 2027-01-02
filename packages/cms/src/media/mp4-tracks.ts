@@ -42,19 +42,25 @@ function listsBrand(bytes: Uint8Array, { start, end }: Box, brand: string): bool
   return false;
 }
 
-/** What a track holds, or nothing when the track does not say. */
-function trackHandler(bytes: Uint8Array, track: Box): string | undefined {
-  const media = readBoxes(bytes, track)?.find(({ type }) => type === "mdia");
-  const handler = media && readBoxes(bytes, media)?.find(({ type }) => type === "hdlr");
-  // The handler type follows four bytes of version and flags and a four-byte reserved field.
-  return handler && handler.start + 12 <= handler.end ? tagAt(bytes, handler.start + 8) : undefined;
+/** Every box of one type directly inside `parent`, or one `undefined` when it has none or cannot be read. */
+function childBoxes(bytes: Uint8Array, parent: Box | undefined, type: string): (Box | undefined)[] {
+  const found = parent && readBoxes(bytes, parent)?.filter(box => box.type === type);
+  return found?.length ? found : [undefined];
+}
+
+/** What a track holds, or nothing when the track does not say. A malformed track can repeat either box,
+ * and readers differ on which one counts, so each is listed. */
+function trackHandlerTypes(bytes: Uint8Array, track: Box): (string | undefined)[] {
+  return childBoxes(bytes, track, "mdia").flatMap(media => childBoxes(bytes, media, "hdlr")).map(handler =>
+    // The handler type follows four bytes of version and flags and a four-byte reserved field.
+    handler && handler.start + 12 <= handler.end ? tagAt(bytes, handler.start + 8) : undefined);
 }
 
 /** The handler of every track in the file. A track that cannot be read leaves an `undefined`. */
 function trackHandlers(bytes: Uint8Array, boxes: readonly Box[]): (string | undefined)[] {
   return boxes.filter(({ type }) => type === "moov").flatMap(movie => {
     const parts = readBoxes(bytes, movie);
-    return parts ? parts.filter(({ type }) => type === "trak").map(track => trackHandler(bytes, track)) : [undefined];
+    return parts ? parts.filter(({ type }) => type === "trak").flatMap(track => trackHandlerTypes(bytes, track)) : [undefined];
   });
 }
 

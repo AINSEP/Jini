@@ -3,7 +3,7 @@ import { copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fakeOpenAI } from '../fixtures/fake-openai.js';
-import { PackedInstallFailure } from './packed-install-diagnostics.js';
+import { isolatedPnpmArgs, PackedInstallFailure } from './packed-install-diagnostics.js';
 
 type Use = (
   input: { consumer: string; dependencies: Readonly<Record<string, string>> },
@@ -25,6 +25,7 @@ const useOpenCode: Use = async ({ consumer, dependencies }, { runNode }) => {
 export const packedUses: ReadonlyMap<string, Use> = new Map([['@jini-ai/agent-harness', useOpenCode]]);
 
 /** pnpm skips dependency install scripts by default, so no flag turns them off here. */
-export function pnpmInstallArgs({ archive, scratch }: { archive: string; scratch: string }): string[] {
-  return ['add', '--ignore-workspace', `--store-dir=${join(scratch, 'pnpm-store')}`, archive];
+export function pnpmInstallArgs({ archive, scratch, user, global }: { archive: string; scratch: string; user: string; global: string }): string[] {
+  return ['add', '--ignore-workspace', ...isolatedPnpmArgs({ user, global }),
+    `--store-dir=${join(scratch, 'pnpm-store')}`, `--cache-dir=${join(scratch, 'pnpm-cache')}`, archive];
 }

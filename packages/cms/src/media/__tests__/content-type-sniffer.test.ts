@@ -265,6 +265,17 @@ test("sniffContentType: a file with a picture track, no sound track or no audio 
   assert.equal(sniffContentType({ bytes: Buffer.concat([audio, hidden]) }), "video/mp4");
 });
 
+test("sniffContentType: a repeated media or handler box cannot hide a picture track", () => {
+  const handler = (type: string) => isoBox("hdlr", Buffer.alloc(8), Buffer.from(type), Buffer.alloc(13));
+  const withTrack = (...parts: Uint8Array[]) => sniffContentType({ bytes: Buffer.concat([
+    isoBox("ftyp", Buffer.from("isom"), Buffer.alloc(4), Buffer.from("M4A ")), isoBox("moov", isoBox("trak", ...parts)),
+  ]) });
+  assert.equal(withTrack(isoBox("mdia", handler("soun")), isoBox("mdia", handler("vide"))), "video/mp4");
+  assert.equal(withTrack(isoBox("mdia", handler("soun"), handler("vide"))), "video/mp4");
+  assert.equal(withTrack(isoBox("mdia", handler("soun")), isoBox("mdia")), "video/mp4");
+  assert.equal(withTrack(isoBox("mdia", handler("soun"), handler("soun"))), "audio/mp4");
+});
+
 test("sniffContentType: box sizes outside the file, or too small, leave the file a video and never throw", () => {
   const whole = mp4Bytes({ major: "isom", compatible: ["isom", "M4A "], handlers: ["soun"] });
   for (let length = 0; length < whole.length; length++) {

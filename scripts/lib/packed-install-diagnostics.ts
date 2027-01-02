@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import semver from 'semver';
 
 type NpmConfig = { readonly user: string; readonly global: string };
@@ -18,6 +19,16 @@ export class PackedInstallFailure extends Error {
 export function isolatedNpmArgs({ user, global }: NpmConfig): string[] {
   if (user === global) throw new PackedInstallFailure({ code: 'NPM_CONFIG_DUPLICATE' });
   return [`--userconfig=${user}`, `--globalconfig=${global}`];
+}
+
+/** pnpm takes the same two files as settings. It also reads its own global file, whose folder the caller moves with `pnpmEnv`. */
+export function isolatedPnpmArgs({ user, global }: NpmConfig): string[] {
+  return [`--config.userconfig=${user}`, `--config.globalconfig=${global}`];
+}
+
+/** An empty folder for the settings file that pnpm finds without an option. */
+export function pnpmEnv({ scratch }: { scratch: string }): Record<string, string> {
+  return { XDG_CONFIG_HOME: join(scratch, 'pnpm-config') };
 }
 
 function npmSpecifier({ output }: { output: string }): string | undefined {
@@ -55,6 +66,15 @@ export function npmFailure({ output }: { output: string }): NpmFailure {
     return conflict ? { code, conflict } : { code };
   }
   const specifier = npmSpecifier({ output: bounded });
+  return { ...(code ? { code } : {}), ...(specifier ? { specifier } : {}) };
+}
+
+/** pnpm writes its error code to either stream. As for npm, only the code and the package it names are kept. */
+export function pnpmFailure({ output }: { output: string }): NpmFailure {
+  const bounded = output.slice(0, 8192) + '\n' + output.slice(-8192);
+  const code = /^[^\S\n]*(?:\[?ERROR\]?[^\S\n]+)?(ERR_PNPM_[A-Z0-9_]{1,60})\b/mu.exec(bounded)?.[1];
+  const missing = /^((?:@[a-z0-9._-]+\/)?[a-z0-9._-]{1,120}) is not in the npm registry/mu.exec(bounded)?.[1];
+  const specifier = npmSpecifier({ output: bounded }) ?? missing;
   return { ...(code ? { code } : {}), ...(specifier ? { specifier } : {}) };
 }
 

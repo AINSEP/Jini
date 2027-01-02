@@ -5,6 +5,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { RuntimeEnv } from '@jini-ai/core/contracts/agents';
+import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { absentWhen } from '@jini-ai/core/errors/idioms';
 import { readFileEnd } from '../../bounded-file.js';
 import { recordedModel } from '../../resumed-model.js';
@@ -28,9 +29,10 @@ async function transcriptPath(root: string, sessionId: string): Promise<string |
 
 function requestedModel(line: string): string | undefined {
   if (!line.includes('"requestedModel"')) return undefined;
-  const entry = JSON.parse(line) as { type?: unknown; isSidechain?: unknown; requestedModel?: unknown };
+  // A damaged line is skipped: the lines around it can still be read.
+  const entry = parseJsonOrUndef({ s: line }) as { type?: unknown; isSidechain?: unknown; requestedModel?: unknown } | null | undefined;
   // A subagent's turns can run on another model.
-  return entry.type === 'assistant' && entry.isSidechain !== true ? recordedModel({ value: entry.requestedModel }) : undefined;
+  return entry?.type === 'assistant' && entry.isSidechain !== true ? recordedModel({ value: entry.requestedModel }) : undefined;
 }
 
 export async function readClaudeSessionModel({ sessionId, env }: { sessionId: string; env: RuntimeEnv }): Promise<string | undefined> {

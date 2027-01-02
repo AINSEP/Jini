@@ -226,7 +226,8 @@ it.each(['resume', 'unsupported effort'] as const)('keeps the refusal for %s wit
 });
 
 /** Starts a run that stops at the spawn, and returns its argv or its refusal. */
-async function resumedRun(optional: NonNullable<Parameters<ReturnType<typeof createAgentExecutor>['run']>[1]>, change: Partial<RuntimeAgentDef> = {}) {
+async function resumedRun(optional: NonNullable<Parameters<ReturnType<typeof createAgentExecutor>['run']>[1]>, change: Partial<RuntimeAgentDef> = {},
+  ports: Parameters<typeof agentRuntimeFixture>[0] = {}) {
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const args: string[][] = [];
   // The real launch resolver, over a CLI that lists no models and names no default.
@@ -235,7 +236,7 @@ async function resumedRun(optional: NonNullable<Parameters<ReturnType<typeof cre
     buildArgs: (_required, { options = {} } = {}) => options.model ? ['--model', options.model] : [], ...change };
   const spawn = ((_command: string, argv: readonly string[]) => { args.push([...argv]); throw new Error('Stop at spawn'); }) as unknown as typeof nodeSpawn;
   const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn }),
-    agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
+    agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env, ...ports }) });
   const { run } = await lifecycle.start({ contextRef: 'resume' });
   const error = await executor.run({ runId: run.id, agentId: agent.id, cwd: process.cwd(), prompt: 'hello' },
     { resumeSessionId: 'prior', ...optional }).then(() => undefined, (reason: unknown) => reason as AgentExecutorError);
@@ -255,6 +256,39 @@ describe('resuming a session', () => {
     for (const saved of [{ resumedModelId: 'default' }, { resumedModelId: 'default', resumedModelWasDefault: true }, { resumedModelWasDefault: true }]) {
       expect((await resumedRun({ ...parity, ...saved })).args).toEqual([[]]);
     }
+  });
+
+  const parity = { cliParity: true, permissionMode: 'bypass' as const };
+  const listing: Partial<RuntimeAgentDef> = {
+    discoverModels: async ({ context }) => ({ ...(await fixtureModelDiscovery.discoverModels({ context })),
+      models: [{ id: 'listed-model', label: 'Listed', identityKind: 'concrete', reasoning: [{ id: 'high', label: 'High' }] }] }),
+    resolveDefaultModel: async () => ({ status: 'unresolved', reason: 'Not listed' }),
+    buildArgs: (_required, { options = {} } = {}) => [options.model, options.reasoning, options.selectionSource].filter((value): value is string => Boolean(value)),
+  };
+
+  it('names an automatic choice where no discovery runs, and leaves its effort to the CLI', async () => {
+    const saved = { ...parity, resumedModelId: 'vendor-model-9', resumedModelWasDefault: true };
+    expect((await resumedRun(saved)).args).toEqual([['--model', 'vendor-model-9']]);
+    expect((await resumedRun(saved, listing)).args).toEqual([['vendor-model-9', 'discovery']]);
+    expect((await resumedRun({ ...saved, model: 'picked' }, listing)).args).toEqual([['picked']]);
+  });
+
+  it.each([{ cliParity: false }, parity])('keeps a saved model the list no longer names beside an explicit effort: %o', async mode => {
+    expect(await resumedRun({ ...mode, resumedModelId: 'vendor-model-9', reasoning: 'high' }, listing))
+      .toEqual({ args: [['vendor-model-9', 'high']], code: 'AGENT_SPAWN_FAILED', codes: ['AGENT_SPAWN_FAILED'] });
+  });
+
+  it('does not treat a saved pick as an automatic choice', async () => {
+    expect((await resumedRun({ cliParity: false, resumedModelId: 'vendor-model-9' }, listing)).args).toEqual([['vendor-model-9']]);
+  });
+
+  it.each([
+    [{ resumedModelId: 'vendor-model-9' }, 'vendor-model-9'], [{ resumedModelId: 'vendor-model-9', resumedModelWasDefault: true }, 'vendor-model-9'],
+    [{ resumedModelId: 'vendor-model-9', model: 'picked' }, 'picked'], [{ resumedModelId: 'default' }, undefined],
+  ])('prepares the launch environment for the model of %o', async (saved, model) => {
+    const applied: unknown[] = [];
+    await resumedRun({ ...parity, ...saved }, {}, { applyAgentLaunchEnv: required => { applied.push(required.model); return required.env; } });
+    expect(applied).toEqual([model]);
   });
 
   it('asks the CLI record when the host saved nothing, and refuses with its own code when that is silent', async () => {
