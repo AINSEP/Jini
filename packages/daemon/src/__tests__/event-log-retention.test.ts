@@ -74,6 +74,9 @@ describe('createInMemoryEventLog — post-end retention', () => {
     scheduler.advance(100);
     const replay = await log.replay({ runId: 'r1', afterCursor: null });
     expect(replay.kind === 'ok' && replay.entries.length).toBe(4);
+    expect(await log.replay({ runId: 'r1', afterCursor: '3' })).toMatchObject({
+      kind: 'ok', entries: [{ id: '4', event: 'agent', data: 'after resume' }],
+    });
   });
 
   it('forgets dedupe keys of compacted entries but keeps the key of the retained end entry', async () => {
