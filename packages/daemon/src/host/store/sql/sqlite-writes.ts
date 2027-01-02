@@ -1,3 +1,4 @@
+import { prepareMessageForStorage, reportPreparedMessage } from '@jini-ai/core/chat-storage';
 import type { ConversationSummary } from '../../conversation-store.js';
 import type { ConversationDatabase, Pad, SqliteConversationContext, TranscriptMessage } from './sqlite-types.js';
 import { requireConversation } from './sqlite-queries.js';
@@ -51,9 +52,10 @@ async function writeMessage({ db, conversationId, message, json }: {
   }).onConflict(oc => oc.columns(['conversation_id', 'id']).doUpdateSet({ json })).execute();
 }
 
-export async function saveMessage({ context, conversationId, message }: {
+export async function saveMessage({ context, conversationId, message: incoming }: {
   context: SqliteConversationContext; conversationId: string; message: TranscriptMessage;
 }, _optional: Pad = {}): Promise<void> {
+  const { message, signal } = prepareMessageForStorage({ message: incoming }, context.preparation);
   const json = encodeConversationJson({ value: message, failureMessage: 'Conversation message could not be encoded. Nothing was written.' });
   await context.transaction(() => context.run(async db => {
     const row = await requireConversation({ db, id: conversationId });
@@ -62,4 +64,5 @@ export async function saveMessage({ context, conversationId, message }: {
       title: row.title ?? titleFrom({ message }), updated_at: context.now(),
     }).where('id', '=', conversationId).execute();
   }));
+  if (signal) reportPreparedMessage({ signal }, context.preparation);
 }

@@ -1,3 +1,4 @@
+import type { MessagePreparationOptions } from '@jini-ai/core/chat-storage';
 import type { Generated, Kysely } from 'kysely';
 import type { JsonFileRead } from '@jini-ai/core/contracts/site/fs-durable-json';
 import type { Clock } from '@jini-ai/core/primitives';
@@ -40,6 +41,7 @@ export interface SqliteConversationContext {
   inTransaction(): boolean;
   now: Clock['nowMs'];
   newId: ConversationIdPort;
+  preparation: MessagePreparationOptions;
 }
 
 export interface LegacyConversation {

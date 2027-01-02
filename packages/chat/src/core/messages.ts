@@ -1,5 +1,6 @@
 import { redactUserText } from './user-text-redaction.js';
 import type { StoredAttachment } from "@jini-ai/core/contracts/site/daemon-http";
+import type { SecretRedactionSignal } from '@jini-ai/core/chat-storage';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 /** Who authored a `ChatMessage`. */
@@ -27,10 +28,7 @@ export function isTerminalRunStatus({ status }: { status: ChatRunStatus | undefi
 /** A file or image a user turn carries. `order` is user-visible; older items may omit it. */
 export type ChatAttachment = StoredAttachment;
 
-export interface SecretRedactionSignal {
-  readonly secretRedacted: true;
-  readonly count: number;
-}
+export type { SecretRedactionSignal } from '@jini-ai/core/chat-storage';
 
 /**
  * A single turn in a conversation. This is the generic subset of OD's
