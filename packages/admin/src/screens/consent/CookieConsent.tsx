@@ -199,6 +199,15 @@ function isConsentLoading({ page }: { page: ConsentPageController }, _optional =
   return !page.value && !page.loadError;
 }
 
+function LoadState({ page, t }: { page: ConsentPageController; t: Translate }) {
+  return (
+    <>
+      {page.loadError && <LoadFailure message={t("Could not load cookie consent.")} detail={page.loadError} onRetry={page.reload} t={t} className="jini-notice jini-notice-error" />}
+      {isConsentLoading({ page }) && <p className="jini-card-lead">{t("Loading…")}</p>}
+    </>
+  );
+}
+
 export function CookieConsent({ tabId, port, useTranslate, errors, ui, onLeaveSaveFailed, delays, hooks, agentHandle: handleAttrs, useConsentLeaveGuardHook = useConsentLeaveGuard }: CookieConsentProps) {
   const translation = useTranslate();
   const { t } = translation;
@@ -219,8 +228,7 @@ export function CookieConsent({ tabId, port, useTranslate, errors, ui, onLeaveSa
       </div>
       <Notices page={page} t={t} />
       <TabBar ariaLabel={t("Cookie Consent")} tabs={tabsFor(t)} activeId={activeTab} onChange={(next) => navigate({ routePath: `/consent?tab=${next}` }, { replace: true })} containerHandle="consent-tab-bar" />
-      {page.loadError && <LoadFailure message={t("Could not load cookie consent.")} detail={page.loadError} onRetry={page.reload} t={t} className="jini-notice jini-notice-error" />}
-      {isConsentLoading({ page }) && <p className="jini-card-lead">{t("Loading…")}</p>}
+      <LoadState page={page} t={t} />
       {page.value && activeTab === "overview" && (
         <ConsentOverviewTab liveEnabled={page.liveEnabled} hasUnpublished={page.hasUnpublished} readiness={readiness.readiness} readinessError={readiness.error} onRetryReadiness={readiness.reload} t={t} />
       )}
