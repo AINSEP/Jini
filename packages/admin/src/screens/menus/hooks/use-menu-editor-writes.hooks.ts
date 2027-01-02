@@ -2,6 +2,7 @@ import { useRef, useState, type MutableRefObject } from "react";
 import type { Translate } from "@jini-ai/core/text";
 import { useFetchMutation } from "../../../react/kit.js";
 import type { AdminMenu } from "../api/menus-api.types.js";
+import { keepNewerEdit } from "../../../core/rebase-draft.js";
 import { menuAuthoringForSave, menuHtmlEmbed } from "../html-rules.js";
 import type { MenusHostKit } from "../menus-host-kit.js";
 import { pageItemsForSave, type MenuPageChoice } from "../page-link-rules.js";
@@ -55,14 +56,15 @@ export function useMenuCopyEmbed(
   };
 }
 
-/** Commits one successful update to the form, unless the operator already left that menu. */
+/** Commits one successful update to the form, unless the operator already left that menu. `state` is
+ *  the render the save began from, so its items and HTML are what was sent: newer edits stay. */
 function commitSavedMenu({ state, saved }: { state: MenuEditorState; saved: AdminMenu }, _optional = {}): void {
-  const { title, slug, mode, html } = state;
+  const { title, slug, items, mode, html } = state;
   state.setMenu(saved);
-  state.setItems(saved.items);
+  state.setItems((current) => keepNewerEdit({ current, sent: items, saved: saved.items }));
   // The server stores HTML parse5-balanced, so show (and baseline on) what it actually kept.
   const savedHtml = saved.html ?? html;
-  state.setHtml(savedHtml);
+  state.setHtml((current) => keepNewerEdit({ current, sent: html, saved: savedHtml }));
   // A saved edit is no longer "unsaved" — re-baseline what the dirty check compares against,
   // or the guard would keep firing for a change the operator just persisted.
   state.setOriginal({ title, slug, items: saved.items, mode, html: savedHtml });
@@ -109,6 +111,7 @@ export function useMenuSave({ state, menuId, isNew, activeMenuIdRef, port, navig
       const authoring = menuAuthoringForSave({ mode, html, storedMode: menu?.mode });
       if (isNew) {
         const { menu: created } = await write.mutate({ input: () => port.createMenu({ input: { title, slug }, options: { items: saveItems, ...authoring } }) }) as Awaited<ReturnType<typeof port.createMenu>>;
+        if (activeMenuIdRef.current === savingForMenuId) state.createdDraft.current = { id: created.id, sent: { title, slug, items, mode, html } };
         navigate(`/menus/${created.slug}`);
         return;
       }

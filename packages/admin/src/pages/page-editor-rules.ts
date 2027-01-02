@@ -45,6 +45,8 @@ export interface PageVersionConflictBasis {
  *  including a new Page about to be converted by the subsequent HTML write). */
 export interface PageSavePlan {
   canSaveHtml: boolean;
+  /** Set when the HTML is exactly the basis row's stored body, so publishing need not store it first. */
+  htmlUnchanged?: boolean;
   statusToWrite: "draft" | "published";
   updatePostPayload: {
     title: string;
@@ -75,6 +77,7 @@ export interface SavablePage {
  *  not force a caller to supply one. */
 export interface VersionedSavablePage extends SavablePage {
   version: number;
+  bodyHtml?: string | null;
 }
 
 /** Whether `bodyJson` holds an actual authored Tiptap document, as opposed to the empty
@@ -164,6 +167,7 @@ export function buildPageSavePlan(
   const statusToWrite = nextStatus ?? form.status;
   return {
     canSaveHtml,
+    ...(page.bodyFormat === "html" && page.bodyHtml === form.html ? { htmlUnchanged: true } : {}),
     statusToWrite,
     updatePostPayload: {
       title: form.title,
@@ -176,6 +180,7 @@ export function buildPageSavePlan(
       // so the version it conditions on is one it captured microseconds earlier and can never be
       // the version THIS editor loaded. That is why `save` now writes metadata first and only
       // reaches the body once this guard has passed — see `save`'s own doc.
+      // Publishing is the exception: `writePage` sends the HTML first, conditioned on this same version.
       expectedVersion: page.version,
       // Metadata is written BEFORE conversion. The server still validates bodyJson
       // against the loaded doc format even when the following HTML write will replace it.
@@ -273,10 +278,13 @@ export function pageUnchangedSaveMessage({ t, locale, version }: { t: (required:
  * already uses, falling back to the generic "failed to save page" copy for a non-`Error` rejection —
  * the same fallback `applySaveFailure`'s own generic branch already uses for that case.
  *
+ * `savedPart: "html"` is the opposite half: the content landed and the publish step then failed.
+ *
  * @complexity Time/space: O(1).
  */
-export function pagePartialSaveMessage({ t, locale, reason }: { t: (required: { locale: string; key: string }) => string; locale: string; reason: unknown }, _options = {}): string {
+export function pagePartialSaveMessage({ t, locale, reason, savedPart }: { t: (required: { locale: string; key: string }) => string; locale: string; reason: unknown; savedPart?: "metadata" | "html" }, _options = {}): string {
   const why = reason instanceof Error && reason.message ? reason.message : t({ locale, key: "failed to save page" });
+  if (savedPart === "html") return `${t({ locale, key: "The page content was saved, but the title, slug and status weren't. Your changes are still here — try again." })} (${why})`;
   return `${t({ locale, key: "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry." })} (${why})`;
 }
 

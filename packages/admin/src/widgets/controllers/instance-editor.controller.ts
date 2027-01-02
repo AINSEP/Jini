@@ -1,4 +1,5 @@
 import { describeLoadError, isReadNotFound } from '../../core/load-error.js';
+import { rebaseDraft } from '../../core/rebase-draft.js';
 import { createControllerStore } from '@jini-ai/core/admin-runtime';
 import { resolveWidgetSaveError, widgetApiError, widgetSlugRedirectPath, widgetEntityKey } from '../rules.js';
 import { widgetsEnglish } from '../messages.en.js';
@@ -10,6 +11,17 @@ interface WidgetInstanceEditorState {
   fieldErrors: Array<{ field: string; reason: string }>; loading: boolean; saving: boolean;
   widgetType: AdminWidgetType | null | undefined;
 }
+type WidgetDraft = Pick<WidgetInstanceEditorState, 'title' | 'config'>;
+/** What a create sent, kept until the new widget's editor opens, with the draft as it stood then. */
+interface CreatedDraft { id: string; sent: WidgetDraft; typed?: WidgetDraft }
+
+/** Title and each setting keep an edit made since `sent`; the rest shows what the server stored.
+ * @complexity O(n) in the draft's JSON size. */
+function rebaseWidgetDraft({ current, sent, saved }: { current: WidgetDraft; sent: WidgetDraft; saved: WidgetDraft }): WidgetDraft {
+  const { title } = rebaseDraft({ current: { title: current.title }, sent: { title: sent.title }, saved: { title: saved.title } });
+  return { title, config: rebaseDraft({ current: current.config, sent: sent.config, saved: saved.config }) };
+}
+
 function applyWidgetReadFailure({ store, error, t, checkOnly }: {
   store: ReturnType<typeof createControllerStore<WidgetInstanceEditorState>>;
   error: unknown; t: WidgetsTranslate; checkOnly: boolean;
@@ -28,14 +40,14 @@ function canLoadWidget(state: WidgetInstanceEditorState, checkOnly: boolean): bo
 }
 
 async function loadExistingWidget(
-  { api, store, t, ticket, requestedId, isLiveLoad, navigate, slugRedirectPath, checkOnly }: { api: AdminWidgetsPort; store: ReturnType<typeof createControllerStore<WidgetInstanceEditorState>>; t: WidgetsTranslate; ticket: number; requestedId: string; isLiveLoad: (input: { ticket: number }) => boolean; navigate: ((path: string, options?: { replace?: boolean }) => void) | undefined; slugRedirectPath: WidgetSlugRedirectPath | undefined; checkOnly: boolean },
+  { api, store, t, ticket, requestedId, isLiveLoad, navigate, slugRedirectPath, checkOnly, takeDraft }: { takeDraft: (input: { widget: AdminWidget }) => WidgetDraft; api: AdminWidgetsPort; store: ReturnType<typeof createControllerStore<WidgetInstanceEditorState>>; t: WidgetsTranslate; ticket: number; requestedId: string; isLiveLoad: (input: { ticket: number }) => boolean; navigate: ((path: string, options?: { replace?: boolean }) => void) | undefined; slugRedirectPath: WidgetSlugRedirectPath | undefined; checkOnly: boolean },
   _optional: Record<string, never> = {},
 ) {
   if (!checkOnly) store.set({ patch: { loading: true, error: null } });
   try {
     const result = await api.getWidget({ id: requestedId }, { signal: store.signal });
     if (!isLiveLoad({ ticket }) || checkOnly) return;
-    store.set({ patch: { widget: result.widget, title: result.widget.title, config: result.widget.config, whereUsed: result.whereUsed, widgetType: result.widget.widgetType } });
+    store.set({ patch: { widget: result.widget, ...takeDraft({ widget: result.widget }), whereUsed: result.whereUsed, widgetType: result.widget.widgetType } });
     // Replace rather than push: an old id bookmark should not add a Back-button stop.
     const redirect = widgetSlugRedirectPath({ requestedId, widget: result.widget }, { slugRedirectPath });
     if (redirect) navigate?.(redirect, { replace: true });
@@ -47,17 +59,19 @@ async function loadExistingWidget(
 }
 
 async function persistWidget(
-  { api, store, isNew, widget, widgetType, title, config, savingFor, isLiveSave, navigate, t }: { api: AdminWidgetsPort; store: ReturnType<typeof createControllerStore<WidgetInstanceEditorState>>; isNew: boolean; widget: AdminWidget | null; widgetType: AdminWidgetType; title: string; config: Record<string, unknown>; savingFor: string; isLiveSave: (input: { savingFor: string }) => boolean; navigate: ((path: string, options?: { replace?: boolean }) => void) | undefined; t: WidgetsTranslate },
+  { api, store, isNew, widget, widgetType, title, config, savingFor, isLiveSave, navigate, t, onCreated }: { onCreated: (input: CreatedDraft) => void; api: AdminWidgetsPort; store: ReturnType<typeof createControllerStore<WidgetInstanceEditorState>>; isNew: boolean; widget: AdminWidget | null; widgetType: AdminWidgetType; title: string; config: Record<string, unknown>; savingFor: string; isLiveSave: (input: { savingFor: string }) => boolean; navigate: ((path: string, options?: { replace?: boolean }) => void) | undefined; t: WidgetsTranslate },
   _optional: Record<string, never> = {},
 ) {
   if (isNew) {
     const { widget: created } = await api.createWidget({ widgetType, title, config }, { signal: store.signal });
+    if (isLiveSave({ savingFor })) onCreated({ id: created.id, sent: { title, config } });
     // Creation intentionally navigates even if route identity changed while it was in flight.
     navigate?.(`/widgets/${created.slug}`);
   } else if (widget) {
     const { widget: saved } = await api.updateWidget({ id: widget.id, baseVersion: widget.version, title, config }, { signal: store.signal });
     if (!isLiveSave({ savingFor }) || store.getSnapshot().inTrash) return;
-    store.set({ patch: { widget: saved, title: saved.title, config: saved.config, widgetType: saved.widgetType, message: t('Saved · version {version}').replace('{version}', String(saved.version)) } });
+    const draft = rebaseWidgetDraft({ current: store.getSnapshot(), sent: { title, config }, saved });
+    store.set({ patch: { widget: saved, ...draft, widgetType: saved.widgetType, message: t('Saved · version {version}').replace('{version}', String(saved.version)) } });
   }
 }
 
@@ -79,6 +93,16 @@ export function createWidgetInstanceEditorController(
   let params = initialParams;
   const currentKey = () => getEntityKey?.() ?? activeKey;
   let activeKey = widgetEntityKey({ params }), generation = 0;
+  let created: CreatedDraft | null = null;
+  // One save at a time per widget: a double click must not create two widgets.
+  const savesInFlight = new Set<string>();
+  /** The draft a loaded widget starts with: its stored values, plus anything typed while it was being created. */
+  function takeDraft({ widget }: { widget: AdminWidget }): WidgetDraft {
+    const handover = created;
+    created = null;
+    if (handover?.id !== widget.id || !handover.typed) return { title: widget.title, config: widget.config };
+    return rebaseWidgetDraft({ current: handover.typed, sent: handover.sent, saved: widget });
+  }
   const store = createControllerStore({ initial: createWidgetEditorState({ params, defaultConfig }) });
   const isLiveLoad = ({ ticket }: { ticket: number }) => ticket === generation && !store.signal.aborted;
   const isLiveSave = ({ savingFor }: { savingFor: string }) => currentKey() === savingFor && !store.signal.aborted;
@@ -91,19 +115,21 @@ export function createWidgetInstanceEditorController(
       return;
     }
     if (!checkOnly) store.set({ patch: { isNew: false, saving: false } });
-    await loadExistingWidget({ api, store, t, ticket, requestedId: params.widgetId, isLiveLoad, navigate, slugRedirectPath, checkOnly });
+    await loadExistingWidget({ api, store, t, ticket, requestedId: params.widgetId, isLiveLoad, navigate, slugRedirectPath, checkOnly, takeDraft });
   }
   const canApplySaveError = (savingFor: string) => isLiveSave({ savingFor }) && !store.getSnapshot().inTrash;
   async function save(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
     const { widgetType, isNew, widget, title, config, inTrash } = store.getSnapshot();
-    if (!widgetType || inTrash) return;
     const savingFor = currentKey();
+    if (!widgetType || inTrash || savesInFlight.has(savingFor)) return;
+    savesInFlight.add(savingFor);
     store.set({ patch: { saving: true, message: null, error: null, fieldErrors: [] } });
     try {
-      if (isNew || widget) await persistWidget({ api, store, isNew, widget, widgetType, title, config, savingFor, isLiveSave, navigate, t });
+      await persistWidget({ api, store, isNew, widget, widgetType, title, config, savingFor, isLiveSave, navigate, t, onCreated: draft => { created = draft; } });
     } catch (error) {
       if (canApplySaveError(savingFor)) store.set({ patch: resolveWidgetSaveError({ error }, { t }) });
     } finally {
+      savesInFlight.delete(savingFor);
       if (isLiveSave({ savingFor })) store.set({ patch: { saving: false } });
     }
   }
@@ -111,6 +137,8 @@ export function createWidgetInstanceEditorController(
     getSnapshot: store.getSnapshot, subscribe: store.subscribe, load, save,
     setParams({ params: next }: { params: WidgetEditorParams }, _optional: Record<string, never> = {}) {
       params = next;
+      const { title, config } = store.getSnapshot();
+      if (created && !created.typed) created = { ...created, typed: { title, config } };
       activeKey = widgetEntityKey({ params });
       store.set({ patch: createWidgetEditorState({ params, defaultConfig }) });
       void load();

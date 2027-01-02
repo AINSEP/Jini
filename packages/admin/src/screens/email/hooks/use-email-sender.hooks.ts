@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { rebaseDraft } from "../../../core/rebase-draft.js";
 
 import type { EmailApi, MailDnsStatus } from "../email-api.types.js";
 import { errorMessage, useLoad, type LoadView, type EmailLoadApiError } from "./email-load.hooks.js";
@@ -58,6 +60,31 @@ export function readSenderRows(rows: readonly { key: string; value: unknown }[])
   return { name: value({ key: "senderName" }), email: value({ key: "senderEmail" }) };
 }
 
+function sameSender(a: SenderValues, b: SenderValues): boolean {
+  return a.name === b.name && a.email === b.email;
+}
+
+/** The form fields and the setting each one is stored in, in the order a save writes them. */
+const SENDER_SETTINGS = [["name", "senderName"], ["email", "senderEmail"]] as const;
+
+/** Writes the changed settings one by one. `stored` is what the server holds afterwards, and `sent` the
+ * draft text those values came from, so a field whose write failed still counts as unsaved. */
+async function writeSender({ api, saved, draft }: { api: Pick<EmailApi, "saveSender">; saved: SenderValues; draft: SenderValues }): Promise<{ stored: SenderValues; sent: SenderValues; failure?: { error: unknown } }> {
+  const stored = { ...saved };
+  const sent = { ...saved };
+  for (const [field, key] of SENDER_SETTINGS) {
+    const value = draft[field].trim();
+    try {
+      if (value !== saved[field]) await api.saveSender({ key, value });
+    } catch (error) {
+      return { stored, sent, failure: { error } };
+    }
+    stored[field] = value;
+    sent[field] = draft[field];
+  }
+  return { stored, sent };
+}
+
 /**
  * @param required.api - the Email API port; a fake in tests.
  * @param optional.onChanged - called after a save so the page's status re-reads.
@@ -75,33 +102,43 @@ export function useEmailSender(required: { api: Pick<EmailApi, "readSender" | "s
   const [checkError, setCheckError] = useState<string | null>(null);
 
   const saved = sender.kind === "loaded" ? sender.data : null;
-  useEffect(() => { if (saved) setDraftState(saved); }, [saved]);
+  // The text the current `saved` values came from. The draft follows `saved` only where it still holds that text.
+  const basis = useRef<SenderValues | null>(null);
+  const latestDraft = useRef(draft);
+  const saveRunning = useRef(false);
+  const replaceDraft = useCallback((next: SenderValues) => { latestDraft.current = next; setDraftState(next); }, []);
+  useEffect(() => {
+    if (!saved) return;
+    const current = latestDraft.current;
+    replaceDraft(rebaseDraft({ current, sent: basis.current ?? current, saved }));
+    basis.current = saved;
+  }, [saved, replaceDraft]);
   const dirty = saved !== null && (draft.name.trim() !== saved.name || draft.email.trim() !== saved.email);
 
   const setDraft = useCallback((next: Partial<SenderValues>) => {
-    setDraftState((current) => ({ ...current, ...next }));
-    setSaveState("idle");
-  }, []);
+    replaceDraft({ ...latestDraft.current, ...next });
+    setSaveState((state) => (state === "saving" ? state : "idle"));
+  }, [replaceDraft]);
 
   const save = useCallback(async () => {
-    if (!saved) return;
+    if (!saved || saveRunning.current) return;
     if (!isValidSenderEmail({ value: draft.email })) {
       setSaveState({ error: "Enter one email address, like hello@example.com." });
       return;
     }
+    saveRunning.current = true;
     setSaveState("saving");
-    const next = { name: draft.name.trim(), email: draft.email.trim() };
-    try {
-      if (next.name !== saved.name) await api.saveSender({ key: "senderName", value: next.name });
-      if (next.email !== saved.email) await api.saveSender({ key: "senderEmail", value: next.email });
-      setSender(next);
-      setSaveState("saved");
-      reloadDns();
-      onChanged?.();
-    } catch (error) {
-      setSaveState({ error: errorMessage({ error, ApiError }) });
-    }
-  }, [api, draft, saved, setSender, reloadDns, onChanged]);
+    const { stored, sent, failure } = await writeSender({ api, saved, draft });
+    saveRunning.current = false;
+    if (failure) setSaveState({ error: errorMessage({ error: failure.error, ApiError }) });
+    else setSaveState(sameSender(latestDraft.current, draft) ? "saved" : "idle");
+    // A refused first write changed nothing on the server, so there is nothing to show or re-read.
+    if (failure && sameSender(stored, saved)) return;
+    basis.current = sent;
+    setSender(stored);
+    reloadDns();
+    onChanged?.();
+  }, [api, ApiError, draft, saved, setSender, reloadDns, onChanged]);
 
   const checkAgain = useCallback(async () => {
     setChecking(true);

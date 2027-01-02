@@ -9,6 +9,10 @@ import type { PageEditorPort } from "@jini-ai/core/contracts/site/content-editor
 
 export interface PageSavePlan {
   canSaveHtml: boolean;
+  /** True when the HTML being saved is exactly the body of the row this save is based on. Publishing
+   *  then keeps the metadata-first order: the stored body is already the right one, and a person who
+   *  may publish but not author HTML must still be able to publish. */
+  htmlUnchanged?: boolean;
   statusToWrite: "draft" | "published";
   updatePostPayload: {
     title: string;
@@ -67,12 +71,16 @@ export function applySavedPage<Row extends { slug: string; status: "draft" | "pu
  * request carries the version that successful metadata save returned. A save between those requests
  * is refused by the HTML store instead of overwriting the other editor's body.
  *
+ * A save that leaves the page published with a changed body runs in the other order, see {@link publishPage}: metadata
+ * first would show visitors the old or blank body whenever the HTML write then failed.
+ *
  * @returns The final stored row: the body write's response when it fired, the metadata write's
  *   otherwise. Reading the earlier one would hand the caller a `version` already one behind.
  * @complexity Time O(1) plus one or two requests; space O(1).
  */
 export async function writePage<Row extends { slug: string; status: "draft" | "published"; version: number }>({ port, pageId, plan, html }: { port: Pick<PageEditorPort<Row, never, never, never>, "updatePost" | "updatePageHtml">; pageId: string; plan: PageSavePlan; html: string }, _options = {}
 ): Promise<Row> {
+  if (plan.canSaveHtml && plan.statusToWrite === "published" && !plan.htmlUnchanged) return publishPage({ port, pageId, plan, html });
   const { post: updated } = await port.updatePost({ target: { id: pageId }, patch: plan.updatePostPayload });
   if (!plan.canSaveHtml) return updated;
   try {
@@ -86,18 +94,38 @@ export async function writePage<Row extends { slug: string; status: "draft" | "p
   }
 }
 
+/** {@link writePage}'s order for a page that ends up published: HTML first against the version this
+ *  editor loaded, then the metadata and status against the version that HTML write returned. The page
+ *  goes live, and its published event fires, only once its body is stored. */
+async function publishPage<Row extends { slug: string; status: "draft" | "published"; version: number }>({ port, pageId, plan, html }: Parameters<typeof writePage<Row>>[0]): Promise<Row> {
+  const { post: withBody } = await port.updatePageHtml({ id: pageId, html, expectedVersion: plan.updatePostPayload.expectedVersion });
+  // The HTML write converted a document page, so the document body it replaced must not be sent again.
+  const patch = { ...plan.updatePostPayload, expectedVersion: withBody.version };
+  delete patch.bodyJson;
+  try {
+    return (await port.updatePost({ target: { id: pageId }, patch })).post;
+  } catch (e) {
+    throw new PageBodyWriteError({ savedRow: withBody, reason: e }, { savedPart: "html", cause: e });
+  }
+}
+
 /** Thrown by {@link writePage} when the metadata write landed but the body write then failed. Carries
  *  `savedRow` — the metadata write's own response, the only successful outcome to have happened by
  *  the time this is thrown — so `applySaveFailure` can apply it without a second round-trip, and
- *  `reason`, whatever the body write itself threw, for the message shown to the operator. */
+ *  `reason`, whatever the body write itself threw, for the message shown to the operator.
+ *
+ *  `savedPart` is `"html"` for the opposite half: the body landed and the publish step failed.
+ *  `savedRow` is then the HTML write's response, and `reason` what the metadata write threw. */
 export class PageBodyWriteError<Row extends { slug: string; status: "draft" | "published"; version: number }> extends Error {
   readonly savedRow: Row;
   readonly reason: unknown;
+  readonly savedPart: "metadata" | "html";
 
-  constructor({ savedRow, reason }: { savedRow: Row; reason: unknown }, _options = {}) {
-    super("page body write failed after its metadata write already landed");
+  constructor({ savedRow, reason }: { savedRow: Row; reason: unknown }, { savedPart = "metadata", cause }: { savedPart?: "metadata" | "html"; cause?: unknown } = {}) {
+    super(savedPart === "html" ? "page metadata write failed after its body write already landed" : "page body write failed after its metadata write already landed", cause === undefined ? undefined : { cause });
     this.savedRow = savedRow;
     this.reason = reason;
+    this.savedPart = savedPart;
   }
 }
 
@@ -122,6 +150,28 @@ export function applyPartialSave<Row extends { slug: string; status: "draft" | "
   setters.setSavedTemplateChoice(form.templateChoice);
 }
 
+interface SaveFailureSetters<Row, Conflict> extends PageMetadataSetters<Row> {
+  /** Optional so an existing host binding still compiles; without it a stored body stays marked unsaved. */
+  setSavedHtml?: (value: string) => void;
+  setSaveConflict: (value: Conflict) => void;
+  setError: (value: string) => void;
+}
+
+/** {@link applySaveFailure}'s step for a {@link PageBodyWriteError} whose HTML landed but whose
+ *  publish step failed: the stored body becomes the baseline, while the title, slug, status and
+ *  template stay exactly as typed and still unsaved. Another person's save in between is the version
+ *  conflict, with its own banner. */
+function applyUnpublishedBody<Row extends { slug: string; status: "draft" | "published"; version: number }, Conflict>(
+  { e, attemptedStatus, form, setters, t, locale, readVersionConflict, pagePartialSaveMessage }:
+    Omit<Parameters<typeof applySaveFailure<Row, Conflict>>[0], "e" | "isUnexpectedServerFailure"> & { e: PageBodyWriteError<Row> },
+): void {
+  setters.setPage(e.savedRow);
+  if (form.html !== undefined) setters.setSavedHtml?.(form.html);
+  const conflict = readVersionConflict({ error: e.reason, attemptedStatus }, {});
+  if (conflict) { setters.setSaveConflict(conflict); return; }
+  setters.setError(pagePartialSaveMessage({ t, locale, reason: e.reason, savedPart: "html" }));
+}
+
 /** `runSave`'s own catch arm, named out of its body for the same complexity-ceiling reason
  *  {@link applySavedPage} above documents.
  *
@@ -139,18 +189,19 @@ export function applySaveFailure<Row extends { slug: string; status: "draft" | "
     e: unknown;
     readVersionConflict: (required: { error: unknown; attemptedStatus: "draft" | "published" | undefined }, optional?: Record<string, never>) => Conflict | null;
     isUnexpectedServerFailure: (required: { error: unknown }, optional?: Record<string, never>) => boolean;
-    pagePartialSaveMessage: (required: { t: (required: { locale: string; key: string }) => string; locale: string; reason: unknown }) => string;
+    pagePartialSaveMessage: (required: { t: (required: { locale: string; key: string }) => string; locale: string; reason: unknown; savedPart?: "metadata" | "html" }) => string;
     attemptedStatus: "draft" | "published" | undefined;
-    form: { templateChoice: string | null };
-    setters: PageMetadataSetters<Row> & {
-      setSaveConflict: (value: Conflict) => void;
-      setError: (value: string) => void;
-    };
+    form: { templateChoice: string | null; html?: string };
+    setters: SaveFailureSetters<Row, Conflict>;
     t: (required: { locale: string; key: string }) => string;
     locale: string;
   },
   _options = {},
 ): void {
+  if (e instanceof PageBodyWriteError && e.savedPart === "html") {
+    applyUnpublishedBody({ e: e as PageBodyWriteError<Row>, attemptedStatus, form, setters, t, locale, readVersionConflict, pagePartialSaveMessage });
+    return;
+  }
   if (e instanceof PageBodyWriteError) {
     applyPartialSave({ updated: (e as PageBodyWriteError<Row>).savedRow, form, setters });
     setters.setError(pagePartialSaveMessage({ t, locale, reason: e.reason }));

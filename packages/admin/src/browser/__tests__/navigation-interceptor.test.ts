@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BEFORE_LINK_NAVIGATION_EVENT, NAVIGATION_EVENT, installInternalLinkInterceptor, subscribeToRoute } from '../navigation.js';
+import { BEFORE_LINK_NAVIGATION_EVENT, NAVIGATION_EVENT, installInternalLinkInterceptor, subscribeToRoute, type BeforeLinkNavigationEvent } from '../navigation.js';
 
 function at(url: string) { window.history.replaceState(null, '', url); }
 
@@ -73,6 +73,18 @@ describe('installInternalLinkInterceptor intercepts plain clicks on internal lin
       expect(window.location.pathname).toBe('/admin/settings');
       expect(window.history.length).toBe(historyLength + 1);
       expect(navigations).toBe(1);
+    } finally {
+      window.removeEventListener(BEFORE_LINK_NAVIGATION_EVENT, onBefore);
+    }
+  });
+
+  it('tells the leave guard whether the link stays on the current route', () => {
+    const seen: unknown[] = [];
+    const onBefore = (event: Event) => { event.preventDefault(); seen.push((event as BeforeLinkNavigationEvent).samePath); };
+    window.addEventListener(BEFORE_LINK_NAVIGATION_EVENT, onBefore);
+    try {
+      for (const href of ['/admin/start?tab=two', '/admin/start/?tab=two#frag', '/admin/start/deeper', '/admin/settings?tab=two']) click(link({ href }));
+      expect(seen).toEqual([true, true, false, false]);
     } finally {
       window.removeEventListener(BEFORE_LINK_NAVIGATION_EVENT, onBefore);
     }

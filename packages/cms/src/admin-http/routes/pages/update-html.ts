@@ -19,6 +19,8 @@ export interface PageHtmlStore {
   /** Checks a supplied client basis before capturing it or converting a doc Page to HTML. */
   ensureHtmlFormat(required: { seedHtml: string; expectedVersion?: number | undefined }): Promise<void>;
   write(required: { html: string }): Promise<void>;
+  /** The row version this store's last write produced (or last read), `null` before either. */
+  capturedVersion?(): number | null;
 }
 
 /** The host's plugin-export runtime, as far as this route reads it: one HTML validation per save. */
@@ -93,6 +95,19 @@ function readPageExpectedVersion(
 }
 
 /**
+ * The version this request's own write produced. The editor publishes against the version answered
+ * here, and another save can land between the write and the re-read: theirs must stay a conflict.
+ * @complexity O(1).
+ */
+/* The editor reads it from the `post` the host's mapper answers, so that is where it goes. */
+function withWrittenVersion({ response, store }: { response: object; store: PageHtmlStore }): object {
+  const version = store.capturedVersion?.() ?? null;
+  const post = "post" in response ? response.post : undefined;
+  if (version === null || typeof post !== "object" || post === null) return response;
+  return { ...response, post: { ...post, version } };
+}
+
+/**
  * Validate, convert and write; answer the re-read row. Store failures map through the ladder.
  *
  * The editor sends the version returned by its metadata save. The store checks that basis before
@@ -122,7 +137,7 @@ async function writePageHtml(
     // The row was deleted between the write and this read. Nothing was lost that the caller still
     // owns, but it must not be told the write succeeded against a live page.
     if (!updated) rejectRoute({ status: 404, error: `page '${input.pageId}' was not found`, code: "ENTRY_NOT_FOUND" });
-    const response = deps.toAdminPageResponse({ post: updated });
+    const response = withWrittenVersion({ response: deps.toAdminPageResponse({ post: updated }), store });
     const warnings = store.embedWarnings?.() ?? [];
     return warnings.length ? { ...response, warnings } : response;
   } catch (err) {

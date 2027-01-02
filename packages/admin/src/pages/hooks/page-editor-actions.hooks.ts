@@ -105,8 +105,8 @@ export function usePageEditorSave(input: ReturnType<typeof usePageEditorPreviewW
           readVersionConflict, isUnexpectedServerFailure, pagePartialSaveMessage,
           e,
           attemptedStatus: nextStatus,
-          form: { templateChoice },
-          setters: { setPage, setSlug, setStatus, setSavedTemplateChoice, setSaveConflict, setError },
+          form: { templateChoice, html: bodyHtml },
+          setters: { setPage, setSlug, setStatus, setSavedTemplateChoice, setSavedHtml, setSaveConflict, setError },
           t,
           locale,
         });
@@ -126,7 +126,7 @@ export function usePageEditorSave(input: ReturnType<typeof usePageEditorPreviewW
 }
 
 export function usePageEditorActions(input: ReturnType<typeof usePageEditorSave>, _optional = {}) {
-  const { port, navigate, t, locale, readPage, write, page, setPage, setError, setConfirmingDelete, setDeleting, saveConflict, setSaveConflict, flushInteractiveSafely, preflushedHtmlRef, runSave } = input;
+  const { port, navigate, t, locale, readPage, write, page, setError, setConfirmingDelete, setDeleting, saveConflict, setSaveConflict, flushInteractiveSafely, preflushedHtmlRef, runSave } = input;
 
   /**
    * Persists the working copy against the version this editor loaded — see {@link runSave}.
@@ -172,7 +172,8 @@ export function usePageEditorActions(input: ReturnType<typeof usePageEditorSave>
       setError(t({ locale, key: "could not re-read the current version — your changes are still here, try again" }));
       return;
     }
-    setPage(fresh);
+    // `fresh` becomes the loaded page only when the overwrite succeeds (`applySavedPage`). Adopting its
+    // version now would let the next ordinary Save replace the other person's version without asking.
     // Interactive flush (2026-09-23 plan) — same reasoning as `save`'s own call.
     const flushed = await flushInteractiveSafely();
     if (!flushed.ok) return;

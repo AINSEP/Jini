@@ -146,6 +146,67 @@ describe('createWidgetInstanceEditorController save', () => {
     expect(c.getSnapshot()).toMatchObject({ title: 'Renamed', message: 'Saved · version 2', saving: false, widget: { version: 2 } });
   });
 
+  it('keeps what was typed while the save ran, still unsaved, and saves it next', async () => {
+    const api = createMemoryWidgetsApi({ widgets: [widgetRow({ id: 'w1' }, { config: { body: 'w1', size: 1 } })] });
+    const c = setup(api);
+    await c.load();
+    c.setConfig({ config: { body: 'first', size: 2 } });
+    const run = c.save();
+    c.setTitle({ title: 'Typed later' });
+    c.setConfig({ config: { body: 'first and more', size: 2 } });
+    await run;
+    expect(c.getSnapshot()).toMatchObject({ title: 'Typed later', config: { body: 'first and more', size: 2 }, widget: { title: 'Title w1', config: { body: 'first', size: 2 }, version: 2 } });
+    await c.save();
+    expect(c.getSnapshot().widget).toMatchObject({ title: 'Typed later', config: { body: 'first and more', size: 2 }, version: 3 });
+  });
+
+  it('ignores a second save while one is running, and allows the next one', async () => {
+    const api = createMemoryWidgetsApi({});
+    const create = vi.spyOn(api, 'createWidget');
+    const c = setup(api, {}, { widgetId: null, widgetType: 'text' });
+    await Promise.all([c.save(), c.save()]);
+    expect(create).toHaveBeenCalledTimes(1);
+    await c.save();
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows a save again after one failed', async () => {
+    const api = createMemoryWidgetsApi({ widgets: [widgetRow({ id: 'w1' })] });
+    vi.spyOn(api, 'updateWidget').mockRejectedValueOnce(new Error('offline'));
+    const c = setup(api);
+    await c.load();
+    await c.save();
+    await c.save();
+    expect(c.getSnapshot()).toMatchObject({ message: 'Saved · version 2', saving: false });
+  });
+
+  it('carries text typed during a create into the editor of the new widget', async () => {
+    const api = createMemoryWidgetsApi({});
+    const held = deferred<void>();
+    const createWidget = api.createWidget;
+    api.createWidget = async (...input) => { await held.promise; return createWidget(...input); };
+    const c: ReturnType<typeof setup> = setup(api, { navigate: path => c.setParams({ params: { widgetId: path.split('/').pop()!, widgetType: null } }) }, { widgetId: null, widgetType: 'text' });
+    c.setTitle({ title: 'Fresh' });
+    const run = c.save();
+    c.setTitle({ title: 'Fresh and longer' });
+    held.resolve();
+    await run;
+    await flush();
+    expect(c.getSnapshot()).toMatchObject({ isNew: false, title: 'Fresh and longer', widget: { title: 'Fresh' } });
+    await c.load();
+    expect(c.getSnapshot().title).toBe('Fresh');
+  });
+
+  it('does not carry a new draft into another widget opened meanwhile', async () => {
+    const api = createMemoryWidgetsApi({ widgets: [widgetRow({ id: 'w1' })] });
+    const c = setup(api, {}, { widgetId: null, widgetType: 'text' });
+    await c.save();
+    c.setTitle({ title: 'Left behind' });
+    c.setParams({ params: existing });
+    await flush();
+    expect(c.getSnapshot().title).toBe('Title w1');
+  });
+
   it('does not update when the existing widget never loaded', async () => {
     const api = createMemoryWidgetsApi({});
     const update = vi.spyOn(api, 'updateWidget');

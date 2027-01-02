@@ -79,11 +79,11 @@ export interface PageEditorDependencies extends EmbedMarkerReaders {
     pageSaveSuccessMessage: (required: { t: PageEditorDependencies["t"]; locale: string; canSaveHtml: boolean }) => string;
   }) => void;
   applySaveFailure: (required: {
-    e: unknown; attemptedStatus: "draft" | "published" | undefined; form: { templateChoice: string | null };
-    setters: { setPage: (page: AdminPost) => void; setSlug: (value: string) => void; setStatus: (value: "draft" | "published") => void; setSavedTemplateChoice: (value: string | null) => void; setSaveConflict: (value: PageSaveConflict) => void; setError: (value: string) => void };
+    e: unknown; attemptedStatus: "draft" | "published" | undefined; form: { templateChoice: string | null; html: string };
+    setters: { setPage: (page: AdminPost) => void; setSlug: (value: string) => void; setStatus: (value: "draft" | "published") => void; setSavedTemplateChoice: (value: string | null) => void; setSavedHtml: (value: string) => void; setSaveConflict: (value: PageSaveConflict) => void; setError: (value: string) => void };
     t: PageEditorDependencies["t"]; locale: string; readVersionConflict: PageEditorDependencies["readVersionConflict"];
     isUnexpectedServerFailure: PageEditorDependencies["isUnexpectedServerFailure"];
-    pagePartialSaveMessage: (required: { t: PageEditorDependencies["t"]; locale: string; reason: unknown }) => string;
+    pagePartialSaveMessage: (required: { t: PageEditorDependencies["t"]; locale: string; reason: unknown; savedPart?: "metadata" | "html" }) => string;
   }) => void;
   readVersionConflict: (required: { error: unknown; attemptedStatus: "draft" | "published" | undefined }, optional?: Record<string, never>) => PageSaveConflict | null;
   isUnexpectedServerFailure: (required: { error: unknown }, optional?: Record<string, never>) => boolean;

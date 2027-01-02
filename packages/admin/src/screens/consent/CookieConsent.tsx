@@ -10,7 +10,8 @@ import { ConsentOverviewTab } from "./ConsentOverviewTab.js";
 import type { ConsentTranslation } from "./consent-i18n.js";
 import { canResetConsentCss, consentStatusKey, resolveConsentTabId, type ConsentErrors, type ConsentTabId } from "./rules.js";
 import type { ConsentEditorLimits, ConsentRevisionsPort } from "./settings.hooks.js";
-import type { useConsentPage, useConsentPreview, useConsentPreviewScale, useConsentReadiness, ConsentPageController, ConsentPreviewScale } from "./use-consent-page.hooks.js";
+import { useConsentLeaveGuard } from "./use-consent-page.hooks.js";
+import type { ConsentLeaveSaveFailed, useConsentPage, useConsentPreview, useConsentPreviewScale, useConsentReadiness, ConsentPageController, ConsentPreviewScale } from "./use-consent-page.hooks.js";
 import { type Translate } from '@jini-ai/core/text';
 
 /**
@@ -64,6 +65,9 @@ export interface CookieConsentProps {
   /** How the host's request layer reads a failure. */
   errors: ConsentErrors;
   ui: ConsentScreenUi;
+  /** Shows a failed save made while leaving this page; the browser's own notice when omitted. */
+  onLeaveSaveFailed?: ConsentLeaveSaveFailed;
+  useConsentLeaveGuardHook?: typeof useConsentLeaveGuard;
   /** Test-only debounce overrides. */
   delays?: { autosaveMs?: number; previewMs?: number };
 }
@@ -195,10 +199,20 @@ function isConsentLoading({ page }: { page: ConsentPageController }, _optional =
   return !page.value && !page.loadError;
 }
 
-export function CookieConsent({ tabId, port, useTranslate, errors, ui, delays, hooks, agentHandle: handleAttrs }: CookieConsentProps) {
+function LoadState({ page, t }: { page: ConsentPageController; t: Translate }) {
+  return (
+    <>
+      {page.loadError && <LoadFailure message={t("Could not load cookie consent.")} detail={page.loadError} onRetry={page.reload} t={t} className="jini-notice jini-notice-error" />}
+      {isConsentLoading({ page }) && <p className="jini-card-lead">{t("Loading…")}</p>}
+    </>
+  );
+}
+
+export function CookieConsent({ tabId, port, useTranslate, errors, ui, onLeaveSaveFailed, delays, hooks, agentHandle: handleAttrs, useConsentLeaveGuardHook = useConsentLeaveGuard }: CookieConsentProps) {
   const translation = useTranslate();
   const { t } = translation;
-  const page = hooks.useConsentPage({ port, t, errors }, withoutUndefined({ source: { delayMs: delays?.autosaveMs } }));
+  const page = hooks.useConsentPage({ port, t, errors }, withoutUndefined({ source: { delayMs: delays?.autosaveMs, onLeaveSaveFailed } }));
+  useConsentLeaveGuardHook({ page, t, useDirtyGuard: hooks.useAdminKit().hooks.useDirtyGuard });
   const activeTab = resolveConsentTabId({ tabId });
   // Overview re-checks after each publication and whenever it is reopened on a newer draft.
   const readiness = hooks.useConsentReadiness({ port, refresh: `${page.publishedCount}:${activeTab === "overview" ? page.draftId : ""}`, t, errors });
@@ -214,8 +228,7 @@ export function CookieConsent({ tabId, port, useTranslate, errors, ui, delays, h
       </div>
       <Notices page={page} t={t} />
       <TabBar ariaLabel={t("Cookie Consent")} tabs={tabsFor(t)} activeId={activeTab} onChange={(next) => navigate({ routePath: `/consent?tab=${next}` }, { replace: true })} containerHandle="consent-tab-bar" />
-      {page.loadError && <LoadFailure message={t("Could not load cookie consent.")} detail={page.loadError} onRetry={page.reload} t={t} className="jini-notice jini-notice-error" />}
-      {isConsentLoading({ page }) && <p className="jini-card-lead">{t("Loading…")}</p>}
+      <LoadState page={page} t={t} />
       {page.value && activeTab === "overview" && (
         <ConsentOverviewTab liveEnabled={page.liveEnabled} hasUnpublished={page.hasUnpublished} readiness={readiness.readiness} readinessError={readiness.error} onRetryReadiness={readiness.reload} t={t} />
       )}

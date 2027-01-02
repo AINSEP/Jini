@@ -10,7 +10,7 @@ import { safeMediaProvenance } from './provenance.js';
 import { assertDescriptionWithinLimit, MEDIA_MAX_SLUG_LENGTH, parseOptionalMediaVersion } from "./metadata-fields.js";
 import { assertFocalPointImage, parseMediaFocalPoint } from "./focal-point.js";
 import { buildMetadataEdit } from "./metadata-edit.js";
-import { removeMediaRowsAndTombstoneBlob, type MediaRowCleanupDeps } from "./media-row-cleanup.js";
+import { removeMediaRowsAndTombstoneBlob, saveOrUndoUploadedMedia, type MediaRowCleanupDeps } from "./media-row-cleanup.js";
 export type { MediaCleanupJournalInput, MediaRowCleanupDeps } from "./media-row-cleanup.js";
 import { captureUploadedImageDescription, type AutomaticImageDescriptionPort } from "./automatic-description.js";
 import type { MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
@@ -295,6 +295,8 @@ export interface UploadMediaDeps {
   /** Writer-side journal binding (J1a): bind it on durable hosts, inside the same transaction as the
    *  ownership row. Clears pending unlink eligibility for the key every claim takes. */
   journalEligibility?: BlobJournalEligibility | undefined;
+  /** Host uses outside the library: bytes they hold are never marked for collection by a failed upload. */
+  referenceProbes?: MediaRowCleanupDeps["referenceProbes"];
 }
 
 export interface UploadMediaRequired {
@@ -561,7 +563,7 @@ async function commitUploadedMedia({ deps, input, kind, provenance, sha256, nowI
   };
   await deps.mediaRepo.save(media);
 
-  await saveOriginalRendition(deps, { input, media, storageKey, nowIso });
+  await saveOrUndoUploadedMedia({ deps, media, save: () => saveOriginalRendition(deps, { input, media, storageKey, nowIso }) });
 
   return { media };
 }

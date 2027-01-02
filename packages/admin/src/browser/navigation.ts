@@ -15,6 +15,12 @@ import { DEFAULT_ADMIN_BASE, adminHref, currentRoutePath, stripTrailingSlash } f
 export const NAVIGATION_EVENT = 'jini:admin-navigate';
 export const BEFORE_LINK_NAVIGATION_EVENT = 'jini:admin-before-link-navigate';
 
+/** What listeners of {@link BEFORE_LINK_NAVIGATION_EVENT} receive. */
+export interface BeforeLinkNavigationEvent extends Event {
+  /** The link changes only the query of the current route, such as a tab of the same screen. */
+  readonly samePath?: boolean;
+}
+
 /** The `Event` constructor of an injected window, when it has one. */
 type EventRealm = { readonly Event?: typeof Event };
 
@@ -55,8 +61,16 @@ function compareToCurrent(
 }
 
 /** `false` when a listener cancelled the pending link navigation. */
-function askBeforeLinkNavigation({ window }: { readonly window: Pick<Window, 'dispatchEvent'> & EventRealm }): boolean {
-  return window.dispatchEvent(windowEvent({ window, type: BEFORE_LINK_NAVIGATION_EVENT }, { cancelable: true }));
+function askBeforeLinkNavigation({ window, samePath }: { readonly window: Pick<Window, 'dispatchEvent'> & EventRealm; readonly samePath: boolean }): boolean {
+  const event: BeforeLinkNavigationEvent = Object.assign(windowEvent({ window, type: BEFORE_LINK_NAVIGATION_EVENT }, { cancelable: true }), { samePath });
+  return window.dispatchEvent(event);
+}
+
+/** Whether `routePath` is the route already shown, apart from its query. A hash route keeps its path in the fragment. */
+function staysOnRoute({ routePath, window }: { readonly routePath: string; readonly window: Pick<Window, 'location'> }, { base, hashRouting }: { readonly base: string; readonly hashRouting?: boolean | undefined }): boolean {
+  const current = hashRouting ? readHashRoute(window.location.hash) : readRoutePath({ window }, { base });
+  const pathOf = (route: string) => stripTrailingSlash({ pathname: route.split(/[?#]/, 1)[0]! });
+  return current !== null && pathOf(current) === pathOf(new URL(adminHref({ routePath }, { base: '' }), window.location.origin).pathname);
 }
 
 function needsLinkNavigationApproval({ options, samePath, sameSearch }: {
@@ -100,7 +114,7 @@ export function navigate(
   const { samePath, sameSearch, isCurrent } = compareToCurrent({ url, window });
   if (isCurrent) return;
   // Ask before changing history; the router does not know what makes an editor dirty.
-  if (needsLinkNavigationApproval({ options, samePath, sameSearch }) && !askBeforeLinkNavigation({ window })) return;
+  if (needsLinkNavigationApproval({ options, samePath, sameSearch }) && !askBeforeLinkNavigation({ window, samePath: staysOnRoute({ routePath, window }, { base, hashRouting: options.hashRouting }) })) return;
 
   if (options.replace) window.history.replaceState(window.history.state, '', url);
   else window.history.pushState(null, '', url);

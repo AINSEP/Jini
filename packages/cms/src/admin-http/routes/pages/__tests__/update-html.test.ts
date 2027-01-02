@@ -3,6 +3,7 @@ import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 
 import { EntityNotLiveError } from "../../../../core/index.js";
+import { writePage } from "../../../../react/pages/hooks/page-editor-save.js";
 import { pageUpdateHtmlRoute, type PageHtmlStore, type PageUpdateHtmlRouteDeps } from "../update-html.js";
 import type { AdminPageRecord } from "../shared.js";
 import { PRINCIPAL, raw, recordingAuthorize, refusalOf, WORKSPACE_ID } from "./helpers.js";
@@ -78,6 +79,36 @@ describe("pageUpdateHtmlRoute", () => {
     await run(deps, { html: "<p>New</p>" });
     expect(calls.map((call) => (call as [string])[0])).toEqual(["store", "ensureHtmlFormat", "write", "findPostById"]);
     expect(calls[1]).toEqual(["ensureHtmlFormat", { seedHtml: "<p>New</p>", expectedVersion: undefined }]);
+  });
+
+  it("answers the version its own write produced, even if another save landed before the re-read", async () => {
+    const { deps } = makeDeps();
+    const build = deps.pagesHtmlStore;
+    deps.pagesHtmlStore = (scope) => ({ ...build(scope), capturedVersion: () => 5 });
+    deps.toAdminPageResponse = () => ({ post: { id: "p1", version: 6 } });
+    expect(await run(deps, { html: "x", expectedVersion: 4 })).toEqual({ ok: true, value: { post: { id: "p1", version: 5 } } });
+  });
+
+  it("answers the re-read version when the store captured none", async () => {
+    const { deps } = makeDeps();
+    const build = deps.pagesHtmlStore;
+    deps.pagesHtmlStore = (scope) => ({ ...build(scope), capturedVersion: () => null });
+    deps.toAdminPageResponse = () => ({ post: { id: "p1", version: 6 } });
+    expect(await run(deps, { html: "x" })).toEqual({ ok: true, value: { post: { id: "p1", version: 6 } } });
+  });
+
+  it("lets the editor's publish step conflict with a save that landed in between", async () => {
+    const { deps } = makeDeps();
+    const build = deps.pagesHtmlStore;
+    deps.pagesHtmlStore = (scope) => ({ ...build(scope), capturedVersion: () => 5 });
+    deps.toAdminPageResponse = () => ({ post: { id: "p1", slug: "p1", status: "draft", version: 6 } });
+    type Row = { slug: string; status: "draft" | "published"; version: number };
+    const sent: unknown[] = [];
+    await writePage<Row>({ pageId: "p1", html: "x", port: {
+      updatePageHtml: async ({ html, expectedVersion }) => (await run(deps, { html, expectedVersion }) as unknown as { value: { post: Row } }).value,
+      updatePost: async ({ patch }) => { sent.push(patch.expectedVersion); return { post: { slug: "p1", status: "published", version: 7 } }; },
+    }, plan: { canSaveHtml: true, statusToWrite: "published", updatePostPayload: { title: "T", slug: "p1", status: "published", templateChoice: null, expectedVersion: 4 } } });
+    expect(sent).toEqual([5]);
   });
 
   it("attaches the store's embed warnings only when there are some", async () => {
