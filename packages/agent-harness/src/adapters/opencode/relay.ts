@@ -47,6 +47,13 @@ function sendJson(res: ServerResponse, status: number, data: unknown) {
   res.end(JSON.stringify(data));
 }
 
+function sendFailure(res: ServerResponse, error: unknown, signal: AbortSignal) {
+  if (res.headersSent || signal.aborted) { res.destroy(); return; }
+  const malformed = error instanceof SyntaxError;
+  const message = malformed ? 'OpenCode sent invalid relay data.' : 'The relay could not reach the configured provider.';
+  sendJson(res, malformed ? 400 : 502, { error: { message } });
+}
+
 async function readBody(req: IncomingMessage) {
   const parts: Buffer[] = [];
   for await (const buffer of req) parts.push(Buffer.from(buffer));
@@ -140,16 +147,18 @@ interface TurnHooks {
 
 export interface TurnSlot { current?: TurnHooks }
 
-/** Titles and summaries carry no tools and are not steps of the turn. */
-function isStep(body: Buffer) {
+/** The turn a request is a step of. Titles and summaries carry no tools and are not steps of the turn. */
+function turnOfStep(body: Buffer, slot: TurnSlot) {
+  if (!slot.current) return undefined;
   const { tools } = JSON.parse(body.toString()) as { tools?: unknown[] };
-  return Boolean(tools?.length);
+  return tools?.length ? slot.current : undefined;
 }
 
-function noteFinalError(slot: TurnSlot, sessionID: string | string[] | undefined, message: string | undefined) {
-  if (typeof sessionID !== 'string') return;
-  if (message === undefined) slot.current?.finalErrors.delete(sessionID);
-  else slot.current?.finalErrors.set(sessionID, message);
+async function noteFinalError(turn: TurnHooks | undefined, sessionID: string | string[] | undefined, response: Response) {
+  if (!turn || typeof sessionID !== 'string') return;
+  const message = await finalError(response);
+  if (message === undefined) turn.finalErrors.delete(sessionID);
+  else turn.finalErrors.set(sessionID, message);
 }
 
 function relayTarget(spec: RelayProvider, incoming: URL, path: string) {
@@ -172,12 +181,7 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
   const server = createServer((req, res) => {
     const lifetime = new AbortController();
     res.on('close', () => lifetime.abort());
-    void handle(req, res, lifetime.signal).catch(error => {
-      if (res.headersSent || lifetime.signal.aborted) { res.destroy(); return; }
-      const malformed = error instanceof SyntaxError;
-      const message = malformed ? 'OpenCode sent invalid relay data.' : 'The relay could not reach the configured provider.';
-      sendJson(res, malformed ? 400 : 502, { error: { message } });
-    });
+    void handle(req, res, lifetime.signal).catch(error => sendFailure(res, error, lifetime.signal));
   });
   async function reviewRequest(req: IncomingMessage, res: ServerResponse) {
     const { tool, args, sessionID } = JSON.parse((await readBody(req)).toString()) as { tool: string; args: unknown; sessionID: string };
@@ -217,20 +221,20 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
       return;
     }
     const body = await readBody(req);
-    const step = slot.current !== undefined && isStep(body);
-    const refusal = step ? await slot.current?.admit() : undefined;
+    const turn = turnOfStep(body, slot);
+    const refusal = await turn?.admit();
     if (refusal) {
       sendJson(res, 400, { error: { message: refusal } });
       return;
     }
-    const tools = childTools(req.headers['x-jini-session']);
+    const session = req.headers['x-jini-session'];
+    const tools = childTools(session);
     const payload = tools ? filterSubagentTools(body, tools) : body;
-    const response = await fetchProvider(target, {
+    const response = safeResponse(await fetchProvider(target, {
       method: 'POST', body: payload, headers: outboundHeaders(req, spec.header, options.apiKey), signal, redirect: 'error',
-    });
-    const safe = safeResponse(response, options.apiKey);
-    if (step) noteFinalError(slot, req.headers['x-jini-session'], await finalError(safe));
-    await streamResponse(res, safe, signal);
+    }), options.apiKey);
+    await noteFinalError(turn, session, response);
+    await streamResponse(res, response, signal);
   }
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
