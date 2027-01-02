@@ -211,6 +211,7 @@ describe("publish-request.store", () => {
       void requestPublish({ types: ["page"] });
     });
 
+    expect(result.current?.criteria).toEqual({ types: ["page"] });
     expect(result.current?.scope).toBeUndefined();
   });
 });
