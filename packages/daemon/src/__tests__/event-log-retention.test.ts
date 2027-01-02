@@ -97,7 +97,14 @@ describe('createInMemoryEventLog — post-end retention', () => {
     await runToEnd(log, 'r1');
     expect(scheduler.pending()).toBe(0);
     const replay = await log.replay({ runId: 'r1', afterCursor: null });
-    expect(replay.kind === 'ok' && replay.entries.length).toBe(3);
+    expect(replay).toMatchObject({
+      kind: 'ok',
+      entries: [
+        { id: '1', event: 'start', data: {} },
+        { id: '2', event: 'agent', data: { type: 'tool_result', content: BIG } },
+        { id: '3', event: 'end', data: { status: 'succeeded' } },
+      ],
+    });
   });
 
   it('defaults to unref-ed native timers, so an ended run never keeps the process alive', async () => {
