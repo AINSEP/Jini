@@ -122,6 +122,7 @@ describe('resolveOAuthBearer', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ token_type: 'Bearer', access_token: 'fresh' })));
     const result = await resolveOAuthBearer({ config: config, tokenFileName: FILE_NAME, dataDir: dataDir }, { fetchImpl: fetchMock });
     expect(result).toEqual({ accessToken: 'fresh', source: 'refreshed' });
+    expect(await getStoredOAuthToken({ dataDir, fileName: FILE_NAME })).not.toHaveProperty('expiresAt');
     // Not expired (isOAuthTokenExpired returns false with no expiresAt) — proves it round-trips as non-expiring.
     const secondCall = await resolveOAuthBearer({ config: config, tokenFileName: FILE_NAME, dataDir: dataDir });
     expect(secondCall).toEqual({ accessToken: 'fresh', source: 'stored' });
