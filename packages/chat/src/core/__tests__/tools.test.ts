@@ -28,6 +28,13 @@ describe('tools: deriveToolStatus / toRenderProps', () => {
     expect(deriveToolStatus({ result: undefined, runStreaming: false }, { runSucceeded: false })).toBe('error');
   });
 
+  it('reports "unknown", not "complete", for a result whose outcome nobody confirmed', () => {
+    const result: Extract<AgentEvent, { kind: 'tool_result' }> = { kind: 'tool_result', toolUseId: 't1', content: 'Connection closed', isError: false, outcome: 'unknown' };
+    expect(deriveToolStatus({ result, runStreaming: false }, { runSucceeded: true })).toBe('unknown');
+    expect(toRenderProps({ use, result, runStreaming: false }, { runSucceeded: true }).status).toBe('unknown');
+    expect(deriveToolStatus({ result: { ...result, isError: true }, runStreaming: false }, { runSucceeded: true })).toBe('error');
+  });
+
   it('toRenderProps projects the tool_use + result pair into the render-prop shape', () => {
     const result: Extract<AgentEvent, { kind: 'tool_result' }> = { kind: 'tool_result', toolUseId: 't1', content: 'ok', isError: false };
     expect(toRenderProps({ use: use, result: result, runStreaming: false }, { runSucceeded: true })).toEqual({

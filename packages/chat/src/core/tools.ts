@@ -38,7 +38,8 @@ export interface ToolRenderProps {
  * - `complete`  — the tool returned cleanly.
  * - `executing` — no result yet and the run is still streaming.
  * - `unknown`   — some stored assistant turns are missing a trailing `tool_result` even though
- *   the run succeeded. The run outcome does not confirm the individual call.
+ *   the run succeeded. The run outcome does not confirm the individual call. Nor does a result
+ *   that says its own outcome is unknown.
  * - `error`     — no result after a run that finished unsuccessfully.
  *
  * @param result - The matching `tool_result` event, if one has arrived.
@@ -48,7 +49,8 @@ export interface ToolRenderProps {
  */
 export function deriveToolStatus({ result, runStreaming }: { result: ToolResultEvent | undefined; runStreaming: boolean }, { runSucceeded = false }: { runSucceeded?: (boolean) | undefined } = {}
 ): ToolStatus {
-  if (result) return result.isError ? 'error' : 'complete';
+  if (result?.isError) return 'error';
+  if (result) return result.outcome === 'unknown' ? 'unknown' : 'complete';
   if (runStreaming) return 'executing';
   return runSucceeded ? 'unknown' : 'error';
 }

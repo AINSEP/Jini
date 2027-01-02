@@ -28,3 +28,20 @@ describe('an interrupted turn whose CLI never reported its wrapper call', () => 
     expect(rows(foldDelegatedWrapperCalls({ events }))).toEqual(['stopped', 'bridge']);
   });
 });
+
+describe('a call that never got a result, once the run has ended', () => {
+  it('does not stand in for a successful retry of an earlier failure', () => {
+    const events = [use('first', 'page_update', { id: 1 }), failed('first'), use('second', 'page_update', { id: 1 })];
+    expect(failedToolCallCount({ events })).toBe(1);
+  });
+
+  it('is not counted as a failure itself', () => {
+    expect(failedToolCallCount({ events: [use('only', 'page_update', { id: 1 })] })).toBe(0);
+  });
+
+  it('still lets a retry that succeeded clear the failure', () => {
+    const events: AgentEvent[] = [use('first', 'page_update', { id: 1 }), failed('first'), use('second', 'page_update', { id: 1 }),
+      { kind: 'tool_result', toolUseId: 'second', content: 'ok', isError: false }];
+    expect(failedToolCallCount({ events })).toBe(0);
+  });
+});

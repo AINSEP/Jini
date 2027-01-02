@@ -4,7 +4,7 @@
  * the reply's end line: a failure that a later call retried successfully is not counted.
  */
 import { isDiscoveryCall } from './run-activity.js';
-import type { ToolStatus } from './tools.js';
+import { deriveToolStatus, type ToolStatus } from './tools.js';
 import { dedupeToolUsesById, foldDelegatedWrapperCalls, isDelegatedWrapperToolName } from './tool-events.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -102,12 +102,15 @@ export function retriedToolRowIds({ rows }: { rows: readonly ToolDisplayRow[] },
  */
 export function failedToolCallCount({ events }: { events: AgentEvent[] | undefined }, _options: Record<string, never> = {}): number {
   const folded = foldDelegatedWrapperCalls({ events: dedupeToolUsesById({ events }) });
-  const failedById = new Map<string, boolean>();
+  const resultById = new Map<string, Extract<AgentEvent, { kind: 'tool_result' }>>();
   for (const event of folded) {
-    if (event.kind === 'tool_result') failedById.set(event.toolUseId, event.isError === true);
+    if (event.kind === 'tool_result') resultById.set(event.toolUseId, event);
   }
+  // Only a finished, successful reply shows this count. A call in it without a result is unconfirmed, not
+  // complete, so it cannot count as the retry that cleared an earlier failure.
   const rows: ToolDisplayRow[] = folded.flatMap(event => event.kind !== 'tool_use' || isDiscoveryCall(event) ? []
-    : [{ id: event.id, name: event.name, use: event, status: failedById.get(event.id) ? 'error' as const : 'complete' as const }]);
+    : [{ id: event.id, name: event.name, use: event,
+      status: deriveToolStatus({ result: resultById.get(event.id), runStreaming: false }, { runSucceeded: true }) }]);
   const retried = retriedToolRowIds({ rows });
   return rows.filter(row => isFailedToolRow({ row }) && !retried.has(row.id)).length;
 }
