@@ -239,8 +239,9 @@ export interface LaunchModelDefaults {
 }
 
 export interface ResumedModelOptions {
-  /** Authoritative starting model of the resumed session, when known: the `model` its launch returned,
-   * `default` included. Without it, Codex and Claude sessions are looked up in the CLI's own record. */
+  // Authoritative starting model from the resumed OpenCode chat, when known.
+  /** For every agent, the `model` the session's launch returned, `default` included. Without it, Codex
+   * and Claude sessions are looked up in the CLI's own record. */
   readonly resumedModelId?: string;
   /** Set only when the recorded session model came from Default. */
   readonly resumedModelWasDefault?: boolean;
