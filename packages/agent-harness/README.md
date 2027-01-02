@@ -1,15 +1,15 @@
 # Agent Harness
 
 Run a tool-using coding agent in a Node 22.19+ server or desktop main process. OpenCode
-is the default engine. Its packages are optional, so install them with the harness:
+is the default engine, and its program for your platform installs with the package:
 
 ```sh
-npm install @jini-ai/agent-harness @opencode-ai/sdk@1.19.6 @opencode-ai/plugin@1.19.6 opencode-ai@1.19.6
+npm install @jini-ai/agent-harness
 ```
 
-`opencode-ai` includes the native server for supported platforms. A host that passes its own
-`openCodeBinaryPath` does not need `opencode-ai`. A run without a needed package reports an
-error that names it.
+Nothing else has to be installed, and no install script has to run, so package managers that block
+them by default, such as pnpm, work too. Keep optional dependencies: the program arrives as one.
+`openCodeBinaryPath` runs another copy of OpenCode instead.
 
 ```ts
 import { createAgentHarness } from '@jini-ai/agent-harness/opencode';
@@ -53,10 +53,17 @@ API root and Chat Completions for custom API roots.
 OpenCode runs its file, shell, search and subagent tools in the bundled native server.
 The server uses an isolated temporary configuration and a placeholder credential. The
 key is applied by the Node process on the outbound provider request. The server is
-reused across calls on an instance and shut down by `dispose`. In packaged Electron
-apps, unpack the native OpenCode executable and `@opencode-ai/plugin` with its runtime
-dependencies from ASAR. If the app places the executable elsewhere, pass its path as
-`openCodeBinaryPath`.
+reused across calls on an instance and shut down by `dispose`.
+
+In packaged Electron apps, unpack the publisher's `opencode-*/bin` files and the
+`@opencode-ai/plugin` package with its runtime dependencies from ASAR, preserving their
+node_modules layout and executable bits. `bundledOpenCode()` then resolves the native path.
+`selectOpenCodeFiles` from `@jini-ai/platform/installer` keeps only the program of the target
+platform. If the app places the executable elsewhere, pass its path as `openCodeBinaryPath`.
+
+OpenCode 1.19.6 is MIT licensed. Compressed publisher archives measure 64.0 MB
+for macOS arm64 and 79.3 MB each for Linux x64 and its baseline variant.
+An installer fetching both x64 variants downloads 158.7 MB before SDK dependencies.
 
 Pi runs in process. Both engines load user extensions and MCP
 configuration by default. Set `loadUserConfig: false` to skip that discovery. Pass
@@ -102,7 +109,7 @@ agent is told that nobody can answer.
 `reasoningEffort` is passed to the provider by both engines. A model that explicitly lacks reasoning or
 lists other effort levels fails the turn before a provider request. Supply `loadCatalog` to reuse
 a host catalog. Unknown models can still take an effort. Before an agent exists, the root entry
-answers what a settings screen needs, without either engine installed:
+answers what a settings screen needs without loading an engine:
 
 ```ts
 import { getModelInfo, listModels } from '@jini-ai/agent-harness';
@@ -145,8 +152,22 @@ inside the host process.
 
 ## Chat BYOK
 
-Bind `createAgentHarnessByokTurn({ createAgent: createAgentHarness })` from
-`@jini-ai/daemon/http` to the host's existing Use API request handler. Pass the
+Bind `createAgentHarnessByokTurn` from `@jini-ai/daemon/http` to the host's existing Use API
+request handler:
+
+```ts
+import { createBundledOpenCode } from '@jini-ai/agent-harness/opencode';
+import { createAgentHarnessByokTurn } from '@jini-ai/daemon/http';
+
+const turn = createAgentHarnessByokTurn({
+  ...hostApprovalPorts,
+  ...createBundledOpenCode({ mcpServers, tools, env }),
+});
+```
+
+`createBundledOpenCode` finds the OpenCode program once and also takes `approvalPolicy` and
+`openCodeBinaryPath`. The harness relays credentials to the provider and exposes host tools over
+MCP. For Pi, pass `{ engine: 'pi', createAgent: createAgentHarness }` from `./pi`. Pass the
 validated request's messages and provider credentials, the authorized workspace,
 the request's abort signal, and its SSE writer. The host selects the engine when
 it creates the handler.

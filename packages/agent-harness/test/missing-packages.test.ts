@@ -42,7 +42,7 @@ for (const name of ['@opencode-ai/plugin', '@opencode-ai/sdk', 'opencode-ai']) {
 
 test('the root entry names the engine subpath and its packages', () => {
   assert.throws(() => createRootHarness(options), {
-    message: 'Import @jini-ai/agent-harness/opencode to select OpenCode, and install @opencode-ai/sdk, @opencode-ai/plugin and opencode-ai.',
+    message: 'Import @jini-ai/agent-harness/opencode to select OpenCode.',
   });
   assert.throws(() => createRootHarness({ ...options, engine: 'pi' }), {
     message: 'Import @jini-ai/agent-harness/pi to select Pi, and install @earendil-works/pi-ai and @earendil-works/pi-coding-agent.',

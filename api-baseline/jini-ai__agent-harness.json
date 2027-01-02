@@ -43,26 +43,7 @@
    "AgentHarnessTurn": "interface:df34513bf7",
    "bundledOpenCode": "function:f2a4334c28",
    "createAgentHarness": "function:b2728f6acb",
-   "deleteAgentHarnessSession": "function:64dcd7f681"
-  }
- },
- "./opencode/host": {
-  "types": "./dist/opencode-host.d.ts",
-  "symbols": {
-   "AgentHarness": "interface:3fd076b285",
-   "AgentHarnessBinding": "interface:8acbec565d",
-   "AgentHarnessCredentials": "interface:d7ae655f31",
-   "AgentHarnessEngine": "type:fbc647ae45",
-   "AgentHarnessEvent": "interface:31d99bda20",
-   "AgentHarnessFactory": "type:06e7390493",
-   "AgentHarnessMcpServer": "type:a8f7a7d091",
-   "AgentHarnessOptions": "interface:44bffdaf6d",
-   "AgentHarnessProvider": "type:a8724d1ba4",
-   "AgentHarnessResult": "interface:8514013f11",
-   "AgentHarnessTool": "interface:073e1867a9",
-   "AgentHarnessTurn": "interface:df34513bf7",
-   "bundledOpenCode": "function:f2a4334c28",
-   "createOpenCodeHarness": "function:84d4a23b07",
+   "createBundledOpenCode": "function:66e859603e",
    "deleteAgentHarnessSession": "function:64dcd7f681"
   }
  },
