@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { discoveryContext, offlineDiscoveryDeps } from '../defs/__tests__/discovery-fakes.js';
 import { readClaudeSessionModel } from '../defs/claude/session-model.js';
 import { readCodexSessionModel } from '../defs/codex/session-model.js';
+import { offlineSnapshot, resolveModelForLaunch, type ModelDiscoveryDefinition } from '../model-discovery.js';
 import { createNativeAgentRuntime } from '../native-runtime.js';
 import { createAgentRuntimeBindings } from '../runtime-port-bindings.js';
 import { createAgentRuntimeState } from '../runtime-state.js';
@@ -34,6 +35,16 @@ function launcher(agentId: string, { listed, codexSessionStoreDir, reportError }
   const def = port.defs.get({ id: agentId })!;
   return (context: Partial<ModelDiscoveryContext>, options: { allowCliDefault?: boolean; catalogSelection?: 'prefer-listed' | 'require-listed' } = { allowCliDefault: true }) =>
     port.models.resolveForLaunch({ def, context: { ...discoveryContext, ...context } }, options);
+}
+
+/** A definition whose only list is the one it ships. `failed` is set where a check of the CLI came first. */
+function declared({ models, supportsCustomModel, failed = false }: { models: readonly string[]; supportsCustomModel?: boolean; failed?: boolean }) {
+  const deps = offlineDiscoveryDeps();
+  const fallbackModels = models.map(id => ({ id, label: id }));
+  const probe = { discoverModels: async () => offlineSnapshot({ fingerprint: 'static', now: 0, fallback: fallbackModels },
+    { issue: { code: 'timeout', message: 'Timed out' } }) };
+  const def: ModelDiscoveryDefinition = { id: 'static', fallbackModels, ...(supportsCustomModel === undefined ? {} : { supportsCustomModel }), ...(failed ? probe : {}) };
+  return { launch: (context: Partial<ModelDiscoveryContext>) => resolveModelForLaunch({ def, context: { ...discoveryContext, ...context }, deps }, { allowCliDefault: true }) };
 }
 
 function writeIndex(dir: string, { version = 5, model, id = sessionId }: { version?: number; model: string | null; id?: string }): void {
@@ -87,6 +98,18 @@ describe('Codex sessions when the CLI lists models', () => {
     const launch = launcher('codex', { listed });
     expect((await launch({ ...resume, resumedModelId: 'gpt-other', resumedModelWasDefault: true })).model).toBe('gpt-other');
     expect((await launch({ ...resume, resumedModelId: 'gpt-retired', resumedModelWasDefault: true })).model).toBe('default');
+  });
+
+  it('keeps an automatic choice that only a static list does not name', async () => {
+    const { launch } = declared({ models: ['static-new'] });
+    expect((await launch({ ...resume, resumedModelId: 'static-old', resumedModelWasDefault: true })).model).toBe('static-old');
+    expect((await launch({ ...resume, resumedModelId: 'static-new', resumedModelWasDefault: true })).model).toBe('static-new');
+  });
+
+  it('chooses again where the definition declares its whole list, unless that list stands in for a failed check', async () => {
+    const saved = { ...resume, resumedModelId: 'static-old', resumedModelWasDefault: true };
+    expect((await declared({ models: ['static-new'], supportsCustomModel: false }).launch(saved)).model).toBe('static-new');
+    expect((await declared({ models: ['static-new'], supportsCustomModel: false, failed: true }).launch(saved)).model).toBe('static-old');
   });
 
   it('refuses the CLI default on resume where a new session may not use it either', async () => {

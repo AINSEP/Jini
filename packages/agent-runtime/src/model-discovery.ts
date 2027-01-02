@@ -506,11 +506,16 @@ function unresolvedLaunch({ def, context, effort }: LaunchModelRequest, catalog:
   return { model: 'default', catalog, resolution, ...(effort ? { effort } : {}) };
 }
 
+/** Packaged hints cannot show that a model is gone. A definition's closed list can, unless it stands in for a failed probe. */
+function showsModelGone(def: ModelDiscoveryDefinition, { freshness, diagnostics }: ModelCatalogSnapshot): boolean {
+  return freshness !== 'offline-fallback' || (!takesUnlistedId(def) && diagnostics.length === 0);
+}
+
 /** A resumed session keeps its own model where the catalog cannot vouch for it. An automatic choice is made again. */
 function resumedLaunch({ def, deps, effort, fresh, context }: LaunchModelRequest, catalog: ModelCatalogSnapshot, optional: ModelLaunchOptions) {
-  if (fresh) return resolveLaunchModel({ def, context: fresh, deps, effort }, optional);
+  if (fresh && showsModelGone(def, catalog)) return resolveLaunchModel({ def, context: fresh, deps, effort }, optional);
   const pinned = resumedPin({ context });
-  return pinned !== undefined && takesUnlistedId(def) ? unverifiedLaunch({ def, pinned, catalog, deps, effort }) : undefined;
+  return pinned !== undefined && (fresh || takesUnlistedId(def)) ? unverifiedLaunch({ def, pinned, catalog, deps, effort }) : undefined;
 }
 
 async function resolveLaunchModel(request: LaunchModelRequest, optional: ModelLaunchOptions): Promise<LaunchModel> {
