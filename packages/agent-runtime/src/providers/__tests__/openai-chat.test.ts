@@ -293,7 +293,8 @@ describe('runOpenAiToolTurn', () => {
     const events: OpenAiTurnEvent[] = [];
     const result = await runOpenAiToolTurn({ apiKey: 'sk', model: 'gpt-4o', messages: baseMessages, onEvent: (e) => events.push(e) });
     expect(result.finishReason).toBe('stop');
-    expect(events.map((e) => e.type)).toEqual(['status', 'end']);
+    // Nothing usable arrived, so the reply is empty.
+    expect(events.map((e) => e.type)).toEqual(['status', 'error', 'end']);
   });
 
   it('stops reading immediately at the [DONE] sentinel, never processing frames after it', async () => {

@@ -90,6 +90,7 @@ import { emitPendingToolUseEvents, publishToolLoopExit, toolLoopVerdict, provide
 import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
 import { omitKeys } from '@jini-ai/core/records';
 import { recordedToolContent } from './recorded-tool-content.js';
+import { failEmptyReply, noteReasoning } from './empty-reply.js';
 
 export interface AnthropicTextBlockParam {
   readonly type: 'text';
@@ -350,6 +351,7 @@ export interface SingleRequestOutcome {
   readonly stopReason: string | null;
   readonly toolCalls: readonly AnthropicToolCall[];
   readonly text: string;
+  readonly reasoned?: boolean;
 }
 
 /** Mutable reduction state threaded through one streaming request's SSE frame handlers (below). Grouped into one object so each handler takes a single parameter instead of five. Exported so a unit test can construct one directly (e.g. `{ guard: createRoleMarkerGuard('t'), blocks: new Map(), toolCalls: [], fullText: '', stopReason: null, usage: null }`) without going through a full `runAnthropicToolTurn` call. */
@@ -360,6 +362,7 @@ export interface AnthropicStreamState {
   fullText: string;
   stopReason: string | null;
   usage: Record<string, unknown> | null;
+  reasoned?: boolean;
 }
 
 export function handleContentBlockStart({ state, data }: { state: AnthropicStreamState; data: Record<string, unknown> }, _optional: Record<string, never> = {}): void {
@@ -405,6 +408,8 @@ export function handleContentBlockDelta({ state, data, onEvent }: { state: Anthr
   if (delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
     handleAnthropicInputJsonDelta({ state: state, index: index, partialJson: delta.partial_json });
   }
+  // A gateway can send thinking that this adapter did not ask for.
+  noteReasoning({ state, reasoning: delta.thinking, onEvent });
   return 'continue';
 }
 
@@ -470,8 +475,10 @@ const ANTHROPIC_FRAME_HANDLERS: Record<string, AnthropicFrameHandler> = {
     if (isRecord(data.message) && isRecord(data.message.usage)) state.usage = data.message.usage;
     return { action: 'continue' };
   },
-  content_block_start: (state, data) => {
+  content_block_start: (state, data, onEvent) => {
     handleContentBlockStart({ state: state, data: data });
+    // Its text is encrypted, so the block itself is the only sign that the model reasoned.
+    if (isRecord(data.content_block) && data.content_block.type === 'redacted_thinking') noteReasoning({ state, reasoning: 'redacted', onEvent });
     return { action: 'continue' };
   },
   content_block_delta: (state, data, onEvent) =>
@@ -645,7 +652,7 @@ async function runSingleAnthropicRequest(
     emitEnd('error');
   }
 
-  return { stopReason: state.stopReason, toolCalls: state.toolCalls, text: state.fullText };
+  return { stopReason: state.stopReason, toolCalls: state.toolCalls, text: state.fullText, ...(state.reasoned && { reasoned: true }) };
 }
 
 /**
@@ -707,6 +714,7 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
     endGuard.checkCompletion(outcome.stopReason, () => {
       options.onEvent({ type: 'error', message: 'Anthropic stream ended before a stop reason' });
     });
+    failEmptyReply({ reply: { ...outcome, reason: outcome.stopReason }, toolTurns, guard: endGuard, onEvent: options.onEvent });
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.stopReason === 'tool_use', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }, { finishReason: outcome.stopReason }) });
     if (verdict.stop || !executeTool) {
       // A completed provider request still reports its calls at the host tool-step limit.

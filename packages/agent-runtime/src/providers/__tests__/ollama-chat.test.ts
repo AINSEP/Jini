@@ -98,7 +98,7 @@ describe('runOllamaToolTurn', () => {
   });
 
   it('accepts an explicit local baseUrl (loopback carve-out still applies)', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(okResponse(ndjsonBody(doneLine())));
+    const fetchMock = vi.fn().mockResolvedValue(okResponse(ndjsonBody(textLine('hi'), doneLine())));
     vi.mocked(pinnedFetch).mockImplementation(fetchMock);
     const events: OllamaTurnEvent[] = [];
     await runOllamaToolTurn({ apiKey, model: 'llama3', messages: baseMessages, onEvent: (e) => events.push(e) }, { baseUrl: 'http://localhost:11434' });

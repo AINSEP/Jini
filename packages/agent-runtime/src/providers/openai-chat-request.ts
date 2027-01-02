@@ -228,7 +228,7 @@ async function reduceOpenAiCompatibleStream({ init, body }: { init: OpenAiCompat
     emitPendingToolUseEvents({ toolCalls: resolvedToolCalls, onEvent });
   }
 
-  return { finishReason: state.finishReason, toolCalls: resolvedToolCalls, text: state.fullText };
+  return { finishReason: state.finishReason, toolCalls: resolvedToolCalls, text: state.fullText, ...(state.reasoned && { reasoned: true }) };
 }
 
 export { extractProviderErrorDetail as extractOpenAiErrorDetail } from './response-text.js';

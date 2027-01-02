@@ -1,4 +1,5 @@
 import { emitGuardedTextDelta } from '../role-marker-guard.js';
+import { noteReasoning } from './empty-reply.js';
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { type OpenAiStreamState, type OpenAiTurnEvent, type PendingToolCall, type OpenAiToolCall } from './openai-chat-types.js';
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -48,6 +49,8 @@ export function handleOpenAiChoiceDelta({ state, choice, onEvent }: { state: Ope
   const delta = isRecord(choice.delta) ? choice.delta : null;
   if (!delta) return 'continue';
 
+  // OpenAI-compatible servers use either name.
+  noteReasoning({ state, reasoning: delta.reasoning_content ?? delta.reasoning, onEvent });
   const text = openAiDeltaText(delta);
   if (text !== null && emitGuardedTextDelta({ state: state, text: text, onEvent: onEvent }) === 'break') return 'break';
   if (Array.isArray(delta.tool_calls)) {
@@ -80,6 +83,13 @@ export function responseUsage(data: Record<string, unknown>): Record<string, unk
   return data.type === 'response.completed' && isRecord(data.response) ? data.response : {};
 }
 
+/** The text of the response's reasoning items. An item without any is only a marker that the model can reason. */
+function reasoningText(output: readonly Record<string, unknown>[]): string {
+  const parts = output.filter(item => item.type === 'reasoning')
+    .flatMap(({ summary, content }) => [summary, content].flatMap(list => Array.isArray(list) ? list as unknown[] : []));
+  return parts.map(part => isRecord(part) && typeof part.text === 'string' ? part.text : '').join('');
+}
+
 // Act only on finalized calls in the completed response. Argument deltas are provisional.
 export function responsesChoice(data: Record<string, unknown>): Record<string, unknown> | null {
   if (data.type === 'response.output_text.delta' || data.type === 'response.refusal.delta') {
@@ -92,7 +102,9 @@ export function responsesChoice(data: Record<string, unknown>): Record<string, u
   }
   if (data.type !== 'response.completed') return null;
   const output: unknown[] = Array.isArray(data.response.output) ? data.response.output : [];
-  const calls = output.filter(isRecord).filter(item => item.type === 'function_call');
+  const items = output.filter(isRecord);
+  const calls = items.filter(item => item.type === 'function_call');
+  const reasoning = reasoningText(items);
   const tools = calls.map((item, index) => ({ index, id: item.call_id, function: item }));
-  return { finish_reason: tools.length ? 'tool_calls' : 'stop', delta: { tool_calls: tools } };
+  return { finish_reason: tools.length ? 'tool_calls' : 'stop', delta: { tool_calls: tools, ...(reasoning && { reasoning }) } };
 }

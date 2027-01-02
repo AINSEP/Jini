@@ -8,6 +8,7 @@ import { type OpenAiContentPart, type OpenAiFunctionToolDef, type OpenAiMessageP
 import type { ProviderTurnAdapters, ProviderTurnEvent, ProviderToolCall, ProviderToolResult, ProviderToolDescriptor, ProviderToolTurnInput, ProviderToolTurnResult, ProviderToolTurnOptions, ProviderToolSnapshotOptions, ProviderEndpoint, ProviderProtocol } from './tool-turn-types.js';
 import { createToolNameMap } from '@jini-ai/core/tool-exposure';
 import { compileOperationSchema, type CompiledOperationSchema } from './operation-schema.js';
+import { EMPTY_REPLY_MESSAGE, isReasoningStatus } from './empty-reply.js';
 import { withSchemaNote } from '@jini-ai/core/provider-tool-schema';
 export type * from './tool-turn-types.js';
 export { compileOperationSchema } from './operation-schema.js';
@@ -230,7 +231,7 @@ type AdapterLoopEvent = Parameters<Parameters<ProviderTurnAdapters['anthropic']>
   | Parameters<Parameters<ProviderTurnAdapters['google']>[0]['onEvent']>[0];
 
 function hasAnswer(event: AdapterLoopEvent): boolean {
-  return event.type === 'tool_use' || (event.type === 'text_delta' && Boolean(event.delta.trim()));
+  return event.type === 'tool_use' || isReasoningStatus({ event }) || (event.type === 'text_delta' && Boolean(event.delta.trim()));
 }
 
 /** Projects adapter events and retains the adapter end reason, which overrides the raw stop code. */
@@ -246,7 +247,7 @@ function forwardAdapterEvents(
     if (hasAnswer(event)) needsAnswer = false;
     if (event.type === 'end') {
       if (needsAnswer && event.reason === 'stop') {
-        projection.onEvent({ type: 'error', message: 'Provider returned no text or tool calls' });
+        projection.onEvent({ type: 'error', message: EMPTY_REPLY_MESSAGE });
         event = { type: 'end', reason: 'error' };
       }
       endReason = event.reason;

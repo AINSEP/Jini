@@ -293,7 +293,8 @@ describe('runAnthropicToolTurn', () => {
     const events: AnthropicTurnEvent[] = [];
     const result = await runAnthropicToolTurn({ apiKey: 'sk-ant', model: 'claude-opus-4-8', maxTokens: 256, messages: baseMessages, onEvent: (e) => events.push(e) });
     expect(result.stopReason).toBe('end_turn');
-    expect(events.map((e) => e.type)).toEqual(['status', 'usage', 'end']);
+    // The second status says that the model reasoned.
+    expect(events.map((e) => e.type)).toEqual(['status', 'status', 'usage', 'end']);
   });
 
   it('ignores content_block_start/delta/stop frames with a malformed shape (non-record payload, non-numeric index) without crashing', async () => {
@@ -318,7 +319,8 @@ describe('runAnthropicToolTurn', () => {
     const events: AnthropicTurnEvent[] = [];
     const result = await runAnthropicToolTurn({ apiKey: 'sk-ant', model: 'claude-opus-4-8', maxTokens: 256, messages: baseMessages, onEvent: (e) => events.push(e) });
     expect(result.stopReason).toBe('end_turn');
-    expect(events.map((e) => e.type)).toEqual(['status', 'usage', 'end']);
+    // Nothing usable arrived, so the reply is empty.
+    expect(events.map((e) => e.type)).toEqual(['status', 'usage', 'error', 'end']);
   });
 
   it('closes a tool_use block that received no input_json_delta with an empty-object input', async () => {

@@ -113,6 +113,7 @@ import { trimCharsEnd } from '@jini-ai/core/text';
 import { toolLoopVerdict, providerToolLoopExitReason, emitPendingToolUseEvents } from './tool-loop-verdict.js';
 import { openAiHeaders } from './openai-chat.js';
 import { recordedToolContent } from './recorded-tool-content.js';
+import { failEmptyReply, noteReasoning } from './empty-reply.js';
 
 export interface OllamaFunctionToolDef {
   readonly type: 'function';
@@ -322,6 +323,7 @@ export interface OllamaStreamState {
   readonly toolCalls: OllamaToolCall[];
   fullText: string;
   finishReason: string | null;
+  reasoned?: boolean;
 }
 
 /** Parses one `function.arguments` value: Ollama's native tool-call payload documents it as a native JSON object, but a strict/older server can still send a stringified blob — this tolerates either, falling back to the raw string on malformed JSON. */
@@ -373,6 +375,7 @@ export function processOllamaLine({ state, line, onEvent, emitEnd }: { state: Ol
 ): 'continue' | 'break' | 'done' {
   const message = isRecord(line.message) ? line.message : null;
   const text = nonEmptyContent(message);
+  noteReasoning({ state, reasoning: message?.thinking, onEvent });
   if (text !== null && emitGuardedTextDelta({ state: state, text: text, onEvent: onEvent }) === 'break') {
     state.finishReason = 'contaminated';
     emitEnd('contaminated');
@@ -565,7 +568,7 @@ async function consumeOllamaReply(
     emitPendingToolUseEvents({ toolCalls: state.toolCalls, onEvent });
   }
 
-  return { finishReason: state.finishReason, toolCalls: state.toolCalls, text: state.fullText };
+  return { finishReason: state.finishReason, toolCalls: state.toolCalls, text: state.fullText, ...(state.reasoned && { reasoned: true }) };
 }
 
 
@@ -629,6 +632,7 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
     endGuard.checkCompletion(outcome.finishReason, () => {
       options.onEvent({ type: 'error', message: 'Ollama stream ended before the final record' });
     });
+    failEmptyReply({ reply: { ...outcome, reason: outcome.finishReason }, toolTurns, guard: endGuard, onEvent: options.onEvent });
 
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }, { finishReason: outcome.finishReason }) });
     if (verdict.stop || !executeTool) {

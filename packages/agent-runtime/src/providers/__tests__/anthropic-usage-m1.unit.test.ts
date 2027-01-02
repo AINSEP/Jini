@@ -5,6 +5,7 @@ it.each(['completed', 'interrupted'] as const)('publishes one cumulative usage s
   const events: AnthropicTurnEvent[] = [];
   const frames = [
     { type: 'message_start', message: { usage: { input_tokens: 7 } } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Considering' } },
     { type: 'message_delta', usage: { output_tokens: 1 } },
     { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 3 } },
     outcome === 'completed' ? { type: 'message_stop' } : { type: 'error', error: { message: 'The request stopped.' } },

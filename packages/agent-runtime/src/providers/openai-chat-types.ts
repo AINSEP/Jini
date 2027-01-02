@@ -111,6 +111,8 @@ export interface OpenAiCompatibleRequestOutcome {
   readonly finishReason: string | null;
   readonly toolCalls: readonly OpenAiToolCall[];
   readonly text: string;
+  /** Set when the reply carried reasoning, which is not part of `text`. */
+  readonly reasoned?: boolean;
 }
 
 /** Injected parameters for {@link runOpenAiCompatibleRequest}. Every OpenAI-compatible provider builds its own URL/headers/body (its own auth scheme, its own base-URL default and SSRF validation) and hands the finished request to this shared reducer — see that function's doc for why. */
@@ -155,6 +157,7 @@ export interface OpenAiStreamState {
   fullText: string;
   finishReason: string | null;
   usage: Record<string, unknown> | null;
+  reasoned?: boolean;
 }
 
 /** Per-turn state shared by the wire adapters; never retries streams or executes tools. */
