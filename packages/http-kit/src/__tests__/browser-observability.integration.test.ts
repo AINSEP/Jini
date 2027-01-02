@@ -148,3 +148,27 @@ it('accepts and keeps the frames of a page error from any engine', async () => {
     'Error: boom\n    at render (/app.js:1:2)\n    at /app.js:3:4',
   ]);
 });
+
+it('records a failed call to a loopback address by its host and port', async () => {
+  const app = express();
+  const recordFinished = vi.fn();
+  registerBrowserObservabilityRoute({
+    app, path: '/telemetry', adapter: { originPolicy: { isSameOrigin: () => true } },
+    observability: { ...createNoopObservabilityPort({}), recordFinished },
+  });
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const path = `http://127.0.0.1:${(server.address() as AddressInfo).port}/telemetry`;
+    const browser = createBrowserObservabilityPort({ path });
+    browser.trackOutboundCall({ method: 'POST', url: 'http://127.0.0.1:4310/private' }).end({ error: new TypeError('Failed to fetch') });
+    browser.trackOutboundCall({ method: 'POST', url: 'http://192.0.2.1:4310/private' }).end({ error: new TypeError('Failed to fetch') });
+    await browser.flush();
+    expect(recordFinished.mock.calls.map(([work]) => [work.name, work.attributes['error.type']])).toEqual([
+      ['POST 127.0.0.1', '127.0.0.1: TypeError'], ['POST unknown', '[REDACTED:ipv4]: TypeError'],
+    ]);
+    expect(recordFinished.mock.calls[0]![0].attributes).toMatchObject({ 'server.address': '127.0.0.1', 'server.port': 4310 });
+  } finally {
+    await new Promise<void>(resolve => { server.close(() => resolve()); });
+  }
+});

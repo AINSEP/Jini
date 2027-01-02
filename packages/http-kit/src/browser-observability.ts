@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { browserObservabilityBatchBytes, browserObservabilityBatchSize, QUIET_REQUEST_HEADER, recordFinishedOperation, type AgentRunTrackingOptions, type AgentRunTrackingOutcome, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { jsonRoute, ok, type JsonRouteSpec, type RouteHostContext } from '@jini-ai/core/contracts/server';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
-import { redactSecrets } from '@jini-ai/core/redaction';
+import { redactOutboundError, redactOutboundUrl, redactSecrets } from '@jini-ai/core/redaction';
 import { mountJsonRoute } from './adapter.js';
 import { finishedOperation } from './browser-observability-finished.js';
 import { reportRouteInternalError } from './internal-error.js';
@@ -16,6 +16,9 @@ const attributes = z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/), 
   .transform(value => Object.fromEntries(Object.entries(value).filter(([key]) => redact(key) === key)));
 const number = z.number().optional();
 const optionalLabel = label.optional();
+// Parsed before it is masked: a masked address is no longer a URL, and its host would be lost.
+const outboundUrl = z.string().max(256).transform(url => redactOutboundUrl({ url }));
+const outboundError = z.string().max(256).transform(error => redactOutboundError({ error })).optional();
 const MAX_DURATION_MS = 60 * 60 * 1000;
 const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
 /** A page's clock can be wrong. A start more than a day from the server's time is replaced by it, so
@@ -54,8 +57,8 @@ const events = z.array(z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('outbound'),
-    input: z.object({ method: label, url: label }),
-    outcome: z.object({ statusCode: number, error: optionalLabel }),
+    input: z.object({ method: label, url: outboundUrl }),
+    outcome: z.object({ statusCode: number, error: outboundError }),
     timing,
   }),
   z.object({
