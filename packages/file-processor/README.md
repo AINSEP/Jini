@@ -299,7 +299,7 @@ Process isolation contains parser crashes but provides no OS permissions sandbox
 
 - Use `readWordText({ bytes, format: 'docx', docxText: 'word-extractor' })`
   for WordExtractor whole-body and paragraph spacing. Both DOCX text modes
-  run in a worker with a 12-second deadline and a 96 MiB old-generation heap limit.
+  run in a worker with a 12-second deadline and a 512 MiB old-generation heap limit.
   Use `maxCharacters` for a separate UTF-16 body limit.
 - Use `preflightDocxArchive({ bytes, maxEntries, maxExpandedBytes })` to inspect
   declared sizes before decompression. Full readers also verify payload sizes.

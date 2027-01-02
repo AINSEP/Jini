@@ -4,7 +4,7 @@ import { Worker } from 'node:worker_threads';
 /** Largest Word file read as text, and the largest text it may produce, in bytes. */
 export const WORD_TEXT_LIMITS = { maxInputBytes: 64 * 1024 * 1024, maxTextBytes: 128 * 1024 * 1024 } as const;
 const TIME_LIMIT_MS = 12_000;
-const HEAP_LIMIT_MB = 96;
+const HEAP_LIMIT_MB = 512;
 
 /** Why a Word parse was stopped: a limit was reached, or the parser ended without an answer. */
 export type WordStopReason = 'time' | 'memory' | 'size' | 'ended';
