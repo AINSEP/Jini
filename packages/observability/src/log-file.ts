@@ -1,4 +1,5 @@
 import { logExpiry } from "./log-age.js";
+import { createWriteRetry, dropTornTail } from "./log-retry.js";
 import { Buffer } from "node:buffer";
 import {
   appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, unlinkSync,
@@ -52,7 +53,8 @@ export interface LogFileSink {
    * is written cut short, and says so; it is dropped only when not even that fits.
    * `fields` are the host's own values, stored redacted under the record's `fields` key. */
   write(required: { entry: LogEntry; fields?: LogFields; extra?: LogFields }): boolean;
-  /** A filesystem failure disables this instance. The caller can continue using the ring. */
+  /** False from a failed write until one succeeds. Records are dropped meanwhile, and a write is tried
+   * again after a short wait. The caller can continue using the ring. */
   isHealthy(): boolean;
   /** How many records were cut to fit. */
   readonly cutCount?: () => number;
@@ -124,11 +126,11 @@ function createLogFileCapture(
   const activePath = resolve(filePath);
   const prune = logExpiry(activePath, keepFiles, maxAgeMs);
   let state: ReturnType<typeof prepareLog> | undefined;
-  let healthy = true;
+  const retry = createWriteRetry<true>();
   let cuts = 0;
 
   function writeLine({ line, bytes }: EncodedLogEntry): boolean {
-    if (!healthy) return false;
+    if (retry.waiting()) return false;
     try {
       if (prune()) state = undefined;
       state ??= prepareLog(activePath, keepFiles);
@@ -140,9 +142,13 @@ function createLogFileCapture(
       // A synchronous append reaches the OS before a process can exit. Leave flushing to the OS.
       appendFileSync(activePath, line, { mode: 0o600 });
       state.size += bytes;
+      retry.succeeded();
       return true;
     } catch {
-      healthy = false;
+      if (state) dropTornTail({ path: activePath, size: state.size });
+      // Read the file again on the next try: this one can have stopped part-way.
+      state = undefined;
+      retry.failed(true);
       return false;
     }
   }
@@ -160,7 +166,7 @@ function createLogFileCapture(
       const top = redactedExtra(extra);
       return writeEntry({ ...top, ...redactedEntry(entry, fields, mask) }, Object.keys(top));
     },
-    isHealthy: () => healthy,
+    isHealthy: retry.isHealthy,
     cutCount: () => cuts,
   };
   return { sink, writeEntry, writeText: (text: string) => writeFitted(fitLine(text, maxBytes)) };
@@ -216,7 +222,7 @@ export interface TextLogSink {
   /** Redacts one line and appends it as written, with no added timestamp or level. Returns false
    * when the line is dropped. A trailing newline is optional. */
   write(required: { line: string }): boolean;
-  /** A filesystem failure disables this instance. */
+  /** False from a failed write until one succeeds, as for {@link LogFileSink}. */
   isHealthy(): boolean;
   /** How many lines were cut to fit. */
   readonly cutCount?: () => number;
@@ -267,7 +273,8 @@ function encodeIncidentEntry(
 }
 
 export interface DurableIncidentFileSink {
-  /** Resolves only after the record has been flushed. Rejects with IncidentWriteError on failure. */
+  /** Resolves only after the record has been flushed. Rejects with IncidentWriteError on failure, and
+   * again for a short wait after it, when the disk is not tried. */
   write(input: { entry: LogEntry; metadata?: IncidentLogMetadata; fields?: LogFields; extra?: LogFields }): Promise<void>;
 }
 
@@ -295,10 +302,10 @@ export function createDurableIncidentFileSink(
   const prune = logExpiry(activePath, keepFiles, maxAgeMs);
   let state: ReturnType<typeof prepareLog> | undefined;
   let queue = Promise.resolve();
-  let failed: IncidentWriteError | undefined;
+  const retry = createWriteRetry<IncidentWriteError>();
 
   async function persist(entry: EncodedLogEntry): Promise<void> {
-    // A storage failure can leave a partial append or rotation. Restart from disk with a new sink.
+    const failed = retry.waiting();
     if (failed) throw failed;
     if (entry.bytes > maxBytes) throw new IncidentWriteError("record-too-large");
     try {
@@ -313,9 +320,14 @@ export function createDurableIncidentFileSink(
       await appendFile(activePath, entry.line, { mode: 0o600, flush: true });
       await syncIncidentDirectories(directory, firstCreated);
       state.size += entry.bytes;
+      retry.succeeded();
     } catch (cause) {
-      failed = new IncidentWriteError("storage-failure", { cause });
-      throw failed;
+      if (state) dropTornTail({ path: activePath, size: state.size });
+      // A storage failure can leave a partial append or rotation. Start the next try from disk.
+      state = undefined;
+      const failure = new IncidentWriteError("storage-failure", { cause });
+      retry.failed(failure);
+      throw failure;
     }
   }
 

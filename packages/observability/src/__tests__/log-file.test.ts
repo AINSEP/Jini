@@ -99,7 +99,7 @@ describe("createRotatingLogFileSink", () => {
     expect(readdirSync(dir).sort()).toEqual(["worker.log", "worker.log.1", "worker.log.notes"]);
   });
 
-  it("reports filesystem failure and stops writing through the failed instance", () => {
+  it("reports filesystem failure and stays unhealthy while the disk keeps failing", () => {
     writeFileSync(filePath, "not a directory");
     const sink = createRotatingLogFileSink({ filePath: join(filePath, "capture.log") });
     expect(sink.write({ entry: entry(1) })).toBe(false);
