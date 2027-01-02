@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import semver from 'semver';
+import { parse } from 'yaml';
 import type { PackedInstallManifest } from './packed-install-policy.js';
 import { PackedInstallFailure } from './packed-install-diagnostics.js';
 
@@ -127,4 +128,16 @@ export function assertLocalPackedSiblings(
       throw new PackedInstallFailure({ code: 'NONLOCAL_WORKSPACE_ARCHIVE', detail: name });
     }
   }
+}
+
+type PnpmLock = { packages?: Record<string, { resolution?: { tarball?: string } }> } | null;
+
+/** pnpm's lock in the shape of npm's: its keys are `name@version`, and only a file locator keeps a tarball there. */
+export function pnpmInstalledPackages({ lock }: { lock: string }): Record<string, { resolved?: string }> {
+  const { packages } = (parse(lock) as PnpmLock) ?? {};
+  if (!packages) throw new PackedInstallFailure({ code: 'MISSING_INSTALL_INVENTORY' });
+  return Object.fromEntries(Object.entries(packages).map(([key, { resolution }]) => {
+    const name = key.slice(0, key.indexOf('@', 1));
+    return [`${key}/node_modules/${name}`, resolution?.tarball === undefined ? {} : { resolved: resolution.tarball }];
+  }));
 }

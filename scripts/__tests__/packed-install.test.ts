@@ -1,14 +1,15 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { expandManifest } from '../lib/exports-map.mjs';
 import { join, posix } from 'node:path';
 import { expect, it } from 'vitest';
 import { fixture, run } from '../testing/packed-fixture.js';
-import { assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, rewritePackedDependencies } from '../lib/packed-install-dependencies.js';
+import { assertLocalPackedSiblings, packedRetryDependencies, packedSiblingClosure, pnpmInstalledPackages, rewritePackedDependencies } from '../lib/packed-install-dependencies.js';
 import { assertPackedSiblingImports, verifyPackedProbe, planPackedProbeRetries } from '../check-packed-install.js';
 import { probePackedBrowserImport } from '../lib/packed-browser-import.js';
-import { packedUses } from '../lib/packed-use.js';
-import { isolatedNpmArgs, npmFailure, probeFailureDescription } from '../lib/packed-install-diagnostics.js';
+import { packedUses, pnpmInstallArgs } from '../lib/packed-use.js';
+import { isolatedNpmArgs, npmFailure, pnpmEnv, pnpmFailure, probeFailureDescription } from '../lib/packed-install-diagnostics.js';
 import {
   allowsMissingPackedPeer, blockedPackedPeers, hasRequireExport, isPackedBrowserAsset, isPackedBrowserModule, isPackedElectronAsset, isPackedNativeAsset, isPackedPayloadAsset, packedImportPaths, type PackedInstallManifest,
 } from '../lib/packed-install-policy.js';
@@ -238,6 +239,46 @@ it('verifies npm actually resolved installed workspace siblings from the candida
   expect(() => assertLocalPackedSiblings({ consumer: '/tmp/consumer', installed, archives })).toThrow('NONLOCAL_WORKSPACE_ARCHIVE');
 });
 
+
+it('reads the same local archives from a pnpm lock, and rejects a sibling from the registry', () => {
+  const archives = new Map([['@jini-ai/example', { archive: '/tmp/archives/example.tgz' }]]);
+  const lock = (sibling: string) => pnpmInstalledPackages({ lock: `lockfileVersion: '9.0'\npackages:\n  external@3.0.0:\n    resolution: {integrity: sha512-a}\n${sibling}` });
+  const local = "  '@jini-ai/example@file:../archives/example.tgz':\n    resolution: {integrity: sha512-b, tarball: file:../archives/example.tgz}\n";
+  const published = "  '@jini-ai/example@0.7.8':\n    resolution: {integrity: sha512-c}\n";
+  const check = (installed: ReturnType<typeof lock>) => () => assertLocalPackedSiblings({ consumer: '/tmp/consumer', installed, archives });
+  expect(check(lock(local))).not.toThrow();
+  for (const siblings of [published, local + published, local.replaceAll('archives/example', 'other/example')]) {
+    expect(check(lock(siblings))).toThrow('NONLOCAL_WORKSPACE_ARCHIVE');
+  }
+  expect(() => pnpmInstalledPackages({ lock: "lockfileVersion: '9.0'\n" })).toThrow('MISSING_INSTALL_INVENTORY');
+  expect(() => pnpmInstalledPackages({ lock: '' })).toThrow('MISSING_INSTALL_INVENTORY');
+});
+
+it('reports only the pnpm code and the package it names', () => {
+  expect(pnpmFailure({ output: [' ERR_PNPM_NO_MATCHING_VERSION  No matching version found for @jini-ai/example@^0.7.8 while fetching it from https://token@registry.invalid/',
+    'This error happened while installing a direct dependency of /private/path'].join('\n') }))
+    .toEqual({ code: 'ERR_PNPM_NO_MATCHING_VERSION', specifier: '@jini-ai/example@^0.7.8' });
+  expect(pnpmFailure({ output: ' ERR_PNPM_FETCH_404  GET https://registry.invalid/example: Not Found - 404\n\nexample is not in the npm registry, or you have no permission to fetch it.' }))
+    .toEqual({ code: 'ERR_PNPM_FETCH_404', specifier: 'example' });
+  expect(pnpmFailure({ output: 'secret=do-not-print' })).toEqual({});
+});
+
+it('keeps the settings files of the person out of a pnpm install', () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'packed-pnpm-config-'));
+  try {
+    const [user, global] = [join(scratch, 'user.npmrc'), join(scratch, 'global.npmrc')];
+    for (const path of [user, global]) writeFileSync(path, '');
+    mkdirSync(join(scratch, 'personal/pnpm'), { recursive: true });
+    writeFileSync(join(scratch, 'personal/pnpm/rc'), 'fetch-retries=7\n');
+    writeFileSync(join(scratch, 'personal/npmrc'), 'fetch-timeout=7\n');
+    const read = (args: string[], env: Record<string, string>) => ['fetch-retries', 'fetch-timeout'].map(name =>
+      execFileSync('pnpm', [...args, 'config', 'get', name], { cwd: scratch, encoding: 'utf8', env: { ...process.env, ...env } }).trim());
+    const personal = { XDG_CONFIG_HOME: join(scratch, 'personal'), NPM_CONFIG_USERCONFIG: join(scratch, 'personal/npmrc') };
+    expect(read([], personal)).toEqual(['7', '7']);
+    const isolated = pnpmInstallArgs({ archive: 'x.tgz', scratch, user, global }).filter(arg => arg.startsWith('--config.'));
+    expect(read(isolated, { ...personal, ...pnpmEnv({ scratch }) })).not.toContain('7');
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+}, 30_000);
 
 it('only prepares a React retry for explicitly declared React subpaths', () => {
   const react = { ...manifest, peerDependencies: { react: '^19', 'react-dom': '^19' },
