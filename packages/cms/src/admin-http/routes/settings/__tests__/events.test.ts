@@ -62,7 +62,9 @@ it.each(["settings readiness", "principal lookup"] as const)("refuses a failed %
   expect(await admitSubscriber({ deps })).toBeNull();
   expect(deps.principal).toHaveBeenCalledTimes(stage === "settings readiness" ? 0 : 1);
   expect(deps.report.mock.calls).toEqual([[error]]);
-  expect(deps.json.mock.calls).toEqual([[{ error: "unauthenticated", code: "UNAUTHENTICATED" }, 401]]);
+  expect(deps.json.mock.calls).toEqual([stage === "settings readiness"
+    ? [{ error: "Settings sign-in is temporarily unavailable. Try again.", code: "UNAVAILABLE" }, 503]
+    : [{ error: "unauthenticated", code: "UNAUTHENTICATED" }, 401]]);
   expect(deps.authorize).not.toHaveBeenCalled();
 });
 

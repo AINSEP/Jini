@@ -1,5 +1,5 @@
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ForbiddenError } from "@jini-ai/core/settings";
 
 import { rejectSettingsError, runSettingsRoute, settingsRouteInput } from "../shared.js";
@@ -24,10 +24,19 @@ describe("settings shared guards", () => {
     expect(() => rejectSettingsError({ err: unmapped, mappings })).toThrow(unmapped);
   });
 
-  it("awaits readiness before anything else and a rejected readiness is rethrown (the host 500)", async () => {
+  it("awaits readiness before anything else and a rejected readiness is a recorded 503 without its text", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { reporter, reports } = createRecordingReporter({ ids: ["ERR-1111-1111-1111-0001"], iso: "2026-01-01T00:00:00.000Z" });
+    const unavailable = { error: "Settings sign-in is temporarily unavailable. Try again.", code: "UNAVAILABLE" };
     const order: string[] = [];
     const deps = { ...baseDeps(), settingsReady: Promise.reject(new Error("ledger down")) };
-    await expect(runSettingsRoute({ deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize, run: async () => { order.push("run"); } })).rejects.toThrow("ledger down");
+    const attempt = (optional = {}) => refusalOf(() => runSettingsRoute({ deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize, run: async () => { order.push("run"); } }, optional));
+    expect(await attempt({ reporter })).toEqual({ status: 503, body: { ...unavailable, requestId: "ERR-1111-1111-1111-0001" } });
+    expect(reports).toHaveLength(1);
+    expect(log).not.toHaveBeenCalled();
+    expect(await attempt()).toEqual({ status: 503, body: unavailable });
+    expect(log.mock.calls).toEqual([["[@jini-ai/cms] settings are not ready", "Error"]]);
+    log.mockRestore();
     expect(order).toEqual([]);
   });
 

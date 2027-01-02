@@ -4,7 +4,7 @@ import type { SettingsErrorMapping } from "@jini-ai/core/contracts/site/http-kit
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import {
   applyDefinitions,
-  AliasDepthExceededError, DefinitionInvalidError, RenameRetypeConflictError, SecretNotSupportedError,
+  SETTINGS_HTTP_ERRORS,
   type SettingsWriteServiceDeps,
 } from "@jini-ai/core/settings";
 
@@ -22,10 +22,10 @@ interface SettingsRegisterDefinitionsRouteDeps extends SettingsWriteRouteBaseDep
 
 /** The `catch` ladder `POST /settings/definitions` always had, in order. */
 export const REGISTER_DEFINITIONS_ERROR_MAPPINGS: readonly SettingsErrorMapping[] = [
-  { matches: (e) => e instanceof SecretNotSupportedError, status: 400, code: "SECRET_NOT_SUPPORTED" },
-  { matches: (e) => e instanceof DefinitionInvalidError, status: 400, code: "DEFINITION_INVALID" },
-  { matches: (e) => e instanceof RenameRetypeConflictError, status: 409, code: "RENAME_RETYPE_CONFLICT" },
-  { matches: (e) => e instanceof AliasDepthExceededError, status: 409, code: "ALIAS_DEPTH_EXCEEDED" },
+  SETTINGS_HTTP_ERRORS.secretNotSupported,
+  SETTINGS_HTTP_ERRORS.definitionInvalid,
+  SETTINGS_HTTP_ERRORS.renameRetypeConflict,
+  SETTINGS_HTTP_ERRORS.aliasDepthExceeded,
   DEFINITION_TOMBSTONED,
   FORBIDDEN,
 ];

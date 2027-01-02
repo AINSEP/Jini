@@ -1,5 +1,8 @@
 import type { createThemePreviewFeed } from "../../../themes/preview/refresh.node.js";
-import type { collectChangedNamespaces } from "@jini-ai/core/settings";
+import {
+  SETTINGS_UNAVAILABLE_MESSAGE, advanceSettingsCursor, buildSettingsResumeFrame, resolveSettingsResumePoint, settingsStreamHeaders,
+  type SettingsResumePoint, type collectChangedNamespaces,
+} from "@jini-ai/core/settings";
 import type { ChangeFeedBatch } from '@jini-ai/core/settings';
 import type { SettingRevisionRecord } from '@jini-ai/core/settings';
 
@@ -58,78 +61,32 @@ export const settingsEventsRoute = {
     ports.writeHead({});
     const head = await readHeadOrEndStream({ ports });
     if (head === null) return;
-    const resume = resumeCursor({ lastEventId, afterRevision, head });
+    const resume = resolveSettingsResumePoint({ lastEventId, afterRevision, head });
     const state = runChangeFeed({ workspaceId, initialAccess, ports, cursor: resume.cursor });
     if (announceResume && initialAccess.settings) await writeResumeFrame({ workspaceId, head, resume, ports }, state);
   },
 };
 
-/**
- * Resume point. `Last-Event-ID` is set by the browser automatically on `EventSource`'s own
- * reconnect, so a dropped connection replays the writes missed in the gap instead of silently
- * skipping them. A fresh subscriber starts at the current head — it has just loaded its values,
- * so replaying history would only make it re-read what it already has. Explicit tab handoff
- * or visibility reconnect uses afterRevision because a new EventSource cannot set headers.
- * Native Last-Event-ID takes precedence after that new source automatically reconnects.
- *
- * It is nonetheless client-supplied input naming a position in a ledger shared by every
- * workspace, so it is clamped INTO the ledger. An id past the head would otherwise park the
- * cursor in the future, and `seq > cursor` would then match nothing for as long as the tab
- * stayed open — a feed that is silently and permanently dead while still looking connected.
- *
- * `replayed` is true only for a supplied position inside this ledger: then nothing after it is lost.
- *
- * @complexity O(1).
- */
 /** The preview feed's resume option: only a string theme revision resumes; anything else starts fresh. */
 function themeResumeOption(revision: unknown): { resumeRevision?: string } {
   return typeof revision === "string" ? { resumeRevision: revision } : {};
 }
 
-function resumeCursor({ lastEventId, afterRevision, head }: { lastEventId: string | undefined; afterRevision: unknown; head: number }): { cursor: number; replayed: boolean } {
-  const requested = lastEventId ?? (typeof afterRevision === 'string' ? afterRevision : undefined);
-  // An empty value is no position at all, not position 0.
-  const resumeFrom = requested ? Number(requested) : Number.NaN;
-  if (!Number.isFinite(resumeFrom) || resumeFrom < 0) return { cursor: head, replayed: false };
-  return { cursor: Math.min(resumeFrom, head), replayed: resumeFrom <= head };
-}
-
 /**
- * Tells the page whether the changes since its position are coming; anything but `true` makes it
- * reload. A page without a usable position is also given one, so its next reconnect can resume.
- * An older page ignores the event and still resumes from the id.
+ * Sends the shared `settings-resume` frame.
  * A read failure sends nothing, which the page treats like `false`.
  */
 async function writeResumeFrame({ workspaceId, head, resume, ports }: {
-  workspaceId: string; head: number; resume: ReturnType<typeof resumeCursor>;
+  workspaceId: string; head: number; resume: SettingsResumePoint;
   ports: Pick<Parameters<typeof settingsEventsRoute.open>[0]['ports'], 'readRevisions' | 'write' | 'report'>;
 }, state: ChangeFeedState): Promise<void> {
   try {
-    const position = resume.replayed ? undefined : await latestVisibleSeq({ workspaceId, head, readRevisions: ports.readRevisions });
-    if (state.closed) return;
-    // A batch written meanwhile already carries a newer id; never move the page's position back.
-    const id = position !== undefined && state.lastEmittedId === resume.cursor ? `id: ${position}\n` : '';
-    ports.write({ frame: `${id}event: settings-resume\ndata: ${JSON.stringify({ replayed: resume.replayed })}\n\n` });
+    const frame = await buildSettingsResumeFrame({
+      head, resume, isClosed: () => state.closed, lastEmittedId: () => state.lastEmittedId,
+      readNextSeq: async ({ sinceSeq }) => (await ports.readRevisions({ workspaceId, sinceSeq, limit: 1 }))[0]?.seq,
+    });
+    if (frame !== undefined) ports.write({ frame });
   } catch (error) { ports.report({ phase: 'poll', error }); }
-}
-
-/**
- * The newest ledger position up to `head` that this workspace can read, or 0 when it has none. The
- * ledger is shared, so handing out `head` itself would show a subscriber other workspaces' writes.
- * @complexity O(log head) one-row indexed reads.
- */
-async function latestVisibleSeq({ workspaceId, head, readRevisions }: {
-  workspaceId: string; head: number; readRevisions: Parameters<typeof settingsEventsRoute.open>[0]['ports']['readRevisions'];
-}): Promise<number> {
-  let found = 0;
-  let upper = head;
-  while (found < upper) {
-    const middle = Math.floor((found + upper) / 2);
-    const [row] = await readRevisions({ workspaceId, sinceSeq: middle, limit: 1 });
-    if (row && row.seq <= upper) found = row.seq;
-    else upper = middle;
-  }
-  return found;
 }
 
 /**
@@ -238,47 +195,22 @@ function createChangeFeedTick({ workspaceId, ports }: Pick<Parameters<typeof set
       const ledgerHead = await ports.readHead({});
       const revisions = await ports.readRevisions({ sinceSeq: state.cursor, limit: REVISION_PAGE_SIZE, workspaceId });
       const batch = await ports.collect({ revisions });
-      // Advance even when nothing was visible, so writes this viewer cannot see are examined once
-      // rather than on every tick forever.
-      //
-      // A SHORT page is what makes that true now that the query is workspace-filtered: fewer than
-      // `REVISION_PAGE_SIZE` rows means the predicate ran out of matches before it ran out of
-      // ledger, so everything up to `ledgerHead` has been examined and can be skipped past.
-      // Advancing only to `batch.cursor` would leave the cursor parked behind a busy neighbour's
-      // rows and re-walk them on every tick for the life of the connection.
-      const examined = revisions.length < REVISION_PAGE_SIZE ? ledgerHead : batch.cursor;
-      state.cursor = Math.max(state.cursor, examined, batch.cursor);
+      state.cursor = advanceSettingsCursor({ cursor: state.cursor, batchCursor: batch.cursor, examinedCount: revisions.length, pageSize: REVISION_PAGE_SIZE, ledgerHead });
       emitSettingsChange(batch);
     } catch (error) { ports.report({ phase: 'poll', error }); }
     finally { state.ticking = false; }
   };
 }
 
-/**
- * Response headers for this SSE stream's opening `writeHead()`, minus `Connection` on an HTTP/2
- * request. Node's http2 compatibility layer throws `ERR_HTTP2_INVALID_CONNECTION_HEADER` the moment
- * a `connection` header reaches `writeHead()` — HTTP/2 has no per-hop connection semantics for it to
- * describe. Dropping it there costs nothing real: `keep-alive` was never anything but HTTP/1.1's
- * already-default behavior for a persistent connection, so omitting the header changes no observable
- * behavior for an HTTP/1.1 client, only stops a header HTTP/2 cannot accept from being sent to one.
- *
- * @param req - the originating request; only `httpVersionMajor` is read.
- * @complexity O(1).
- */
-export function sseWriteHeadHeaders({ httpVersionMajor }: { httpVersionMajor: number }, _optional = {}): Record<string, string> {
-  return {
-    "Content-Type": "text/event-stream",
-    "Cache-Control": "no-cache, no-transform",
-    ...(httpVersionMajor < 2 ? { Connection: "keep-alive" } : {}),
-    // Defeats nginx response buffering, which otherwise holds frames until the buffer fills —
-    // indistinguishable from the feed being broken.
-    "X-Accel-Buffering": "no",
-  };
+/** The shared settings stream headers, under this module's existing name.
+ * @complexity O(1). */
+export function sseWriteHeadHeaders(required: { httpVersionMajor: number }, _optional = {}): Record<string, string> {
+  return settingsStreamHeaders(required);
 }
 
 /**
- * Admission for one subscription: 404 for another workspace, 401 when settings are not ready or
- * nobody is authenticated, 403 when neither the settings nor the theme-preview channel is granted.
+ * Admission for one subscription: 404 for another workspace, 503 when settings are not ready, 401
+ * when nobody is authenticated, 403 when neither the settings nor the theme-preview channel is granted.
  * Writes the refusal itself and returns null; otherwise returns who was admitted to what.
  * @complexity O(1) plus one or two authorizer calls.
  */
@@ -293,9 +225,15 @@ export async function admitSubscriber({ deps }: { deps: {
 } }, _optional = {}): Promise<{ principal: { id: string }; access: { settings: boolean; preview: boolean; reason: string }; includePreview: boolean } | null> {
   if (deps.rejectForeignWorkspace()) return null;
 
+  try { await deps.settingsReady; }
+  catch (err) {
+    deps.report(err);
+    deps.json({ error: SETTINGS_UNAVAILABLE_MESSAGE, code: "UNAVAILABLE" }, 503);
+    return null;
+  }
+
   let principal: { id: string };
   try {
-    await deps.settingsReady;
     principal = deps.principal();
   } catch (err) {
     deps.report(err);

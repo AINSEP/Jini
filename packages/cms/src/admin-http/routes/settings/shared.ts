@@ -1,16 +1,17 @@
-import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { tryRecordFailureReference, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { SettingsErrorMapping as SettingsErrorRung } from "@jini-ai/core/contracts/site/http-kit-settings";
 export type { SettingsErrorRung };
 import { ClientFacingError, ok, type JsonRouteAuthorize, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import type { SettingsErrorMapping } from "@jini-ai/core/contracts/site/http-kit-settings";
-import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { describeErrorForLog } from "@jini-ai/core";
+import { rejectRoute, RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import {
-  DefinitionNotFoundError, DefinitionTombstonedError, ForbiddenError, PrincipalNotFoundError, ScopeNotAllowedError,
-  resolveTargetWorkspaceId, type SettingScope, type SettingsRepoPort, type UserLayerReadTarget,
+  SETTINGS_HTTP_ERRORS, SETTINGS_UNAVAILABLE_MESSAGE, resolveTargetWorkspaceId, settingsWriteFenceRefusal,
+  type SettingScope, type SettingsRepoPort, type SettingsWriteFence, type UserLayerReadTarget,
 } from "@jini-ai/core/settings";
 
-import { touchesProtectedNamespaces } from "./protected-namespaces.js";
+export type { SettingsWriteFence };
 
 /**
  * @file Shared guards and error mapping for the `settings` admin route specs.
@@ -38,11 +39,11 @@ export function settingsRouteInput(raw: RouteInputContext, _optional: Record<str
 }
 
 /** Common matchers; routes retain their own first-match order. */
-export const PRINCIPAL_NOT_FOUND: SettingsErrorMapping = { matches: (error) => error instanceof PrincipalNotFoundError, status: 404, code: "PRINCIPAL_NOT_FOUND" };
-export const DEFINITION_NOT_FOUND: SettingsErrorMapping = { matches: (error) => error instanceof DefinitionNotFoundError, status: 404, code: "DEFINITION_NOT_FOUND" };
-export const DEFINITION_TOMBSTONED: SettingsErrorMapping = { matches: (error) => error instanceof DefinitionTombstonedError, status: 409, code: "DEFINITION_TOMBSTONED" };
-export const SCOPE_NOT_ALLOWED: SettingsErrorMapping = { matches: (error) => error instanceof ScopeNotAllowedError, status: 400, code: "SCOPE_NOT_ALLOWED" };
-export const FORBIDDEN: SettingsErrorMapping = { matches: (error) => error instanceof ForbiddenError, status: 403, code: "FORBIDDEN" };
+export const PRINCIPAL_NOT_FOUND: SettingsErrorMapping = SETTINGS_HTTP_ERRORS.principalNotFound;
+export const DEFINITION_NOT_FOUND: SettingsErrorMapping = SETTINGS_HTTP_ERRORS.definitionNotFound;
+export const DEFINITION_TOMBSTONED: SettingsErrorMapping = SETTINGS_HTTP_ERRORS.definitionTombstoned;
+export const SCOPE_NOT_ALLOWED: SettingsErrorMapping = SETTINGS_HTTP_ERRORS.scopeNotAllowed;
+export const FORBIDDEN: SettingsErrorMapping = SETTINGS_HTTP_ERRORS.forbidden;
 
 /** The three scopes a setting value lives in. */
 export const SETTING_SCOPES: readonly SettingScope[] = ["global", "workspace", "user"];
@@ -77,18 +78,8 @@ export function settingsWriteWorkspace(required: {
 /** The deps every settings route reads: its workspace and the ledger's readiness promise. */
 export interface SettingsRouteBaseDeps {
   workspaceId: string;
-  /** Awaited before anything else touches the ledger; a rejection is the host's fixed 500. */
+  /** Awaited before anything else touches the ledger; a rejection answers 503 and is recorded. */
   settingsReady: PromiseLike<unknown>;
-}
-
-/**
- * Namespaces a generic write may not reach (host policy, injected): `protected` answers 403 (an
- * owner-only grant has its own endpoint); `codeOwned` answers 400 for a definition batch only (a
- * code-owned default must not be rewritten into an implicit enable).
- */
-export interface SettingsWriteFence {
-  protected: { namespaces: readonly string[]; error: string };
-  codeOwned: { namespaces: readonly string[]; code: string; error: string };
 }
 
 /** The extra deps a write route reads: the ledger to resolve aliases through and the fence policy. */
@@ -101,30 +92,33 @@ export interface SettingsWriteRouteBaseDeps extends SettingsRouteBaseDeps {
 export type SettingsReadTargetFn = (required: { requestedPrincipalId: string | undefined; callerPrincipalId: string }) => Promise<UserLayerReadTarget>;
 
 /**
- * Refuses with the first matching rung's status/code and the error's own message (the body the
- * hand-written ladder wrote); anything unmapped is rethrown so the host answers its redacted 500.
+ * Refuses with the first matching rung's status, code and fixed sentence; anything unmapped is
+ * rethrown so the host answers its redacted 500. Every settings route's rung has a sentence, so an
+ * error's own text never reaches a caller here; only a host's own rung without one passes it on.
  * @complexity O(n) in the mapping table length, a small fixed list per route.
  */
 export function rejectSettingsError({ err, mappings }: { err: unknown; mappings: readonly SettingsErrorMapping[] }, _optional: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): never {
   const mapping = mappings.find((candidate) => candidate.matches(err));
   if (!mapping) throw err;
-  rejectClientFacing({ status: mapping.status, refusal: new ClientFacingError({ apiError: { code: mapping.code, message: err instanceof Error ? err.message : String(err) } }) });
+  rejectClientFacing({ status: mapping.status, refusal: new ClientFacingError({ apiError: { code: mapping.code, message: mapping.message ?? (err instanceof Error ? err.message : String(err)) } }) });
 }
 
-/**
- * Code-owned visitor defaults must not be rewritten into an implicit enable through the generic
- * definition batch, and no generic mutation may reach an owner-only namespace. Both checks run
- * before ANY item writes (definition batches are resolved whole).
- * @complexity As `touchesProtectedNamespaces`, at most twice. No writes.
- */
+/** Answer the ledger's write-fence refusal, if the body reaches a fenced namespace. */
 async function fenceProtectedWrite({ deps, body }: { deps: SettingsWriteRouteBaseDeps; body: unknown }, _optional: Record<string, never> = {}): Promise<void> {
-  const { settingsRepo: repo, workspaceId, writeFence } = deps;
-  if (Array.isArray((body as { definitions?: unknown } | null)?.definitions)
-    && await touchesProtectedNamespaces({ body, repo, workspaceId, namespaces: writeFence.codeOwned.namespaces })) {
-    rejectRoute({ status: 400, code: writeFence.codeOwned.code, error: writeFence.codeOwned.error });
-  }
-  if (await touchesProtectedNamespaces({ body, repo, workspaceId, namespaces: writeFence.protected.namespaces })) {
-    rejectRoute({ status: 403, code: "FORBIDDEN", error: writeFence.protected.error });
+  const refusal = await settingsWriteFenceRefusal({ body, repo: deps.settingsRepo, workspaceId: deps.workspaceId, writeFence: deps.writeFence });
+  if (refusal) rejectRoute(refusal);
+}
+
+/** Settings that cannot start are a temporary outage, not a server bug: answer 503 and record the cause once. */
+async function awaitSettingsReady({ settingsReady }: Pick<SettingsRouteBaseDeps, "settingsReady">, { reporter }: { reporter?: Pick<ErrorReporter, "record"> | undefined } = {}): Promise<void> {
+  try { await settingsReady; }
+  catch (error) {
+    // eslint-disable-next-line no-console -- without a reporter this line is the only record of the cause.
+    if (!reporter) console.error("[@jini-ai/cms] settings are not ready", describeErrorForLog({ err: error }));
+    const requestId = tryRecordFailureReference({ error, step: "Prepare settings", operation: "settings-request" }, { reporter });
+    throw new RouteRefusalError({ status: 503, body: {
+      error: SETTINGS_UNAVAILABLE_MESSAGE, code: "UNAVAILABLE", ...(requestId === undefined ? {} : { requestId }),
+    } });
   }
 }
 
@@ -150,8 +144,8 @@ export async function runSettingsRoute<Output>(
   optional: { write?: { body: unknown }; mappings?: readonly SettingsErrorMapping[]; reporter?: Pick<ErrorReporter, "record"> | undefined } = {},
 ): Promise<Output> {
   const { deps, context, authorize } = required;
+  await awaitSettingsReady(deps, optional);
   try {
-    await deps.settingsReady;
     if (!context) throw new Error("settings route has no authenticated principal");
     if (optional.write) await fenceProtectedWrite({ deps: deps as SettingsWriteRouteBaseDeps, body: optional.write.body });
     if (!authorize) throw new Error("settings route has no authorizer");

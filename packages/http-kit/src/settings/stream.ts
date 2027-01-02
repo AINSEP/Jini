@@ -1,6 +1,9 @@
 import { observed, orFallbackSync } from "@jini-ai/core/errors/idioms";
 import type { Request, Response } from "express";
-import type { Authorize, SettingsChangeFeed } from "@jini-ai/core/settings";
+import {
+  advanceSettingsCursor, buildSettingsResumeFrame, resolveSettingsResumePoint, settingsStreamHeaders,
+  type Authorize, type SettingsChangeFeed, type SettingsResumePoint,
+} from "@jini-ai/core/settings";
 import type { SettingsHttpOptions, Scheduler } from "./contracts.js";
 import { recordSettingsFailure } from "./shared.js";
 
@@ -13,32 +16,60 @@ interface StreamRequired {
 
 type ErrorReporter = (operation: string, error: unknown) => void;
 
-/** One poll step: collect a bounded page and emit a settings-changed event; overlapping ticks are skipped. */
+/** Polls that may fail in a row before the stream gives up; a brief outage must not end a live stream. */
+const MAX_CONSECUTIVE_POLL_FAILURES = 5;
+
+/** `cursor` is internal; only the workspace-scoped `lastEmittedId` ever reaches the wire. */
+interface FeedPosition { cursor: number; lastEmittedId: number }
+type FeedViewer = { workspaceId: string; principalId: string };
+
+/** Read one bounded page and advance the cursor; undefined once the stream closed during a read. */
+async function readPage({ changeFeed, viewer, pageSize, position, isClosed }: {
+  changeFeed: SettingsChangeFeed; viewer: FeedViewer; pageSize: number; position: FeedPosition; isClosed: () => boolean;
+}): Promise<Awaited<ReturnType<SettingsChangeFeed["collect"]>> | undefined> {
+  // Snapshot head before the page: concurrent writes must never be skipped.
+  const ledgerHead = await changeFeed.head({});
+  if (isClosed()) return undefined;
+  const batch = await changeFeed.collect({ sinceSeq: position.cursor, limit: pageSize, viewer });
+  if (isClosed()) return undefined;
+  position.cursor = advanceSettingsCursor({ cursor: position.cursor, batchCursor: batch.cursor, examinedCount: batch.examinedCount, pageSize, ledgerHead });
+  return batch;
+}
+
+/**
+ * One poll step: collect a bounded page and emit a settings-changed event; overlapping ticks are
+ * skipped. A failed read leaves the cursor untouched, so the next tick examines the same window;
+ * only a run of failures, or a failed socket write, ends the stream.
+ */
 function createPollTick(
-  { response, changeFeed, viewer, pageSize, cursor: initialCursor, isClosed, reportError }: {
-    response: Response; changeFeed: SettingsChangeFeed; viewer: { workspaceId: string; principalId: string };
-    pageSize: number; cursor: number; isClosed: () => boolean; reportError: ErrorReporter;
+  { response, changeFeed, viewer, pageSize, position, isClosed, recordError, reportError }: {
+    response: Response; changeFeed: SettingsChangeFeed; viewer: FeedViewer;
+    pageSize: number; position: FeedPosition; isClosed: () => boolean; recordError: ErrorReporter; reportError: ErrorReporter;
   },
 ): () => Promise<void> {
-  let cursor = initialCursor;
-  let lastEmittedId = initialCursor;
   let ticking = false;
+  let failures = 0;
+  const read = async () => {
+    try {
+      const batch = await readPage({ changeFeed, viewer, pageSize, position, isClosed });
+      failures = 0;
+      return batch;
+    } catch (error) {
+      failures += 1;
+      if (!isClosed()) (failures < MAX_CONSECUTIVE_POLL_FAILURES ? recordError : reportError)("poll", error);
+      return undefined;
+    }
+  };
   return async (): Promise<void> => {
     if (isClosed() || ticking) return;
     ticking = true;
     try {
-      // Snapshot head before the page: concurrent writes must never be skipped.
-      const ledgerHead = await changeFeed.head({});
-      if (isClosed()) return;
-      const batch = await changeFeed.collect({ sinceSeq: cursor, limit: pageSize, viewer });
-      if (isClosed()) return;
-      const examined = batch.examinedCount < pageSize ? ledgerHead : batch.cursor;
-      cursor = Math.max(cursor, examined, batch.cursor);
-      if (!batch.namespaces.length) return;
+      const batch = await read();
+      if (!batch?.namespaces.length) return;
       // The internal global head is never disclosed as an event id.
-      lastEmittedId = Math.max(lastEmittedId, batch.cursor);
-      response.write(`id: ${lastEmittedId}\nevent: settings-changed\ndata: ${JSON.stringify({ namespaces: batch.namespaces })}\n\n`);
-    } catch (error) { if (!isClosed()) reportError("poll", error); }
+      position.lastEmittedId = Math.max(position.lastEmittedId, batch.cursor);
+      response.write(`id: ${position.lastEmittedId}\nevent: settings-changed\ndata: ${JSON.stringify({ namespaces: batch.namespaces })}\n\n`);
+    } catch (error) { reportError("poll", error); }
     finally { ticking = false; }
   };
 }
@@ -99,7 +130,7 @@ function streamLifetime({ required, optional }: { required: StreamRequired; opti
   };
   request.on("close", close);
   response.on("close", close);
-  return { close, release, fail, schedule, isClosed: () => closed, writable };
+  return { close, release, fail, record: (operation: string, error: unknown): void => { report(operation, error); }, schedule, isClosed: () => closed, writable };
 }
 
 function writeFailureFrame({ response, requestId }: { response: Response; requestId: string | undefined }): void {
@@ -111,13 +142,13 @@ function writeFailureFrame({ response, requestId }: { response: Response; reques
 }
 
 function scheduleStream(
-  { required, lifetime, cursor, timings }: {
-    required: StreamRequired; lifetime: ReturnType<typeof streamLifetime>; cursor: number; timings: StreamTimings;
+  { required, lifetime, position, timings }: {
+    required: StreamRequired; lifetime: ReturnType<typeof streamLifetime>; position: FeedPosition; timings: StreamTimings;
   },
 ): void {
   const { response, workspaceId, principalId, changeFeed } = required;
-  const { schedule, fail: reportError, close, isClosed } = lifetime;
-  const tick = createPollTick({ response, changeFeed, viewer: { workspaceId, principalId }, pageSize: timings.pageSize, cursor, isClosed, reportError });
+  const { schedule, fail: reportError, record: recordError, close, isClosed } = lifetime;
+  const tick = createPollTick({ response, changeFeed, viewer: { workspaceId, principalId }, pageSize: timings.pageSize, position, isClosed, recordError, reportError });
   const reauthorize = createReauthorizer({ required, isClosed, close, reportError });
   schedule(timings.pollIntervalMs, () => observed({ promise: tick() }));
   schedule(timings.keepaliveIntervalMs, () => {
@@ -125,6 +156,24 @@ function scheduleStream(
     try { response.write(": keepalive\n\n"); } catch (error) { reportError("keepalive", error); }
   });
   schedule(timings.reauthorizeIntervalMs, () => observed({ promise: reauthorize() }));
+}
+
+/** Tell the page whether what it missed follows. A failed position read sends nothing, so the page reloads. */
+async function writeResumeFrame({ required, lifetime, head, resume, position }: {
+  required: StreamRequired; lifetime: ReturnType<typeof streamLifetime>; head: number; resume: SettingsResumePoint; position: FeedPosition;
+}): Promise<void> {
+  const { response, changeFeed, workspaceId, principalId } = required;
+  let frame: string | undefined;
+  try {
+    frame = await buildSettingsResumeFrame({
+      head, resume, isClosed: lifetime.isClosed, lastEmittedId: () => position.lastEmittedId,
+      readNextSeq: async ({ sinceSeq }) => {
+        const page = await changeFeed.collect({ sinceSeq, limit: 1, viewer: { workspaceId, principalId } });
+        return page.examinedCount > 0 ? page.cursor : undefined;
+      },
+    });
+  } catch (error) { lifetime.record("resume", error); }
+  if (frame !== undefined) response.write(frame);
 }
 
 /** Open after HTTP authorization. A terminal fault sends one reference and closes the feed. */
@@ -135,10 +184,15 @@ export async function openSettingsChangeStream(required: StreamRequired, optiona
   try {
     const head = await changeFeed.head({});
     if (lifetime.isClosed() || required.isDisposed() || !lifetime.writable()) { lifetime.close(); return lifetime.close; }
-    const cursor = resumeCursor({ lastEventId: request.headers["last-event-id"], head });
-    response.writeHead(200, sseHeaders({ httpVersionMajor: request.httpVersionMajor }));
-    scheduleStream({ required, lifetime, cursor, timings });
-    if (!lifetime.isClosed()) response.write(": connected\n\n");
+    const resume = resolveSettingsResumePoint({
+      lastEventId: request.headers["last-event-id"], afterRevision: request.query?.afterRevision, head,
+    });
+    const position: FeedPosition = { cursor: resume.cursor, lastEmittedId: resume.cursor };
+    response.writeHead(200, settingsStreamHeaders({ httpVersionMajor: request.httpVersionMajor }));
+    scheduleStream({ required, lifetime, position, timings });
+    if (lifetime.isClosed()) return lifetime.close;
+    response.write(": connected\n\n");
+    await writeResumeFrame({ required, lifetime, head, resume, position });
   } catch (error) {
     if (response.headersSent) lifetime.fail("open", error);
     else { lifetime.release(); throw error; }
@@ -161,19 +215,4 @@ function readStreamTimings(optional: SettingsHttpOptions): {
     throw new RangeError("settings feed page size and intervals must be positive");
   }
   return timings;
-}
-
-
-/** A client's Last-Event-ID resumes at or before the ledger head; a missing or unusable id starts at head. Pure. */
-function resumeCursor(required: { lastEventId: unknown; head: number }): number {
-  const resumeFrom = Number(required.lastEventId);
-  return Number.isFinite(resumeFrom) && resumeFrom >= 0 ? Math.min(resumeFrom, required.head) : required.head;
-}
-
-/** HTTP/2 forbids the Connection header; HTTP/1 needs it to keep the stream open. Pure. */
-function sseHeaders(required: { httpVersionMajor: number }): Record<string, string> {
-  return {
-    "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform",
-    ...(required.httpVersionMajor < 2 ? { Connection: "keep-alive" } : {}), "X-Accel-Buffering": "no",
-  };
 }

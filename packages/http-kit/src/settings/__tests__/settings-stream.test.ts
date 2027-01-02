@@ -11,7 +11,7 @@ import { openSettingsChangeStream } from "../stream.js";
 import type { SettingsHttpOptions } from "../contracts.js";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import type { SettingsChangeFeed } from "@jini-ai/core/settings";
-import { createCapturingResponse, settle } from "./settings-fixture.js";
+import { createCapturingResponse, failPolls, OPENED, settle } from "./settings-fixture.js";
 
 const POLL = 10, KEEPALIVE = 20, REAUTH = 30;
 const timings: SettingsHttpOptions = { pollIntervalMs: POLL, keepaliveIntervalMs: KEEPALIVE, reauthorizeIntervalMs: REAUTH };
@@ -76,7 +76,7 @@ describe("opening", () => {
     await one.open();
     expect(one.capture.statusCode).toBe(200);
     expect(one.capture.headers).toEqual({ "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
-    expect(one.capture.frames).toBe(": connected\n\n");
+    expect(one.capture.frames).toBe(OPENED);
     const two = harness({ httpVersionMajor: 2 });
     await two.open();
     expect(two.capture.headers).toEqual({ "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
@@ -137,7 +137,7 @@ describe("polling", () => {
     expect(h.feed.collect).toHaveBeenCalledTimes(1);
     page.resolve({ cursor: 12, namespaces: ["prefs", "theme"], examinedCount: 3 });
     await settle();
-    expect(h.capture.frames).toBe(': connected\n\nid: 12\nevent: settings-changed\ndata: {"namespaces":["prefs","theme"]}\n\n');
+    expect(h.capture.frames).toBe(OPENED + 'id: 12\nevent: settings-changed\ndata: {"namespaces":["prefs","theme"]}\n\n');
   });
 
   it("never writes a frame when the stream closes during the head or page read", async () => {
@@ -153,24 +153,24 @@ describe("polling", () => {
       head.resolve(5);
       page.resolve({ cursor: 9, namespaces: ["late"], examinedCount: 1 });
       await settle();
-      expect(h.capture.frames).toBe(": connected\n\n");
+      expect(h.capture.frames).toBe(OPENED);
       expect(h.feed.collect).toHaveBeenCalledTimes(stage === "head" ? 0 : 1);
     }
   });
 
   it("emits one terminal frame with its incident reference and cancels every schedule", async () => {
     const h = harness();
-    const id = "ERR-AAAA-BBBB-CCCC-0001";
-    const { reporter, reports } = createRecordingReporter({ ids: [id], iso: "2026-01-01T00:00:00Z" });
+    const ids = [1, 2, 3, 4, 5].map((n) => `ERR-AAAA-BBBB-CCCC-000${n}`);
+    const id = ids.at(-1)!;
+    const { reporter, reports } = createRecordingReporter({ ids, iso: "2026-01-01T00:00:00Z" });
     await h.open({ ...timings, reporter });
     const keepalive = h.scheduled.get(KEEPALIVE)!;
-    h.feed.collect.mockRejectedValueOnce(new Error("private feed failure"));
-    h.scheduled.get(POLL)!(); await settle();
+    await failPolls({ collect: h.feed.collect, error: new Error("private feed failure"), poll: h.scheduled.get(POLL)! });
     keepalive();
     expect(h.capture.frames).toBe(
-      `: connected\n\nevent: settings-error\ndata: {"code":"SETTINGS_FEED_UNAVAILABLE","message":"Settings updates stopped. Reconnect to resume updates.","requestId":"${id}"}\n\n`,
+      OPENED + `event: settings-error\ndata: {"code":"SETTINGS_FEED_UNAVAILABLE","message":"Settings updates stopped. Reconnect to resume updates.","requestId":"${id}"}\n\n`,
     );
-    expect(reports.map(report => report.context.incidentId)).toEqual([id]);
+    expect(reports.map(report => report.context.incidentId)).toEqual(ids);
     expect(h.cancelled.sort()).toEqual([POLL, KEEPALIVE, REAUTH]);
     expect(h.response.end).toHaveBeenCalledTimes(1);
   });
@@ -185,7 +185,7 @@ describe("polling", () => {
     gate.reject(new Error("late failure"));
     await settle();
     expect(h.errors).toEqual([]);
-    expect(h.capture.frames).toBe(": connected\n\n");
+    expect(h.capture.frames).toBe(OPENED);
   });
 
   it("still closes and sends the terminal frame when the legacy error hook throws", async () => {
@@ -193,9 +193,9 @@ describe("polling", () => {
     const onError = vi.fn(() => { throw new Error("reporter broke"); });
     vi.spyOn(console, "error").mockImplementation(() => {});
     await h.open({ ...timings, onError });
-    h.feed.collect.mockRejectedValueOnce(new Error("boom"));
-    h.scheduled.get(POLL)!(); await settle();
-    expect(onError).toHaveBeenCalledExactlyOnceWith({ operation: "poll", error: new Error("boom"), requestId: expect.stringMatching(/^ERR-/) });
+    await failPolls({ collect: h.feed.collect, error: new Error("boom"), poll: h.scheduled.get(POLL)! });
+    expect(onError).toHaveBeenCalledTimes(5);
+    expect(onError).toHaveBeenLastCalledWith({ operation: "poll", error: new Error("boom"), requestId: expect.stringMatching(/^ERR-/) });
     expect(h.capture.frames).toContain("event: settings-error");
     expect(h.response.end).toHaveBeenCalledTimes(1);
   });
@@ -207,7 +207,7 @@ describe("keepalive and re-authorization", () => {
     const h = harness();
     await h.open();
     h.scheduled.get(KEEPALIVE)!();
-    expect(h.capture.frames).toBe(": connected\n\n: keepalive\n\n");
+    expect(h.capture.frames).toBe(OPENED + ": keepalive\n\n");
     const keepalive = h.scheduled.get(KEEPALIVE)!;
     (h.response as unknown as { write: () => never }).write = () => { throw new Error("EPIPE"); };
     keepalive();
