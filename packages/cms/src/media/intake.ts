@@ -1,7 +1,6 @@
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { imageSize } from "image-size";
 import { sniffContentType } from "./content-type-sniffer.js";
-import { isAudioOnlyMp4 } from "./mp4-tracks.js";
 import { MediaValidationError } from "./types.js";
 
 // Sharp's existing default input ceiling, checked before handing a raster to a decoder.
@@ -9,10 +8,11 @@ const MAX_PIXELS = 268_402_689;
 const raster: ReadonlySet<string> = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
 const mp4: ReadonlySet<string> = new Set(["video/mp4", "video/x-m4v", "video/quicktime"]);
 
-function sameType(bytes: Uint8Array, actual: string, declared: string): boolean {
+function sameType(actual: string, declared: string): boolean {
   if (actual === declared || (mp4.has(actual) && mp4.has(declared))) return true;
   // `video/mp4` is also the general name for the container, which an audio-only file may be given.
-  return actual === "audio/mp4" && declared === "video/mp4" && isAudioOnlyMp4({ bytes });
+  // So may a file with an audio main brand, whatever its other brands and tracks.
+  return actual === "audio/mp4" && declared === "video/mp4";
 }
 
 function dimensions(bytes: Uint8Array, probe: typeof imageSize) {
@@ -31,7 +31,7 @@ export function checkMediaIntake({ bytes, declared }: { bytes: Uint8Array; decla
   const size = raster.has(actual) ? dimensions(bytes, probe) : undefined;
   // A signature alone can identify the storage type but cannot verify a raster header.
   if (raster.has(actual) && !size) return;
-  if (!sameType(bytes, actual, declared)) {
+  if (!sameType(actual, declared)) {
     throw new MediaValidationError({ message: `Declared type '${declared}' does not match '${actual}' in the file.` });
   }
   if (size) checkPixelCount(size);

@@ -68,3 +68,13 @@ test("a video is refused as audio/mp4, whatever the host's sniffer says", () => 
 test("an audio-only MP4 is still accepted under the container's general type", () => {
   assert.equal(validateAs("video/mp4", mp4Bytes({ major: "isom", compatible: ["isom", "M4A "], handlers: ["soun"] })), "video/mp4");
 });
+
+test.each([["M4B "], ["M4P "], ["M4A "]])("a file with main brand %s is accepted under the container's general type", (major) => {
+  for (const handlers of [["soun"], ["soun", "vide"]]) {
+    const bytes = mp4Bytes({ major, compatible: ["isom"], handlers });
+    assert.equal(validateAs("video/mp4", bytes), "video/mp4");
+    for (const declared of ["video/quicktime", "video/webm", "audio/mpeg", "image/png"]) {
+      assert.throws(() => validateAs(declared, bytes), /does not match 'audio\/mp4'/, declared);
+    }
+  }
+});
