@@ -264,12 +264,13 @@ function claimPaused({ input }: { input: unknown }) {
     schedule: () => () => {}, onAbandon: () => {} });
   registry.park({ ownerKey: 'owner', scopeKey: 'scope', threadId: pausedRun.threadId,
     parentRunId: pausedRun.runId, interruptId: pausedRun.interruptId, expiresAtMs: 100, state: null });
-  const claimed = registry.claim({ input, ownerKey: 'owner' });
-  return claimed ? { decision: claimed.decision } : undefined;
+  const claim = () => registry.claim({ input, ownerKey: 'owner' });
+  const claimed = claim();
+  return claimed ? { decision: claimed.decision, runId: claimed.runId, replay: claim() } : undefined;
 }
 
 test('a resume that names the paused thread, parent run and interrupt is decoded (G19 control)', () => {
-  expect(claimPaused({ input: resumeInput })).toEqual({ decision: 'allow' });
+  expect(claimPaused({ input: resumeInput })).toStrictEqual({ decision: 'allow', runId: 'fresh', replay: undefined });
 });
 
 test('a resume for a different thread is refused (G19)', () => {
