@@ -29,20 +29,10 @@ const denyRules = { segments: new Set(["secrets", ".aws", ".docker", ".kube", "g
     ] as readonly RegExp[], };
 const limits = { maxFileBytes: MAX_FS_FILE_BYTES, binarySniffBytes: 8000, maxListedFiles: 2000, maxWalkDepth: 12, maxWalkEntries: 20000 };
 function reader(rootPath: string) { return createGuardedFileReader({ rootPath, denyRules, limits, filesystem: createNodeGuardedReaderFilesystem({}) }); }
-function resolveFsFilePath(input: {
-    rootPath: string;
-    relativePath: string;
-}) { return reader(input.rootPath).resolve({ relativePath: input.relativePath }); }
 function readFsFile(input: {
     rootPath: string;
     relativePath: string;
 }) { return reader(input.rootPath).read({ relativePath: input.relativePath }); }
-function listFsFiles(input: {
-    rootPath: string;
-    relativePath?: string;
-}) { return reader(input.rootPath).list({}, input.relativePath === undefined ? {} : { relativePath: input.relativePath }); }
-function isDeniedFsFileName(fileName: string) { return reader("/unused").isDeniedFileName({ fileName }); }
-function isDeniedFsPathSegment(segmentName: string) { return reader("/unused").isDeniedPathSegment({ segmentName }); }
 /** t06: real filesystem boundary tests; only stream creation is tapped to control a growth race. */
 function fixture(t: unknown) {
     const parent = fs.mkdtempSync(path.join(tmpdir(), "t06-read-"));
