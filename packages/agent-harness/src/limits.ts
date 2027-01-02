@@ -1,6 +1,6 @@
 import type { AgentHarnessModelCost, AgentHarnessResult, AgentHarnessTurn } from './contracts.js';
 
-type TurnLimit = NonNullable<AgentHarnessResult['limit']>;
+type TurnLimit = keyof NonNullable<AgentHarnessTurn['limits']>;
 
 export interface TokenCounts { input: number; output: number; cacheRead: number; cacheWrite: number }
 
@@ -53,6 +53,12 @@ export function turnBudget(limits: AgentHarnessTurn['limits'], price: AgentHarne
       return hit && message();
     },
   };
+}
+
+/** How a turn that ran to its end finished. A reply the model cut off is still a reply, so the turn is done. */
+export function endedTurn(events: { failed(): boolean; outputLimited(): boolean }): AgentHarnessResult {
+  if (events.failed()) return { reason: 'error' };
+  return { reason: 'done', ...(events.outputLimited() ? { limit: 'maxOutputTokens' as const } : {}) };
 }
 
 export type TurnBudget = ReturnType<typeof turnBudget>;

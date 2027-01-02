@@ -5,6 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import type { AgentHarnessOptions, AgentHarnessTool } from '../../contracts.js';
 import { safeResponse } from '../../transport.js';
+import { finalError } from './final-errors.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { providerSafeToolSchema, withSchemaNote } from '@jini-ai/core/provider-tool-schema';
 
@@ -44,6 +45,13 @@ export function relayProvider(options: AgentHarnessOptions) {
 function sendJson(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(data));
+}
+
+function sendFailure(res: ServerResponse, error: unknown, signal: AbortSignal) {
+  if (res.headersSent || signal.aborted) { res.destroy(); return; }
+  const malformed = error instanceof SyntaxError;
+  const message = malformed ? 'OpenCode sent invalid relay data.' : 'The relay could not reach the configured provider.';
+  sendJson(res, malformed ? 400 : 502, { error: { message } });
 }
 
 async function readBody(req: IncomingMessage) {
@@ -133,15 +141,24 @@ interface TurnHooks {
   admit(): Promise<string | undefined>;
   /** Why a tool call must not run, after any card it needs. */
   review(tool: string, args: unknown): Promise<string | undefined>;
+  /** By session, the provider's message when its last answer was an error that a retry cannot fix. */
+  finalErrors: Map<string, string>;
 }
 
 export interface TurnSlot { current?: TurnHooks }
 
-/** Titles and summaries carry no tools and are not steps of the turn. */
-async function refusedStep(body: Buffer, slot: TurnSlot) {
+/** The turn a request is a step of. Titles and summaries carry no tools and are not steps of the turn. */
+function turnOfStep(body: Buffer, slot: TurnSlot) {
   if (!slot.current) return undefined;
   const { tools } = JSON.parse(body.toString()) as { tools?: unknown[] };
-  return tools?.length ? slot.current.admit() : undefined;
+  return tools?.length ? slot.current : undefined;
+}
+
+async function noteFinalError(turn: TurnHooks | undefined, sessionID: string | string[] | undefined, response: Response) {
+  if (!turn || typeof sessionID !== 'string') return;
+  const message = await finalError(response);
+  if (message === undefined) turn.finalErrors.delete(sessionID);
+  else turn.finalErrors.set(sessionID, message);
 }
 
 function relayTarget(spec: RelayProvider, incoming: URL, path: string) {
@@ -164,12 +181,7 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
   const server = createServer((req, res) => {
     const lifetime = new AbortController();
     res.on('close', () => lifetime.abort());
-    void handle(req, res, lifetime.signal).catch(error => {
-      if (res.headersSent || lifetime.signal.aborted) { res.destroy(); return; }
-      const malformed = error instanceof SyntaxError;
-      const message = malformed ? 'OpenCode sent invalid relay data.' : 'The relay could not reach the configured provider.';
-      sendJson(res, malformed ? 400 : 502, { error: { message } });
-    });
+    void handle(req, res, lifetime.signal).catch(error => sendFailure(res, error, lifetime.signal));
   });
   async function reviewRequest(req: IncomingMessage, res: ServerResponse) {
     const { tool, args, sessionID } = JSON.parse((await readBody(req)).toString()) as { tool: string; args: unknown; sessionID: string };
@@ -209,17 +221,20 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
       return;
     }
     const body = await readBody(req);
-    const refusal = await refusedStep(body, slot);
+    const turn = turnOfStep(body, slot);
+    const refusal = await turn?.admit();
     if (refusal) {
       sendJson(res, 400, { error: { message: refusal } });
       return;
     }
-    const tools = childTools(req.headers['x-jini-session']);
+    const session = req.headers['x-jini-session'];
+    const tools = childTools(session);
     const payload = tools ? filterSubagentTools(body, tools) : body;
-    const response = await fetchProvider(target, {
+    const response = safeResponse(await fetchProvider(target, {
       method: 'POST', body: payload, headers: outboundHeaders(req, spec.header, options.apiKey), signal, redirect: 'error',
-    });
-    await streamResponse(res, safeResponse(response, options.apiKey), signal);
+    }), options.apiKey);
+    await noteFinalError(turn, session, response);
+    await streamResponse(res, response, signal);
   }
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');

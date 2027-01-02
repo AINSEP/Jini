@@ -15,17 +15,11 @@
     "runtime": "node",
     "optionalPeerEntries": {
       "@earendil-works/pi-ai": ["./pi"],
-      "@earendil-works/pi-coding-agent": ["./pi"],
-      "@opencode-ai/plugin": ["./opencode"],
-      "@opencode-ai/sdk": ["./opencode"],
-      "opencode-ai": ["./opencode"]
+      "@earendil-works/pi-coding-agent": ["./pi"]
     },
     "optionalPeers": {
       "@earendil-works/pi-ai": "opt-in: import @jini-ai/agent-harness/pi — Install @earendil-works/pi-ai to use Pi.",
-      "@earendil-works/pi-coding-agent": "opt-in: import @jini-ai/agent-harness/pi — Install @earendil-works/pi-coding-agent to use Pi.",
-      "@opencode-ai/plugin": "opt-in: import @jini-ai/agent-harness/opencode — Install @opencode-ai/sdk, @opencode-ai/plugin and opencode-ai to use OpenCode.",
-      "@opencode-ai/sdk": "opt-in: import @jini-ai/agent-harness/opencode — Install @opencode-ai/sdk, @opencode-ai/plugin and opencode-ai to use OpenCode.",
-      "opencode-ai": "opt-in: import @jini-ai/agent-harness/opencode — Install @opencode-ai/sdk, @opencode-ai/plugin and opencode-ai to use OpenCode."
+      "@earendil-works/pi-coding-agent": "opt-in: import @jini-ai/agent-harness/pi — Install @earendil-works/pi-coding-agent to use Pi."
     }
   },
   "engines": {
@@ -49,10 +43,6 @@
       "types": "./dist/pi.d.ts",
       "node": "./dist/pi.js"
     },
-    "./opencode/host": {
-      "types": "./dist/opencode-host.d.ts",
-      "node": "./dist/opencode-host.js"
-    },
     "./opencode": {
       "types": "./dist/opencode.d.ts",
       "node": "./dist/opencode.js"
@@ -67,14 +57,14 @@
     "@jini-ai/agent-runtime": "workspace:^",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "jsonc-parser": "^3.3.1"
+    "@opencode-ai/plugin": "1.19.6",
+    "@opencode-ai/sdk": "1.19.6",
+    "jsonc-parser": "^3.3.1",
+    "opencode-ai": "1.19.6"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "1.12.0",
-    "@earendil-works/pi-coding-agent": "1.12.0",
-    "@opencode-ai/plugin": "1.19.6",
-    "@opencode-ai/sdk": "1.19.6",
-    "opencode-ai": "1.19.6"
+    "@earendil-works/pi-coding-agent": "1.12.0"
   },
   "peerDependenciesMeta": {
     "@earendil-works/pi-ai": {
@@ -82,22 +72,10 @@
     },
     "@earendil-works/pi-coding-agent": {
       "optional": true
-    },
-    "@opencode-ai/plugin": {
-      "optional": true
-    },
-    "@opencode-ai/sdk": {
-      "optional": true
-    },
-    "opencode-ai": {
-      "optional": true
     }
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "1.12.0",
-    "@earendil-works/pi-coding-agent": "1.12.0",
-    "@opencode-ai/plugin": "1.19.6",
-    "@opencode-ai/sdk": "1.19.6",
-    "opencode-ai": "1.19.6"
+    "@earendil-works/pi-coding-agent": "1.12.0"
   }
 }

@@ -19,18 +19,19 @@ import {
   isolatedNpmArgs, npmFailure, PackedInstallFailure, probeFailureDescription, safeExport, type ProbeFailure,
 } from './lib/packed-install-diagnostics.js';
 
+import { packedUses, pnpmInstallArgs } from './lib/packed-use.js';
 import { probePackedBrowserImport } from './lib/packed-browser-import.js';
 import { describeErrorForLog } from '../packages/core/src/model-facing-tool-errors.js';
 
 type Published = { entry: JiniPackageEntry; name: string; version: string; archive: string };
 type Packed = Published & { manifest: PackedInstallManifest; paths: string[] };
-type Phase = 'pack' | 'install' | 'probe';
+type Phase = 'pack' | 'install' | 'probe' | 'use';
 type Npm = { args: string[]; scratch: string };
 type AuditCandidate = { packed: Packed; npm: Npm; packages: ReadonlyMap<string, Published> };
 const probe = fileURLToPath(new URL('./lib/packed-install-probe.mjs', import.meta.url));
 
 function commandAction({ executable, args }: { executable: string; args: string[] }): string {
-  if (executable === 'npm') return `npm ${args[0]}`;
+  if (executable === 'npm' || executable === 'pnpm') return `${executable} ${args[0]}`;
   return executable === 'tar' ? 'tar archive operation' : 'node probe';
 }
 
@@ -303,6 +304,35 @@ async function audit(candidate: AuditCandidate): Promise<boolean> {
   return retryCompleted && failures.length === 0;
 }
 
+async function installWithPnpm({ packed, npm }: AuditCandidate, consumer: string): Promise<void> {
+  assertNoAncestorModules({ consumer });
+  writeFileSync(join(consumer, 'package.json'), JSON.stringify({ private: true, type: 'module' }));
+  await command({ executable: 'pnpm', args: pnpmInstallArgs({ archive: packed.archive, scratch: npm.scratch }), cwd: consumer });
+}
+
+/** Use the archive as an app would, from a fresh folder for each package manager. */
+async function auditUse(candidate: AuditCandidate): Promise<boolean> {
+  const { packed: { name, manifest }, npm } = candidate;
+  const use = packedUses.get(name);
+  if (!use) return true;
+  let passed = true;
+  for (const manager of ['npm', 'pnpm'] as const) {
+    const consumer = mkdtempSync(join(npm.scratch, `${manager}-use-`));
+    let phase: Phase = 'install';
+    try {
+      if (manager === 'npm') await install({ ...candidate, consumer, peers: [], subpath: undefined });
+      else await installWithPnpm(candidate, consumer);
+      phase = 'use';
+      await use({ consumer, dependencies: manifest.dependencies ?? {} },
+        { runNode: args => command({ executable: process.execPath, args: ['--no-global-search-paths', ...args], cwd: consumer }) });
+    } catch (err) {
+      reportFailure({ name, phase, entry: `(${manager} consumer)`, err });
+      passed = false;
+    } finally { rmSync(consumer, { recursive: true, force: true }); }
+  }
+  return passed;
+}
+
 function npmConfig({ scratch }: { scratch: string }): Npm {
   const user = join(scratch, 'user.npmrc');
   const global = join(scratch, 'global.npmrc');
@@ -347,7 +377,10 @@ export async function checkPackedInstall(
     let passed = packed.size === closure.length;
     await forEachLimited(selected, 3, async name => {
       const packageInfo = packed.get(name);
-      if (!packageInfo || !await audit({ packed: packageInfo, npm, packages })) passed = false;
+      if (!packageInfo) { passed = false; return; }
+      const candidate = { packed: packageInfo, npm, packages };
+      if (!await audit(candidate)) passed = false;
+      if (!await auditUse(candidate)) passed = false;
     });
     return passed;
   } finally { rmSync(scratch, { recursive: true, force: true }); }

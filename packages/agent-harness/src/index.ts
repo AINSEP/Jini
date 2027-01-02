@@ -9,13 +9,13 @@ export { deleteAgentHarnessSession } from './sessions.js';
 export { fetchModelCatalog, getModelInfo, listModels, type AgentModelInfo, type ModelCatalog } from './catalog.js';
 
 /**
- * The root loads no engine: both engines' packages are optional, so the engine subpath is the opt-in.
- * @throws Always, naming the subpath to import and the packages to install for the selected engine.
+ * The root loads no engine, so a host that only needs types or model facts starts none.
+ * @throws Always, naming the subpath to import for the selected engine, and the packages Pi needs.
  */
 export function createAgentHarness(options: AgentHarnessOptions): AgentHarness {
   if (options.engine === 'pi') {
     throw new Error('Import @jini-ai/agent-harness/pi to select Pi, and install @earendil-works/pi-ai and @earendil-works/pi-coding-agent.');
   }
-  throw new Error('Import @jini-ai/agent-harness/opencode to select OpenCode, and install @opencode-ai/sdk, @opencode-ai/plugin and opencode-ai.');
+  throw new Error('Import @jini-ai/agent-harness/opencode to select OpenCode.');
 }
 export { createModelCatalog } from './live-catalog.js';
