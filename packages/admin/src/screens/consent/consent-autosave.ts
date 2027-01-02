@@ -28,6 +28,9 @@ export interface ConsentAutosave {
   flush(): Promise<void>;
   /** The screen is going away: saves whatever is not saved yet, then accepts no more edits. */
   close(): Promise<void>;
+  /** The person agreed to leave without the edits the last save refused: `close` does not send them again.
+   * Edits made since that refusal were never sent, so `close` still saves those. */
+  discardRefused(): void;
   stop(): void;
 }
 
@@ -50,6 +53,8 @@ export function createConsentAutosave(
   let closed = false;
   let sending: ConsentSettingsView | null = null;
   let stored: ConsentSettingsView | null = null;
+  let refused: ConsentSettingsView | null = null;
+  let discarded: ConsentSettingsView | null = null;
 
   /** One PUT; edits that arrived meanwhile are saved right after it, with its new draft id. */
   async function saveOnce(): Promise<void> {
@@ -65,7 +70,9 @@ export function createConsentAutosave(
       events.onSaved({ result, settled: !queued && timer === null });
     } catch (error) {
       if (isConflict({ error })) { stopped = true; events.onConflict(); return; }
-      events.onError({ error });
+      refused = config;
+      // While leaving, the save queued behind this one carries these edits too, so its answer is the one to tell.
+      if (!(closed && queued)) events.onError({ error });
     } finally {
       sending = null;
     }
@@ -91,11 +98,12 @@ export function createConsentAutosave(
     flush,
     close() {
       closed = true;
-      if (latest === stored) return Promise.resolve();
+      if (latest === stored || latest === discarded) return Promise.resolve();
       // The newest edits are already on their way; asking again would save them twice.
       if (running && latest === sending) return running;
       return flush();
     },
+    discardRefused() { discarded = refused; },
     stop() { stopped = true; timers.clearTimeout({ handle: timer }); },
   };
 }

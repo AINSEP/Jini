@@ -1,6 +1,6 @@
 import { withoutUndefined } from '@jini-ai/core/records';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BEFORE_LINK_NAVIGATION_EVENT } from '../../browser/navigation.js';
+import { BEFORE_LINK_NAVIGATION_EVENT, type BeforeLinkNavigationEvent } from '../../browser/navigation.js';
 import type { AdminKitHooks } from '../../react/kit.js';
 import type { ConsentFieldProblem, ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
 
@@ -41,6 +41,8 @@ export interface ConsentPageController {
   publishedCount: number;
   publish(): Promise<void>;
   reload(): void;
+  /** The person agreed to leave without the edits the last save refused, so leaving does not send them again. */
+  discardRefused?(): void;
 }
 
 /** Tells the operator that the save made while leaving the screen failed; the page itself is gone by then. */
@@ -83,7 +85,7 @@ export function useConsentPage({ port, t, errors }: { port: ConsentRevisionsPort
   return {
     loadError, editor: snapshot?.editor ?? null, value, onChange, problems, saveState, saveError, unsaved: !settled,
     draftId: heads.draftId, hasUnpublished, everPublished: heads.publishedId !== null, liveEnabled, canPublish, publishing, publishError, publishedCount,
-    publish, reload: () => setLoadNonce(nonce => nonce + 1),
+    publish, reload: () => setLoadNonce(nonce => nonce + 1), discardRefused: () => autosave.current?.discardRefused(),
   };
 }
 
@@ -131,11 +133,14 @@ function useConsentDraftLoad(
   { loadInputs, setLoadError, port, currentLoadNonce, loadNonce, valueRef, setSnapshot, setValue, setHeads, setLiveEnabled, setProblems, setSaveState, setSettled, setSaveError, setPublishError, autosave }:
     Pick<ReturnType<typeof useConsentEditorState>, "loadInputs" | "setLoadError" | "currentLoadNonce" | "loadNonce" | "valueRef" | "setSnapshot" | "setValue" | "setHeads" | "setLiveEnabled" | "setProblems" | "setSaveState" | "setSettled" | "setSaveError" | "setPublishError" | "autosave"> & Pick<Parameters<typeof useConsentPage>[0], "port">
 ) {
+  const closing = useRef<Promise<void> | null>(null);
   useEffect(() => {
     const { t, errors, delayMs, timers } = loadInputs.current;
     let alive = true;
     setLoadError(null);
-    port.get().then(loaded => {
+    const read = () => port.get();
+    // A reload reads only after the save it may have set off has settled, so it never shows older settings.
+    (closing.current ? closing.current.then(read, read) : read()).then(loaded => {
       if (!alive || currentLoadNonce.current !== loadNonce) return;
       const draftId = loaded.draft?.id ?? null;
       valueRef.current = loaded.draft?.config ?? loaded.effective;
@@ -165,7 +170,7 @@ function useConsentDraftLoad(
       } }, withoutUndefined({ source: { delayMs, ...(timers ? { timers } : {}) } }));
     }, error => { if (alive && currentLoadNonce.current === loadNonce) setLoadError(errors.describe({ error, fallback: t("Couldn't load cookie consent.") })); });
     // Leaving (or loading another port) saves what is still waiting; a conflict has already stopped it.
-    return () => { alive = false; void autosave.current?.close(); };
+    return () => { alive = false; closing.current = autosave.current?.close() ?? null; };
   }, [port, loadNonce]); // Reload restarts the load; t/errors/delay/timers must not reset a draft.
 }
 
@@ -204,14 +209,21 @@ function useConsentEditorState(
  * anything is unsaved. A link inside the admin asks only when the last save was refused: otherwise
  * leaving finishes the save by itself. */
 export function useConsentLeaveGuard(
-  { page, t, useDirtyGuard }: { page: Pick<ConsentPageController, 'unsaved' | 'saveState'>; t: Translate; useDirtyGuard: AdminKitHooks['useDirtyGuard'] },
+  { page, t, useDirtyGuard }: { page: Pick<ConsentPageController, 'unsaved' | 'saveState' | 'discardRefused'>; t: Translate; useDirtyGuard: AdminKitHooks['useDirtyGuard'] },
   { host = window }: { host?: Window } = {},
 ): void {
   const { confirmLeave } = useDirtyGuard({ current: page.unsaved === true, original: false }, { translate: t, host });
   const refused = page.saveState === 'error' || page.saveState === 'conflict';
+  const discardRefused = useRef(page.discardRefused);
+  discardRefused.current = page.discardRefused;
   useLayoutEffect(() => {
     if (!refused) return undefined;
-    const onBefore = (event: Event) => { if (!confirmLeave()) event.preventDefault(); };
+    const onBefore = (event: BeforeLinkNavigationEvent) => {
+      // Another tab of this screen keeps the page and its edits, so there is nothing to leave.
+      if (event.samePath) return;
+      if (confirmLeave()) discardRefused.current?.();
+      else event.preventDefault();
+    };
     host.addEventListener(BEFORE_LINK_NAVIGATION_EVENT, onBefore);
     return () => host.removeEventListener(BEFORE_LINK_NAVIGATION_EVENT, onBefore);
   }, [confirmLeave, host, refused]);

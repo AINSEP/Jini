@@ -16,6 +16,7 @@ revision; the live site changes only on Publish.
   `RulesFields`, `PreviewFrame`, `previewDesktopWidth` and `previewScale`.
 - Optional `CookieConsentProps.onLeaveSaveFailed({ message })`: leaving the page saves any waiting edit; if that
   save fails the page is already gone, so the host shows the message (the browser's own alert when omitted).
+  Edits whose save was refused are not sent again after the person agrees to leave without them.
 - An `<AdminKitProvider>` above the page (kit `TabBar`, kit theme `defaultAdminTheme.light`).
 - The stylesheet `consent-settings.css` (`jini-consent-*` classes, admin tokens only), loaded by the host It reads its paint as `--jini-admin-*` custom properties (`space-1..5`, `border`, `border-strong`, `fg`, `fg-2`, `muted`, `text-xs/sm/base`, `primary`, `focus-ring`, `danger`, `font-ui`, `font-mono`, `r-sm`, `r-md`, `surface`, `surface-2`, `accent-text`), each falling back to the shared `--jini-*` token; a host with its own theme names maps them on the elements the sheet styles.
 - Host CSS for the shared shapes the page renders — `jini-page-header|header-text|kicker|title|description|actions`,

@@ -106,7 +106,7 @@ The same example can import from `/core`. For entities, supply backend-scoped po
 
 The first four, `NAVIGATION_EVENT = 'jini:admin-navigate'`, and `BEFORE_LINK_NAVIGATION_EVENT = 'jini:admin-before-link-navigate'` are on `/browser`. The factory is on `/browser` and `/browser/shell-navigation`; pass a live location object matching the supplied window.
 
-Internal-link navigation dispatches the cancelable preflight before changing history when the pathname or search changes. Canceling leaves history unchanged and emits no navigation notification. Hash-only changes and ordinary programmatic navigation skip the preflight; browser Back and Forward are outside this guard.
+Internal-link navigation dispatches the cancelable preflight before changing history when the pathname or search changes. Canceling leaves history unchanged and emits no navigation notification. The event's `samePath` is true when the link changes only the query of the current route, such as a tab of the same screen. Hash-only changes and ordinary programmatic navigation skip the preflight; browser Back and Forward are outside this guard.
 
 ```ts
 import { subscribeToRoute, navigate } from '@jini-ai/admin/browser';
