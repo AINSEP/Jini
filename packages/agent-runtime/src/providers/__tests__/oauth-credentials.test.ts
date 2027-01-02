@@ -137,7 +137,15 @@ describe('resolveOAuthBearer', () => {
       refreshToken: 'rt-1',
     } });
     const fetchMock = vi.fn().mockRejectedValue(new Error('network down'));
+    const before = await getStoredOAuthToken({ dataDir, fileName: FILE_NAME });
     await expect(resolveOAuthBearer({ config: config, tokenFileName: FILE_NAME, dataDir: dataDir }, { fetchImpl: fetchMock })).resolves.toBeNull();
+    expect(await getStoredOAuthToken({ dataDir, fileName: FILE_NAME })).toEqual(before);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ access_token: 'recovered', token_type: 'Bearer' })));
+    await expect(resolveOAuthBearer({ config, tokenFileName: FILE_NAME, dataDir }, { fetchImpl: fetchMock }))
+      .resolves.toEqual({ accessToken: 'recovered', source: 'refreshed' });
+    expect(await getStoredOAuthToken({ dataDir, fileName: FILE_NAME })).toMatchObject({
+      accessToken: 'recovered', refreshToken: 'rt-1',
+    });
   });
 
   it('defaults fetchImpl to the global fetch when not supplied', async () => {
