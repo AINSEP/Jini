@@ -150,7 +150,7 @@ function sample(input: ResourceSampleRecord, protect: ProtectId): ResourceSample
 
 function details(input: TraceErrorRecord['details'], protect: ProtectId): TraceErrorRecord['details'] {
   // Free-form details are handled by the text redactor. Structured guard data shares the same IDs.
-  if (input === undefined || typeof input === 'string') return input;
+  if (input === undefined || typeof input === 'string' || !('samples' in input)) return input;
   return {
     samples: input.samples.map(reading => sample(reading, protect)),
     holders: { ...input.holders, openChatId: optionalId(protect, 'openChatId', input.holders.openChatId) },

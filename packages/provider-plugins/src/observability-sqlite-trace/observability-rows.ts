@@ -4,6 +4,7 @@ import { ERROR_KEY, SPAN_KEY, remove, update, upsert, type Statement } from './s
 
 /** Evidence text is bounded like a stack: a guard's samples must fit one row, not grow the file. */
 const MAX_DETAILS_CHARS = 16_384;
+const MAX_STDERR_CHARS = 2_048;
 const GUARD_ID_FIELDS: ReadonlySet<string> = new Set(['traceId', 'runId', 'turnId', 'openChatId']);
 
 interface RowSettings {
@@ -58,7 +59,8 @@ function errorDetails(input: TraceErrorRecord, masked: Masked): string | null {
     if (typeof value !== 'string') return value;
     // Structured guard identifiers have already passed admission. Preserve their joins.
     if (GUARD_ID_FIELDS.has(key) && isTracePseudonym(value)) return value;
-    return masked(value);
+    // The end of stderr names the failure. Mask all of it before cutting, so a cut cannot expose a secret.
+    return key === 'stderr' ? masked(value).slice(-MAX_STDERR_CHARS) : masked(value);
   });
   if (json.length <= MAX_DETAILS_CHARS) return json;
   shortened.add(input);

@@ -1,7 +1,7 @@
 /** @file Wraps the recording port so that what is saved is also offered for export. The store sees
  * exactly what it saw before; the export record is built from the closed field lists. */
 import {
-  leavesNoRecord, requestDatabaseWork, traceIdsFromTraceparent, type ErrorReport, type FinishedOperation, type ObservabilityPort, type TraceIds, type TrackerScope,
+  leavesNoRecord, requestDatabaseWork, requestFailed, traceIdsFromTraceparent, type ErrorReport, type FinishedOperation, type ObservabilityPort, type TraceIds, type TrackerScope,
 } from '@jini-ai/core/contracts/observability';
 import type { AiExportFields } from '@jini-ai/core/contracts/observability-module';
 import { exportSafeRequestName } from '@jini-ai/core/redaction';
@@ -79,11 +79,11 @@ const method = (value: string): string | undefined => (/^[A-Z]{1,16}$/.test(valu
 function requestPort(port: ObservabilityPort, sink: ExportSink): Wrapped['trackRequest'] {
   return (input, options) => {
     const tracker = port.trackRequest(input, options);
-    const span = exported({ port, sink, tracker, skip: leavesNoRecord, settle: ({ statusCode, routePattern, attributes, failed }) => ({
+    const span = exported({ port, sink, tracker, skip: leavesNoRecord, settle: ({ statusCode, routePattern, attributes, failed, outcome }) => ({
       ...requestDatabaseWork({ ...attributes }),
       operation: 'http.request',
       name: [method(input.method), safeRoute(routePattern)].filter(Boolean).join(' ') || 'http.request',
-      outcome: String(Number(statusCode)), failed: failed === true || statusCode >= 400, errorCode: null,
+      outcome: safeName(outcome) ?? String(Number(statusCode)), failed: requestFailed({ failed, statusCode }), errorCode: null,
     }) });
     return { ...(tracker.requestId === undefined ? {} : { requestId: tracker.requestId }), run: span.run, end: span.end };
   };

@@ -1,3 +1,4 @@
+import { programOutcome, type ProgramOutcome } from "@jini-ai/core/errors/group";
 import { redactSecrets, type SecretRedactionPattern } from "@jini-ai/core/redaction";
 
 export interface ErrorRedactionOptions {
@@ -28,8 +29,8 @@ function mask(value: unknown, options: ErrorRedactionOptions): string | undefine
   return typeof value === "string" ? redact(value, options) : undefined;
 }
 
-/** The reporter's error shape. Custom fields are omitted on the error and every linked error. */
-interface ReporterError extends Error {
+/** The reporter's error shape. Other custom fields are omitted on the error and every linked error. */
+interface ReporterError extends Error, ProgramOutcome {
   readonly code?: string | number;
   readonly cause?: ReporterError;
   readonly errors?: readonly ReporterError[];
@@ -94,6 +95,10 @@ function copyError(error: object, depth: number, walk: Walk): ReporterError {
   if (safeStack === undefined) delete copy.stack;
   else copy.stack = safeStack;
   if (safeCode !== undefined) Object.defineProperty(copy, "code", { value: safeCode });
+  const { stderr, ...exit } = programOutcome({ error });
+  for (const [field, value] of Object.entries({ ...exit, stderr: mask(stderr, walk.options) })) {
+    if (value !== undefined) Object.defineProperty(copy, field, { value });
+  }
   const safeCause = visit(cause, depth + 1, walk);
   if (safeCause !== undefined) Object.defineProperty(copy, "cause", { value: safeCause });
   return copy;
@@ -126,8 +131,8 @@ function visitObject(error: object, depth: number, walk: Walk): ReporterError | 
  * `exactSecrets` (e.g. the credential a failing call used) are blanked even without a known shape;
  * `extraPatterns` are host-owned credential shapes (a product's own key format) Jini cannot know.
  * Causes and aggregate members are masked too, within fixed bounds; an error that links any is
- * always copied. The name, message, stack, code and linked errors form the reporter's shape.
- * Custom fields are left out of the root and linked errors.
+ * always copied. The name, message, stack, code, linked errors and a failed program's stderr, exit
+ * code and signal form the reporter's shape. Other custom fields are left out of the root and linked errors.
  * Use `safeErrorSummary` for a bounded projection of an arbitrary thrown value.
  * @complexity O(n) in message + stack length.
  */

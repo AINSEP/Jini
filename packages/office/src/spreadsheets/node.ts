@@ -1,5 +1,5 @@
 import { OfficeError } from '../core/errors.js';
-import { checkCoordinates, checkLimit, checkWorksheets } from './limits.js';
+import { checkCoordinates, checkLimit, checkWorksheets, limitsWorksheets } from './limits.js';
 import type { SheetCodec, SheetEdit, Worksheet } from './ports.js';
 import { encodeResult, exportCsv, readCsv, saveCsv } from './csv.js';
 import { exportXlsx, importXlsx, readXlsx, saveXlsx, type WorkbookFileProcessor } from './xlsx.js';
@@ -52,8 +52,11 @@ async function saveCopy(input: Parameters<SheetCodec['save']>[0], processor: Wor
   const limits = input.limits ?? {};
   checkLimit(limits, 'fileBytes', input.bytes.byteLength);
   if (input.format === 'csv') {
-    checkLimit(limits, 'tabs', 1);
-    const bytes = input.edits.length ? saveCsv(input, processor.detectCsvDelimiter) : input.bytes;
+    if (!input.edits.length) {
+      if (limitsWorksheets(limits)) checkWorksheets(limits, [readCsv(input, processor.detectCsvDelimiter)]);
+      return input.bytes;
+    }
+    const bytes = saveCsv(input, processor.detectCsvDelimiter);
     checkLimit(limits, 'fileBytes', bytes.byteLength);
     return bytes;
   }

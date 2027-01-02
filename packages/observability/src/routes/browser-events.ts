@@ -26,7 +26,7 @@ export interface BrowserErrorContext { operation: string; attributes: OperationA
 export type TimedBrowserEvent =
   | { type: 'operation'; input: { name: string; attributes: OperationAttributes; traceparent?: string }; outcome: { outcome: string; failed: boolean; attributes: OperationAttributes } }
   | { type: 'finished'; input: { kind: string; name: string; attributes: OperationAttributes; traceparent?: string }; outcome: { outcome: string; failed: boolean } }
-  | { type: 'request'; input: { method: string; path: string }; outcome: { statusCode: number; routePattern: string; failed?: boolean }; requestId?: string }
+  | { type: 'request'; input: { method: string; path: string }; outcome: { statusCode: number; routePattern: string; failed?: boolean; outcome?: string }; requestId?: string }
   | { type: 'db'; input: { system: string }; outcome: { operation: string; table?: string; error?: string } }
   | { type: 'outbound'; input: { method: string; url: string }; spanContext?: TraceIds; outcome: { statusCode?: number; error?: string; reason?: string } }
   | { type: 'agent'; input: { runId: string }; options: { traceparent?: string; agentName?: string };
@@ -149,7 +149,7 @@ function eventShapes(now: () => number, attributes: Check<OperationAttributes>, 
     }),
     request: shape({
       input: fields({ method: label, path: routeName }),
-      outcome: fields({ statusCode: finite, routePattern: routeName, failed: optional(flag) }), requestId: maybeLabel, timing: maybeTiming,
+      outcome: fields({ statusCode: finite, routePattern: routeName, failed: optional(flag), outcome: maybeLabel }), requestId: maybeLabel, timing: maybeTiming,
     }),
     db: shape({ input: fields({ system: label }), outcome: fields({ operation: label, table: maybeLabel, error: maybeLabel }), timing: maybeTiming }),
     outbound: shape({ input: fields({ method: label, url: label }), spanContext, outcome: fields({ statusCode: maybeNumber, error: maybeLabel, reason: optional(cleanText(96)) }), timing: maybeTiming }),

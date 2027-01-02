@@ -1,7 +1,7 @@
 /** @file Gives accepted browser events to the recording ports. A timed event is stored as finished
  * work, with names and attributes that match a server-side tracker's, so both group together. */
 import {
-  recordFinishedOperation, type AgentRunStatus, type ErrorOrigin, type FinishedOperation, type ObservabilityPort,
+  recordFinishedOperation, requestFailed, type AgentRunStatus, type ErrorOrigin, type FinishedOperation, type ObservabilityPort,
   type OperationAttributes, type readTestRunHeaders,
 } from '@jini-ai/core/contracts/observability';
 import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
@@ -51,7 +51,7 @@ function target(url: string): Entries {
 
 function request({ input, outcome, requestId }: TimedOf<'request'>): Work {
   const { statusCode, routePattern } = outcome;
-  return { kind: 'http.request', name: `${input.method} ${routePattern}`, outcome: String(statusCode), failed: outcome.failed === true || statusCode >= 400,
+  return { kind: 'http.request', name: `${input.method} ${routePattern}`, outcome: outcome.outcome ?? String(statusCode), failed: requestFailed(outcome),
     attributes: defined({ 'http.method': input.method, 'http.route': routePattern, 'http.status_code': statusCode, 'http.request_id': requestId }) };
 }
 

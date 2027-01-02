@@ -52,6 +52,22 @@ function openOf({ db }: ReturnType<typeof recordingDatabase>) {
   return vi.fn(async (_required: { path: string }) => db);
 }
 
+const SAVED_TAGS = 'app, scenario, "commit"';
+
+/** A store on a real in-memory database, so a test reads what was saved and not what was sent. */
+function openSaved(options: Partial<Parameters<typeof createSqliteTraceStore>[0]> = {}) {
+  const memory = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ open: () => memory.db, path: ':memory:', tags, ...options });
+  return {
+    store,
+    async rows(sql: string) {
+      await store.flush({});
+      return memory.sqlite.prepare(sql).all();
+    },
+    async [Symbol.asyncDispose]() { await store.close({}); memory[Symbol.dispose](); },
+  };
+}
+
 describe('sqlite trace store', () => {
   it('opens the configured file lazily, migrates it once and closes it once', async () => {
     const fake = recordingDatabase({});
@@ -72,30 +88,45 @@ describe('sqlite trace store', () => {
     expect(fake.closed()).toBe(1);
   });
 
-  it('writes each event into its own table with the tag columns', async () => {
-    const fake = recordingDatabase({});
-    const store = createSqliteTraceStore({ open: openOf(fake), path: 'trace.sqlite', tags });
+  it('saves each event in its own table with the tag columns', async () => {
+    await using saved = openSaved();
+    const { store } = saved;
     store.recordAiTrace({ event: runStarted({}) });
     store.recordAiTrace({ event: { kind: 'model_turn', traceId: 't1', turnId: 'turn1', index: 0, startedAt: 1, endedAt: 2, model: 'm', input: null, output: null, reasoning: null, usage: null, costUsd: null, costSource: null, ttftMs: null, stopReason: null, error: null } });
-    store.recordAiTrace({ event: { kind: 'tool_call', traceId: 't1', toolCallId: 'call1', turnId: 'turn1', name: 'read_page', input: null, output: null, isError: false, errorClass: null, startedAt: 1, endedAt: 2 } });
-    await store.flush({});
-    const runs = fake.writes().find(entry => entry.sql.includes('INSERT INTO "runs"'));
-    const turns = fake.writes().find(entry => entry.sql.includes('INSERT INTO "turns"'));
-    const tools = fake.writes().find(entry => entry.sql.includes('INSERT INTO "tool_calls"'));
-    expect(runs?.params).toEqual(expect.arrayContaining(['jini', 'checkout', 'abc123']));
-    expect(turns?.sql).toContain('ON CONFLICT');
-    expect(tools?.params).toEqual(expect.arrayContaining(['read_page']));
+    const call = { kind: 'tool_call', traceId: 't1', toolCallId: 'call1', turnId: 'turn1', name: 'read_page', input: null, output: null, isError: false, errorClass: null, startedAt: 1, endedAt: 2 } as const;
+    store.recordAiTrace({ event: { ...call, endedAt: null } });
+    store.recordAiTrace({ event: call });
+    expect(await saved.rows(`SELECT ${SAVED_TAGS}, trace_id, run_id, agent_id, provider, model, started_at, ended_at FROM runs`)).toEqual([
+      { ...tags, trace_id: 't1', run_id: 'r1', agent_id: 'agent-one', provider: 'provider-one', model: 'm', started_at: 1, ended_at: null },
+    ]);
+    expect(await saved.rows(`SELECT ${SAVED_TAGS}, trace_id, turn_id, turn_index, started_at, ended_at FROM turns`)).toEqual([
+      { ...tags, trace_id: 't1', turn_id: 'turn1', turn_index: 0, started_at: 1, ended_at: 2 },
+    ]);
+    // The second event about one call completes its row.
+    expect(await saved.rows(`SELECT ${SAVED_TAGS}, trace_id, turn_id, tool_call_id, name, is_error, ended_at FROM tool_calls`)).toEqual([
+      { ...tags, trace_id: 't1', turn_id: 'turn1', tool_call_id: 'call1', name: 'read_page', is_error: 0, ended_at: 2 },
+    ]);
   });
 
   it('redacts secrets before storing text', async () => {
-    const secret = 'sk-test-abcdefghijklmnopqrstuvwxyz';
-    const fake = recordingDatabase({});
-    const store = createSqliteTraceStore({ open: openOf(fake), path: 'trace.sqlite', tags, capture: 'full' });
-    store.recordAiTrace({ event: runStarted({ input: { chars: secret.length, text: `key ${secret}` } }) });
-    await store.flush({});
-    const written = JSON.stringify(fake.writes());
-    expect(written).not.toContain(secret);
-    expect(written).toContain('[REDACTED:');
+    // Assembled here, so that no key shape stands in the source.
+    const secret = ['sk', 'test', 'abcdefghijklmnopqrstuvwxyz'].join('-');
+    await using saved = openSaved({ capture: 'full' });
+    saved.store.recordAiTrace({ event: runStarted({ input: { chars: secret.length, text: `key ${secret}` } }) });
+    const [row] = await saved.rows('SELECT * FROM runs');
+    expect(row?.input_text).toMatch(/^key \[REDACTED:[^\]]+\]$/);
+    expect(JSON.stringify(row)).not.toContain(secret);
+  });
+
+  it('saves a provider attempt the run got past as recovered, and the last one as failed', async () => {
+    await using saved = openSaved();
+    saved.store.recordAiTrace({ event: runStarted({}) });
+    saved.store.recordAiTrace({ event: { kind: 'run_finished', traceId: 't1', at: 9, outcome: 'failed', error: null,
+      totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null },
+      attempts: [{ attempt: 1, at: 3, code: 'RATE_LIMITED', recovered: true }, { attempt: 2, at: 8, code: 'OVERLOADED', recovered: false }] } });
+    expect(await saved.rows("SELECT failed, outcome, started_at FROM spans WHERE name = 'provider.attempt' ORDER BY started_at")).toEqual([
+      { failed: 0, outcome: 'recovered', started_at: 3 }, { failed: 1, outcome: 'failed', started_at: 8 },
+    ]);
   });
 
   it('contains a failing write and reports it once', async () => {
@@ -109,11 +140,9 @@ describe('sqlite trace store', () => {
   });
 
   it.each([['metadata', 17], ['off', null]] as const)('applies %s capture to events recorded directly', async (capture, chars) => {
-    const fake = recordingDatabase({});
-    const store = createSqliteTraceStore({ open: openOf(fake), path: 'trace.sqlite', tags, capture });
-    store.recordAiTrace({ event: runStarted({ input: { chars: 17, text: 'private user text' } }) });
-    await store.close({});
-    expect(fake.writes()[0]?.params.slice(10, 12)).toEqual([chars, null]);
+    await using saved = openSaved({ capture });
+    saved.store.recordAiTrace({ event: runStarted({ input: { chars: 17, text: 'private user text' } }) });
+    expect(await saved.rows('SELECT input_chars, input_text FROM runs')).toEqual([{ input_chars: chars, input_text: null }]);
   });
 
   it('closes an incompatible connection and retries opening on the next write', async () => {
@@ -148,45 +177,58 @@ describe('sqlite trace store', () => {
 });
 
 describe('sqlite trace observability port', () => {
-  it('records one span per signal and errors under their own table', async () => {
-    const fake = recordingDatabase({});
-    const store = createSqliteTraceStore({ open: openOf(fake), path: 'trace.sqlite', tags });
+  it('saves one span per signal and errors under their own table', async () => {
+    await using saved = openSaved({ errorText: 'redacted' });
     let next = 0;
     let now = 1_000;
-    const port = createSqliteTraceObservabilityPort({ store }, { now: () => now, mintId: ({ bytes }) => (++next).toString(16).padStart(bytes * 2, '0') });
+    const port = createSqliteTraceObservabilityPort({ store: saved.store }, { now: () => now, mintId: ({ bytes }) => (++next).toString(16).padStart(bytes * 2, '0') });
     port.trackRequest({ method: 'GET', path: '/api/thing' }).end({ statusCode: 200, routePattern: '/api/thing' });
     const query = port.trackDbQuery({ system: 'sqlite' });
     now += 51;
     query.end({ operation: 'select', table: 'posts' });
     port.trackOperation({ name: 'tool.call' }).end({ outcome: 'completed', failed: false });
     port.reportError({ error: new Error('boom'), context: { operation: 'tool.call' } });
-    await store.flush({});
-    const spans = fake.writes().filter(entry => entry.sql.startsWith('INSERT INTO "spans"'));
-    expect(spans).toHaveLength(3);
-    expect(spans[0]?.params).toEqual(expect.arrayContaining(['http.request', 'GET']));
-    expect(spans[1]?.params).toEqual(expect.arrayContaining(['db.query']));
-    const errors = fake.writes().filter(entry => entry.sql.startsWith('INSERT INTO "errors"'));
-    expect(errors[0]?.params).toEqual(expect.arrayContaining(['tool.call', 'boom']));
+    expect(await saved.rows('SELECT kind, name, outcome, failed, started_at, ended_at FROM spans ORDER BY rowid')).toEqual([
+      { kind: 'http.request', name: 'GET /api/thing', outcome: '200', failed: 0, started_at: 1_000, ended_at: 1_000 },
+      { kind: 'db.query', name: 'db', outcome: 'select', failed: 0, started_at: 1_000, ended_at: 1_051 },
+      { kind: 'operation', name: 'tool.call', outcome: 'completed', failed: 0, started_at: 1_051, ended_at: 1_051 },
+    ]);
+    expect(await saved.rows('SELECT operation, message, occurred_at FROM errors')).toEqual([{ operation: 'tool.call', message: 'boom', occurred_at: 1_051 }]);
     expect(port.supportsMetric).toBe(false);
   });
 
+  it('saves the caller\'s verdict on a request before its status, with its own outcome label', async () => {
+    await using saved = openSaved();
+    const port = createSqliteTraceObservabilityPort({ store: saved.store });
+    const request = (route: string, outcome: Omit<Parameters<ReturnType<typeof port.trackRequest>['end']>[0], 'routePattern'>) =>
+      port.trackRequest({ method: 'GET', path: route }).end({ routePattern: route, ...outcome });
+    request('/broke-off', { statusCode: 200, failed: true, outcome: 'stream_aborted' });
+    // Work that failed is kept even when its route asked to leave no row.
+    request('/quiet-failure', { statusCode: 200, failed: true, quietWhenFast: true });
+    request('/expected-miss', { statusCode: 404, failed: false });
+    request('/miss', { statusCode: 404 });
+    request('/typed-label', { statusCode: 200, outcome: 'what somebody typed' });
+    expect(await saved.rows(`SELECT name, outcome, failed, json_extract(attributes, '$."http.status_code"') AS status FROM spans ORDER BY rowid`)).toEqual([
+      { name: 'GET /broke-off', outcome: 'stream_aborted', failed: 1, status: 200 },
+      { name: 'GET /quiet-failure', outcome: '200', failed: 1, status: 200 },
+      { name: 'GET /expected-miss', outcome: '404', failed: 0, status: 404 },
+      { name: 'GET /miss', outcome: '404', failed: 1, status: 404 },
+      { name: 'GET /typed-label', outcome: '200', failed: 0, status: 200 },
+    ]);
+  });
+
   it('preserves span attributes and links nested work to the active span', async () => {
-    const fake = recordingDatabase({});
-    const store = createSqliteTraceStore({ open: openOf(fake), path: 'trace.sqlite', tags });
-    let next = 0;
-    const port = createSqliteTraceObservabilityPort({ store }, { now: () => 1000, mintId: ({ bytes }) => (++next).toString(16).padStart(bytes * 2, '0') });
+    await using saved = openSaved();
+    const port = createSqliteTraceObservabilityPort({ store: saved.store });
     const parent = port.trackOperation({ name: 'workspace.read', attributes: { 'workspace.id': 'one' } });
     const child = parent.run(() => port.trackOperation({ name: 'document.read' }));
-    const parentSpanId = parent.traceIds?.()?.spanId;
-    expect(parentSpanId).toBe('0000000000000002');
-    expect(child.traceIds?.()?.traceId).toBe(parent.traceIds?.()?.traceId);
+    child.end({ outcome: 'completed', failed: false });
     parent.end({ outcome: 'completed', failed: false, attributes: { 'document.count': 1 } });
-    await store.close({});
-
-    const spans = fake.writes().filter(entry => entry.sql.startsWith('INSERT INTO "spans"'));
-    expect(spans[1]?.params[5]).toBe(parentSpanId);
-    const finish = fake.writes().find(entry => entry.sql.startsWith('UPDATE "spans"'));
-    expect(finish?.params).toContain('{"workspace.id":"one","document.count":1}');
+    const { traceId, spanId } = parent.traceIds!()!;
+    expect(await saved.rows('SELECT name, trace_id, parent_span_id, attributes FROM spans ORDER BY rowid')).toEqual([
+      { name: 'workspace.read', trace_id: traceId, parent_span_id: null, attributes: '{"workspace.id":"one","document.count":1}' },
+      { name: 'document.read', trace_id: traceId, parent_span_id: spanId, attributes: '{}' },
+    ]);
   });
 });
 

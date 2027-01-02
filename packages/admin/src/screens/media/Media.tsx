@@ -221,7 +221,7 @@ export function Media(props: MediaProps, _optional = {}) {
   return <MediaLoaded props={props} controller={controller} media={media} activeTab={activeTab} setActiveTab={setActiveTab} providerCatalog={providerCatalog} notFound={notFound} viewerTimeZone={viewerTimeZone} />;
 }
 
-function MediaLoaded({ props, controller, media, activeTab, setActiveTab, providerCatalog, notFound, viewerTimeZone }: { props: MediaProps; controller: MediaController; media: AdminMedia[]; activeTab: MediaTabId; setActiveTab: MediaTabsController["setActiveTab"]; providerCatalog: ReturnType<MediaProps["hooks"]["useMediaProviderCatalogHook"]>; notFound: boolean; viewerTimeZone: string }, _optional = {}) {
+function MediaLoaded({ props, controller, media, activeTab, setActiveTab, providerCatalog, notFound, viewerTimeZone }: { props: MediaProps; controller: MediaController; media: AdminMedia[]; activeTab: MediaTabId; setActiveTab: MediaTabsController["setActiveTab"]; providerCatalog: ReturnType<MediaProps["hooks"]["useMediaProviderCatalogHook"]>; notFound: boolean; viewerTimeZone: string }) {
   const { kit, deps, hooks } = props;
   const { ExternalProvidersPanel } = kit;
   const { t } = controller;
@@ -248,7 +248,7 @@ function MediaLoaded({ props, controller, media, activeTab, setActiveTab, provid
   return <MediaGridContent props={props} controller={controller} media={media} activeTab={activeTab} setActiveTab={setActiveTab} tabCounts={tabCounts} notFound={notFound} viewerTimeZone={viewerTimeZone} />;
 }
 
-function MediaGridContent({ props, controller, media, activeTab, setActiveTab, tabCounts, notFound, viewerTimeZone }: { props: MediaProps; controller: MediaController; media: AdminMedia[]; activeTab: MediaContentTabId; setActiveTab: MediaTabsController["setActiveTab"]; tabCounts: Partial<Record<MediaTabId, number>>; notFound: boolean; viewerTimeZone: string }, _optional = {}) {
+function MediaGridContent({ props, controller, media, activeTab, setActiveTab, tabCounts, notFound, viewerTimeZone }: { props: MediaProps; controller: MediaController; media: AdminMedia[]; activeTab: MediaContentTabId; setActiveTab: MediaTabsController["setActiveTab"]; tabCounts: Partial<Record<MediaTabId, number>>; notFound: boolean; viewerTimeZone: string }) {
   const { deps, kit, hooks } = props;
   const { t } = controller;
   // Rows already arrive in the server's tab order; a single page cannot be sorted globally here.

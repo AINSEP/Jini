@@ -297,6 +297,31 @@ it("a throw overrides earlier operation, request and agent success while explici
   ]);
 });
 
+it("reports a throw after every outcome except an explicit cancellation", async () => {
+  const reports: string[] = [];
+  const tracker = createTracker({ observability: { ...createNoopObservabilityPort({}),
+    reportError(report) { reports.push(report.context.operation); },
+    trackOperation: () => ({ run: fn => fn(), end() {} }), trackAgentRun: () => ({ run: fn => fn(), end() {} }),
+  } });
+  const operation = (name: string, outcome?: { outcome: string; failed: boolean }) => expect(tracker.trace({ name, run: span => {
+    if (outcome) span.setOutcome(outcome);
+    throw new Error(name);
+  } })).rejects.toThrow(name);
+  const agent = (name: string, status: "canceled" | "interrupted") => expect(tracker.trace({ name, run: span => {
+    span.setOutcome({ status });
+    throw new Error(name);
+  } }, { agent: { runId: name } })).rejects.toThrow(name);
+  await operation("cancelled", { outcome: "cancelled", failed: false });
+  await operation("canceled", { outcome: "canceled", failed: false });
+  await agent("agent canceled", "canceled");
+  expect(reports).toEqual([]);
+  await operation("no outcome");
+  await operation("after success", { outcome: "completed", failed: false });
+  await operation("failed to cancel", { outcome: "canceled", failed: true });
+  await agent("agent interrupted", "interrupted");
+  expect(reports).toEqual(["no outcome", "after success", "failed to cancel", "agent interrupted"]);
+});
+
 it("a throw keeps an earlier explicit failure or interruption instead of flattening it to a generic error", async () => {
   const outcomes: unknown[] = [];
   const recordEnd = () => ({ run: <T>(fn: () => T) => fn(), end: (value: unknown) => { outcomes.push(value); } });

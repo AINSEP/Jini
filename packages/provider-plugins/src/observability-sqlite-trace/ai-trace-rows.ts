@@ -231,7 +231,7 @@ export function attemptStatements(event: AiTraceRunFinished, settings: AiTraceRo
     settings, input: {
       spanId: event.traceId + ':attempt:' + attempt, traceId: event.traceId, parentSpanId: null,
       kind: 'operation', name: 'provider.attempt', startedAt: whole(at),
-      completion: { endedAt: whole(at), failed: true, outcome: 'failed' },
+      completion: { endedAt: whole(at), failed: !recovered, outcome: recovered ? 'recovered' : 'failed' },
       attributes: { attempt, code, recovered: Number(recovered) },
     },
   }));

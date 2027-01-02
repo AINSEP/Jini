@@ -3,7 +3,7 @@ import type { ICellData, IRange, IStyleData, IWorkbookData, IWorksheetData } fro
 import { checkCoordinates } from './limits.js';
 import { assertVisible, nonOverlappingMerges } from './merges.js';
 import type { Worksheet as Sheet } from './ports.js';
-import { fromGridStyle, remainingStyle, toGridStyle } from './xlsx-style.js';
+import { excelColor, fromGridStyle, remainingStyle, toGridStyle } from './xlsx-style.js';
 
 type Grid = Partial<IWorkbookData>;
 type Tab = Partial<IWorksheetData>;
@@ -64,11 +64,18 @@ function tabState(tab: Tab, sheet: Worksheet) {
 function applyTabState(tab: Tab, sheet: Worksheet) {
   // Older captures can omit visibility. Keep the template state unless the grid supplies a flag.
   if (tab.hidden != null) sheet.state = xlsxVisibility[tab.hidden] ?? 'visible';
-  if (tab.tabColor) sheet.properties.tabColor = { argb: `FF${tab.tabColor.slice(1).toUpperCase()}` };
-  else delete (sheet.properties as Partial<Worksheet['properties']>).tabColor;
+  const color = tab.tabColor ? excelColor({ rgb: tab.tabColor }) : undefined;
+  if (color) {
+    sheet.properties.tabColor = color;
+    return;
+  }
+  // The grid never showed a theme or indexed color, so nobody can have cleared it there.
+  if (sheet.properties.tabColor?.argb) delete (sheet.properties as Partial<Worksheet['properties']>).tabColor;
 }
 
 export function importSizes(grid: Grid, workbook: Workbook) {
+  // Older grids and ones first captured on screen do not know the file's merges and sizes.
+  grid.custom = { ...grid.custom, xlsxSizes: 1 };
   for (const [index, id] of (grid.sheetOrder ?? []).entries()) {
     const sheet = workbook.worksheets[index];
     const tab = grid.sheets?.[id];
@@ -220,17 +227,52 @@ function applyStyles(grid: Grid, tab: Tab, sheet: Worksheet, origins: ReturnType
   }
 }
 
+type Size = { h?: number; w?: number; hd?: number } | undefined;
+
+const sameSize = (before: Size, after: NonNullable<Size>) =>
+  before?.h === after.h && before?.w === after.w && (before?.hd === 1) === (after.hd === 1);
+
+/** The sizes that differ from the file's own. Grid units are rounded, so writing the others back would move them. */
+function changedSizes(rowsOrColumns: Tab['rowData'] | Tab['columnData'], edited: Tab['rowData'] | Tab['columnData']) {
+  const original = { ...rowsOrColumns } as Record<string, Size>;
+  const current = { ...edited } as Record<string, Size>;
+  return Object.fromEntries([...new Set([...Object.keys(original), ...Object.keys(current)])].flatMap(key => {
+    const after = current[key] ?? { hd: 0 };
+    return sameSize(original[key], after) ? [] : [[key, after]];
+  }));
+}
+
+/** For a grid without the file's cell styles: only what the grid did hold is written, and only where it changed. */
+function prepareSizes(tab: Tab, sheet: Worksheet, values: Sheet) {
+  const original: Tab = {};
+  tabSizes(original, sheet);
+  const merges = sheet.model.merges.map(mergeRange);
+  const merged = (ranges: readonly IRange[]) => JSON.stringify(ranges
+    .map(({ startRow, startColumn, endRow, endColumn }) => [startRow, startColumn, endRow, endColumn].join()).sort());
+  const remerged = merged(merges) !== merged(tab.mergeData ?? []);
+  // Before the values are written, so a cell that is no longer covered can take one.
+  if (remerged) for (const address of sheet.model.merges) sheet.unMergeCells(address);
+  return () => {
+    if (remerged) applyMerges(tab, sheet, values);
+    applySizes({ rowData: changedSizes(original.rowData, tab.rowData),
+      columnData: changedSizes(original.columnData, tab.columnData) }, sheet);
+    applyTabState(tab, sheet);
+  };
+}
+
 /** A complete grid owns its layout. Template-only rules retain their original ranges. */
 export function prepareLayout(grid: Grid, sheet: Worksheet, values: Sheet, hasOriginal: boolean) {
-  if (hasOriginal && grid.custom?.xlsxLayout !== 1) return undefined;
-  const tab = Object.values(grid.sheets ?? {}).find(tab => tab.name === values.name);
+  const complete = !hasOriginal || grid.custom?.xlsxLayout === 1;
+  const tab = complete || grid.custom?.xlsxSizes === 1
+    ? Object.values(grid.sheets ?? {}).find(tab => tab.name === values.name) : undefined;
   if (!tab) return undefined;
+  if (!complete) return { ownsStyles: false, finish: prepareSizes(tab, sheet, values) };
   const origins = originalStyles(grid, tab, sheet);
   clearLayout(sheet);
-  return () => {
+  return { ownsStyles: true, finish: () => {
     applyMerges(tab, sheet, values);
     applySizes(tab, sheet);
     applyTabState(tab, sheet);
     applyStyles(grid, tab, sheet, origins);
-  };
+  } };
 }

@@ -19,7 +19,7 @@ function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
   fieldSpecs: SourceFieldSpec[];
   list: SourceConfigList;
   onRequestRemove: (sourceId: string) => void;
-}, _optional = {}) {
+}) {
   const { useExternalMcpDriftCopyHook } = hooks;
   const { SourceConfigItemCard } = kit;
   const { isBuiltInExternalMcpSource } = deps;
@@ -52,7 +52,7 @@ function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
 function ExternalMcpBuiltInCard({ source, cardHandle, fieldSpecs, list, tBuiltIn, kit, deps }: {
   source: SourceConfigItem; cardHandle: string; fieldSpecs: SourceFieldSpec[]; list: SourceConfigList; tBuiltIn: Translate;
   kit: ExternalMcpSettingsPanelProps["kit"]; deps: ExternalMcpSettingsPanelProps["deps"];
-}, _optional = {}) {
+}) {
   const { InfoTip } = kit;
   const { sourceDisplayLabel, EXTERNAL_MCP_PRODUCT_VARS } = deps;
     // Same head-row shape as `SourceConfigItemCard` (toggle, name, then a small badge and ⓘ), minus
@@ -83,7 +83,7 @@ function ExternalMcpBuiltInCard({ source, cardHandle, fieldSpecs, list, tBuiltIn
  *  roster re-reads the row as `connected` — see Jini's `useExternalMcpOAuthConnect` for the flow. While a
  *  sign-in is in flight it stays put, disabled, with the same label (no width jump); the line under
  *  the row says what it is waiting on. */
-function ExternalMcpConnectButton(props: { cardHandle: string; rowLabel: string; busy: boolean; tDrift: Translate; onConnect: () => void }, _optional = {}) {
+function ExternalMcpConnectButton(props: { cardHandle: string; rowLabel: string; busy: boolean; tDrift: Translate; onConnect: () => void }) {
   const { cardHandle, rowLabel, busy, tDrift, onConnect } = props;
   const label = tDrift("Sign in to {name}").replace("{name}", () => rowLabel);
   return (
@@ -107,7 +107,7 @@ function displayHost({ uri }: { uri: string }, _options = {}): string {
 
 /** The line under a row while sign-in is in flight, or why it failed. `null` when there is
  *  nothing to say. */
-function ExternalMcpConnectStatus(props: { state: ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useConnect"]>["state"]; tDrift: Translate; onCancel: () => void }, _optional = {}) {
+function ExternalMcpConnectStatus(props: { state: ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useConnect"]>["state"]; tDrift: Translate; onCancel: () => void }) {
   const { state, tDrift, onCancel } = props;
   if (state.phase === "idle") {
     return state.error ? <p className="external-mcp-connect-status external-mcp-connect-status--error" role="alert">{state.error}</p> : null;
@@ -137,7 +137,7 @@ function ExternalMcpSourceRow({ hooks, kit, deps, ...props }: {
   /** Opens the remove-confirmation dialog for this source id, instead of deleting immediately —
    *  see this file's own "Remove asks first" header note. */
   onRequestRemove: (sourceId: string) => void;
-}, _optional = {}) {
+}) {
   const { useConnect } = hooks;
   const { ExternalMcpSharedChoice } = kit;
   const { buildExternalMcpFieldSpecs, parseSavedToolNames, sourceDisplayLabel, externalMcpNeedsSignIn } = deps;
@@ -183,7 +183,7 @@ function ExternalMcpSourceRow({ hooks, kit, deps, ...props }: {
 function ExternalMcpSourceActions({ cardHandle, rowLabel, toolGrantLabel, showConnect, signIn, tDrift, setToolsOpen }: {
   cardHandle: string; rowLabel: string; toolGrantLabel: string; showConnect: boolean;
   signIn: ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useConnect"]>; tDrift: Translate; setToolsOpen: (open: boolean) => void;
-}, _optional = {}) {
+}) {
   return <>
         {showConnect ? (
           <ExternalMcpConnectButton
@@ -220,7 +220,7 @@ function ExternalMcpSourceActions({ cardHandle, rowLabel, toolGrantLabel, showCo
 function ExternalMcpSourceTools({ toolsOpen, setToolsOpen, rowLabel, cardHandle, source, list, kit, hooks, deps }: {
   toolsOpen: boolean; setToolsOpen: (open: boolean) => void; rowLabel: string; cardHandle: string; source: SourceConfigItem;
   list: SourceConfigList; kit: ExternalMcpSettingsPanelProps["kit"]; hooks: ExternalMcpSettingsPanelProps["hooks"]; deps: ExternalMcpSettingsPanelProps["deps"];
-}, _optional = {}) {
+}) {
   const { ExternalMcpToolsModal } = kit;
   return <>
       {/* Mount only on request: the picker probes the remote server when mounted. */}
@@ -258,7 +258,7 @@ export function ExternalMcpSourcesSection(props: {
   /** Opens the remove-confirmation dialog for this source id, instead of deleting immediately —
    *  see this file's own "Remove asks first" header note. */
   onRequestRemove: (sourceId: string) => void;
-}, _optional = {}) {
+}) {
   const { list, cardHandles, t, tDrift, onRequestRemove } = props;
 
   if (list.loading) {

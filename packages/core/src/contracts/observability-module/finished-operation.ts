@@ -12,7 +12,8 @@ export interface FinishedOperation {
  attributes?: Readonly<Record<string, string | number>>;
  traceparent?: string;
  /** The trace to save it under when there is no `traceparent`, for work whose trace id is the app's
-  * own (a run's id). Optional to honor: a port that only understands `traceparent` ignores it. */
+  * own (a run's id). Optional to honor: a port that only understands `traceparent` ignores it.
+  * Sent together, a port that honors this one takes only the parent span from the `traceparent`. */
  traceId?: string;
  /** IDs already propagated by this completed span. A receiver must preserve any existing row. */
  spanContext?: { readonly traceId: string; readonly spanId: string };
