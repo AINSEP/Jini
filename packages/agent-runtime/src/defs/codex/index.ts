@@ -437,7 +437,7 @@ export function buildCodexArgs(
 export const codexAgentDef = {
   ...createAgentModelDiscovery('codex', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => codexAgentDef.fallbackModels, args: ['debug', 'models'], parse: parseCodexDebugModels }),
     id: 'codex',
-    readSessionModel: (required, optional = {}) => readCodexSessionModel(required, optional),
+    readSessionModel: required => readCodexSessionModel(required),
     nativeSkills: { label: 'Codex CLI', locations: [
       { root: 'workspace', path: '.agents/skills' },
       { root: 'home', path: '.agents/skills' },

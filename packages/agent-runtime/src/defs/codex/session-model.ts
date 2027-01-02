@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { RuntimeEnv } from '@jini-ai/core/contracts/agents';
-import { absentWhen, orFallback } from '@jini-ai/core/errors/idioms';
+import { absentWhen } from '@jini-ai/core/errors/idioms';
 import { readTextFile } from '../../bounded-file.js';
 import { recordedModel } from '../../resumed-model.js';
 
@@ -24,7 +24,8 @@ async function nativeIndexHome(env: RuntimeEnv): Promise<string | undefined> {
 
 /** Newest first: an upgraded CLI moves its threads to the next index. */
 async function indexPaths(home: string): Promise<string[]> {
-  return (await readdir(home)).flatMap(name => {
+  const names = await absentWhen({ work: () => readdir(home), codes: ['ENOENT'], kinds: [] });
+  return (names ?? []).flatMap(name => {
     const version = /^state_(\d{1,6})\.sqlite$/.exec(name)?.[1];
     return version === undefined ? [] : [{ name, version: Number(version) }];
   }).sort((a, b) => b.version - a.version).slice(0, MAX_INDEXES).map(({ name }) => join(home, name));
@@ -36,15 +37,13 @@ function readThread(path: string, threadId: string): { model: unknown } | undefi
   finally { db.close(); }
 }
 
-export function readCodexSessionModel({ sessionId, env }: { sessionId: string; env: RuntimeEnv },
-  { sqliteHome, ...observer }: { sqliteHome?: string; observe?: (required: { error: unknown }) => void } = {}): Promise<string | undefined> {
-  return orFallback({ step: 'read a Codex session model', fallback: undefined, work: async () => {
-    const home = THREAD_ID.test(sessionId) ? sqliteHome ?? await nativeIndexHome(env) : undefined;
-    for (const path of home === undefined ? [] : await indexPaths(home)) {
-      if (!(await stat(path)).isFile()) continue;
-      const thread = readThread(path, sessionId.toLowerCase());
-      if (thread) return recordedModel({ value: thread.model });
-    }
-    return undefined;
-  } }, observer);
+export async function readCodexSessionModel({ sessionId, env }: { sessionId: string; env: RuntimeEnv },
+  { sqliteHome }: { sqliteHome?: string } = {}): Promise<string | undefined> {
+  const home = THREAD_ID.test(sessionId) ? sqliteHome ?? await nativeIndexHome(env) : undefined;
+  for (const path of home === undefined ? [] : await indexPaths(home)) {
+    if (!(await stat(path)).isFile()) continue;
+    const thread = readThread(path, sessionId.toLowerCase());
+    if (thread) return recordedModel({ value: thread.model });
+  }
+  return undefined;
 }

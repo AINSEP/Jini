@@ -5,7 +5,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { RuntimeEnv } from '@jini-ai/core/contracts/agents';
-import { absentWhen, orFallback } from '@jini-ai/core/errors/idioms';
+import { absentWhen } from '@jini-ai/core/errors/idioms';
 import { readFileEnd } from '../../bounded-file.js';
 import { recordedModel } from '../../resumed-model.js';
 
@@ -15,7 +15,8 @@ const MAX_PROJECTS = 5_000;
 
 /** The session's transcript. Two projects can hold one id after a copy, and then neither is known to be it. */
 async function transcriptPath(root: string, sessionId: string): Promise<string | undefined> {
-  const projects = (await readdir(root, { withFileTypes: true })).filter(entry => entry.isDirectory());
+  const entries = await absentWhen({ work: () => readdir(root, { withFileTypes: true }), codes: ['ENOENT'], kinds: [] });
+  const projects = (entries ?? []).filter(entry => entry.isDirectory());
   if (projects.length > MAX_PROJECTS) return undefined;
   const found: string[] = [];
   for (const { name } of projects) {
@@ -32,20 +33,16 @@ function requestedModel(line: string): string | undefined {
   return entry.type === 'assistant' && entry.isSidechain !== true ? recordedModel({ value: entry.requestedModel }) : undefined;
 }
 
-export function readClaudeSessionModel({ sessionId, env }: { sessionId: string; env: RuntimeEnv },
-  observer: { observe?: (required: { error: unknown }) => void } = {}): Promise<string | undefined> {
-  return orFallback({ step: 'read a Claude Code session model', fallback: undefined, work: async () => {
-    if (!SESSION_ID.test(sessionId)) return undefined;
-    const home = env.CLAUDE_CONFIG_DIR?.trim() || join(env.HOME || homedir(), '.claude');
-    const path = await transcriptPath(join(home, 'projects'), sessionId);
-    if (path === undefined) return undefined;
-    const { text, whole } = await readFileEnd({ path, maxBytes: MAX_TAIL_BYTES });
-    // A line ends with a line break, so the first can be cut and the last still being written.
-    const lines = text.split('\n').slice(whole ? 0 : 1, -1);
-    for (const line of lines.reverse()) {
-      const model = requestedModel(line);
-      if (model !== undefined) return model;
-    }
-    return undefined;
-  } }, observer);
+export async function readClaudeSessionModel({ sessionId, env }: { sessionId: string; env: RuntimeEnv }): Promise<string | undefined> {
+  if (!SESSION_ID.test(sessionId)) return undefined;
+  const home = env.CLAUDE_CONFIG_DIR?.trim() || join(env.HOME || homedir(), '.claude');
+  const path = await transcriptPath(join(home, 'projects'), sessionId);
+  if (path === undefined) return undefined;
+  const { text, whole } = await readFileEnd({ path, maxBytes: MAX_TAIL_BYTES });
+  // A line ends with a line break, so the first can be cut and the last still being written.
+  for (const line of text.split('\n').slice(whole ? 0 : 1, -1).reverse()) {
+    const model = requestedModel(line);
+    if (model !== undefined) return model;
+  }
+  return undefined;
 }

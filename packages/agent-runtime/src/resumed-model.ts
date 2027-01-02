@@ -1,6 +1,6 @@
 /** @file Which model a resumed session launches on. The host's record wins; without one, the CLI's own. */
 import type { ModelDiscoveryContext, ModelDiscoveryDeps, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
-import { recordFallback } from '@jini-ai/core/errors/idioms';
+import { orFallback, recordFallback } from '@jini-ai/core/errors/idioms';
 
 /** A model id from a file the CLI wrote, safe to pass back as one command-line argument. */
 const RECORDED_MODEL = /^[A-Za-z0-9][\w.:/@[\]-]{0,199}$/;
@@ -21,8 +21,11 @@ function asNewLaunch({ resumeSessionId: _session, resumedModelId: _model, resume
 /** What the host saved, or else what the CLI's own record says. */
 async function startingModel({ def, context, deps }: LaunchScope, sessionId: string): Promise<string | undefined> {
   const saved = context.resumedModelId?.trim() || (context.resumedModelWasDefault ? 'default' : undefined);
-  return saved ?? def.readSessionModel?.({ sessionId, env: context.env }, { observe: ({ error }) =>
-    recordFallback({ port: deps.observability, wanted: 'session-model', used: 'none', reasonCode: 'SESSION_RECORD_UNREADABLE', error }) });
+  if (saved !== undefined) return saved;
+  // A record that cannot be read names no model. The launch is then refused rather than guessed.
+  return orFallback({ work: () => def.readSessionModel?.({ sessionId, env: context.env }), fallback: undefined, step: 'read the model of a saved session' }, {
+    observe: ({ error }) => recordFallback({ port: deps.observability, wanted: 'session-model', used: 'none', reasonCode: 'SESSION_RECORD_UNREADABLE', error }),
+  });
 }
 
 type LaunchScope = { def: Pick<RuntimeAgentDef, 'readSessionModel'>; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps };

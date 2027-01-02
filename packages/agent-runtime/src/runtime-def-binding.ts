@@ -10,7 +10,7 @@ import { readCodexSessionModel } from './defs/codex/session-model.js';
 function boundSessionModel(def: RuntimeAgentDef, codex: CodexDefOptions | undefined): Pick<RuntimeAgentDef, 'readSessionModel'> {
   if (codex?.sqliteHome === undefined || def.readSessionModel !== codexAgentDef.readSessionModel) return {};
   const { sqliteHome } = codex;
-  return { readSessionModel: (required, optional = {}) => readCodexSessionModel(required, { ...optional, sqliteHome }) };
+  return { readSessionModel: required => readCodexSessionModel(required, { sqliteHome }) };
 }
 
 /** Bind model probes and the argument builder to the host transport, capability state and plugin policy.
