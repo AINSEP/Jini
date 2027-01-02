@@ -5,11 +5,6 @@ import { createRouteTable, matchServerPath } from '../route-table.js';
 
 const text = (body: string): ServerHandler => () => new Response(body);
 
-function jsonRequest(body: string, headers: Record<string, string> = {}): Request {
-  return new Request('http://local/x', { method: 'POST', body, headers: { 'content-type': 'application/json', ...headers } });
-}
-
-
 describe('createRouteTable', () => {
   it('matches literal over :param regardless of registration order, and decodes params', () => {
     const table = createRouteTable();
