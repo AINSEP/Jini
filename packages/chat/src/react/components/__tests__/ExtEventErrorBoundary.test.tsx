@@ -1,3 +1,4 @@
+import { createBrowserObservabilityPort } from '@jini-ai/observability';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -31,6 +32,23 @@ describe('ExtEventErrorBoundary', () => {
     </ExtEventErrorBoundary>, { onCaughtError: () => undefined });
     expect(screen.getByRole('alert')).toHaveTextContent('ERR-0000-0000-0000-0048');
     expect(record).toHaveBeenCalledOnce();
+  });
+
+  it('posts every frame of a caught render failure', async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    const port = createBrowserObservabilityPort({ path: '/telemetry' }, { fetch: send });
+    const error = new Error('boom');
+    error.stack = 'Error: boom\n    at new Chart (https://app.invalid/js/app.js:1:2)\n    at Object.<anonymous> (https://app.invalid/js/app.js:3:4)';
+    const Broken = (): never => { throw error; };
+    render(<ExtEventErrorBoundary name="a2ui" reporter={{ record: ({ error: caught, operation }) => {
+      void port.reportError({ error: caught, context: { operation } });
+      return { errorId: 'ERR-0000-0000-0000-0049' };
+    } }}>
+      <Broken />
+    </ExtEventErrorBoundary>, { onCaughtError: () => undefined });
+    await port.flush();
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))[0].error.stack)
+      .toBe('Error: boom\n    at new Chart (/app.js:1:2)\n    at Object.<anonymous> (/app.js:3:4)');
   });
 
   it('renders its children untouched when nothing throws', () => {

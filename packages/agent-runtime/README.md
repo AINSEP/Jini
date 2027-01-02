@@ -379,6 +379,33 @@ and the daemon reports `AGENT_MODEL_UNRESOLVED`. This also applies in CLI parity
   and later `model_switch` events for the model the adapter actually reported.
   When the CLI returns no model metadata, only the requested ID is known.
 
+### Resuming a session on its own model
+
+A CLI that resumes a session without a model can switch to its current default. Both
+Codex and Claude Code do. So a host saves what the session started on.
+
+- **When a session starts**, save the `model` that `resolveForLaunch` (or
+  `resolveModelForLaunch`) returns, including the value `default`. With
+  `createAgentExecutor`, save the `model` of the run's `starting_model` status event,
+  or `default` when the run emits none. Also save whether the person left the model
+  on Default.
+- **When it resumes**, pass the saved value as `resumedModelId` beside
+  `resumeSessionId`, and `resumedModelWasDefault: true` if the person left it on
+  Default. `default` resumes on the CLI default, under the same rules as a new
+  session. Any other id is kept, even when the CLI lists no models. Only an automatic
+  choice that a live list no longer names is chosen again. An explicit `model`
+  takes precedence.
+- **For an old session with nothing saved**, pass neither. Codex is then looked up in
+  its thread index, and Claude Code in its transcript. Each names the model of the
+  session's last turn. Checked against Codex 0.177.3 and Claude Code 2.1.346.
+- **When the record does not say**, the launch is refused with
+  `ResumedModelUnknownError`, whose `code` is `AGENT_RESUMED_MODEL_UNKNOWN`. The
+  daemon puts that code on `AgentExecutorError` and on the run's error event. Start a
+  new session and send the chat history with it. Do not retry the resume.
+
+In CLI parity mode a run with no model still leaves the choice to the CLI, so save and
+pass the model there too. OpenCode follows the rules above this section instead.
+
 ### OpenCode startup timing
 
 Replay an OpenCode CLI run's `startup-timing` events from the daemon run log.

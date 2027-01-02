@@ -1180,6 +1180,7 @@
         "src/widgets/types.ts",
         "src/posts/post.ts",
         "src/media/content-type-sniffer.ts",
+        "src/media/mp4-tracks.ts",
         "src/navigation/menu-render.ts",
         "src/taxonomy/render-entry.ts",
         "src/widgets/document-markers.ts",
