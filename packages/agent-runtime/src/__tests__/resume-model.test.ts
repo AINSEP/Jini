@@ -188,6 +188,13 @@ describe('sessions the host saved no model for', () => {
     expect(await readClaudeSessionModel({ sessionId, env: { HOME: '/nowhere', CLAUDE_CONFIG_DIR: join(home, '.claude') } })).toBe('vendor-main[1m]');
   });
 
+  it('skips a line of a Claude transcript that is not whole JSON', async () => {
+    for (const damaged of ['{"type":"assistant","requestedModel":"vendor-cut}', 'null "requestedModel"']) {
+      const home = writeTranscript([assistant('vendor-main'), damaged, JSON.stringify({ type: 'user' })]);
+      expect(await readClaudeSessionModel({ sessionId, env: { HOME: home } })).toBe('vendor-main');
+    }
+  });
+
   it('does not guess from a Claude transcript that is unclear', async () => {
     const env = (home: string) => ({ sessionId, env: { HOME: home } });
     expect(await readClaudeSessionModel(env(scratch()))).toBeUndefined();
